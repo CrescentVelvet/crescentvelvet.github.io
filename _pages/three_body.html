@@ -138,7 +138,7 @@ title: "三体运动"
   <div class="card" id="card-view">
     <div class="lbl" style="margin-bottom:6px">视角</div>
     <div class="row">
-      <button id="btn-reset" title="回到初始视角 (R)">复位</button>
+      <button id="btn-reset" title="只把视角转回初始角度，不影响模拟状态 (R)">视角复位</button>
       <button id="btn-fit" title="自动取景：跟随质心并缩放到轨道范围 (F)">取景</button>
       <span class="lbl">拖动画面可自由旋转</span>
     </div>
@@ -156,6 +156,7 @@ title: "三体运动"
       </span>
     </div>
     <div class="row" style="margin-top:8px">
+      <button id="btn-restart" title="天体回到预设初始位置和速度，时间归零，质量与微扰全部恢复默认 (Backspace)">重置模拟</button>
       <button id="btn-play" aria-pressed="true" title="暂停 / 继续 (空格)">暂停</button>
       <button id="btn-detail" aria-pressed="false" title="展开物理读数与公式 (D)">读数</button>
       <button id="btn-edu" aria-pressed="false" title="教学说明 (E)">说明</button>
@@ -433,8 +434,22 @@ title: "三体运动"
   }
   // 星球半径：r ∝ m^(1/3)（同密度 ⇒ V∝m ⇒ r∝m^(1/3)）。线性映射不是物理，
   // 且 m=(1,1,100) 时最小半径只有 0.14px 不可见。
+  // ⚠️ 半径必须随取景缩放：pyth 飞散时 viewR→0.033（放大 30 倍），固定半径会让
+  //    球半径(10-12px) 远大于球心距(0.05px) ⇒ 三球叠成一个巨大圆盘挡屏（实测踩到）。
   var BASE_R = 7;
-  function bodyRadius(m) { return BASE_R * Math.cbrt(m); }
+  var R_PHYS = 0.05;      // 物理半径（单位长度），与轨道同比例尺
+  function bodyRadius(m, pxPerUnit, dMinPx, mMax) {
+    // ⚠️ 不能用固定的像素上限（如 14px）—— 那会把 m^(1/3) 的比例压平：
+    //    240px/单位下 3:4:5 的半径会全撞到上限变成 1:1:1（实测踩到）。
+    //    封顶时按同一缩放因子压，保持三者比例严格成立。
+    var r = R_PHYS * Math.cbrt(m) * pxPerUnit;
+    r = Math.max(3, r);
+    if (dMinPx > 0 && isFinite(dMinPx) && mMax > 0) {
+      var cap = dMinPx * 0.4;
+      if (r > cap) r = Math.max(2, cap * Math.cbrt(m) / Math.cbrt(mMax));
+    }
+    return Math.min(r, 26);
+  }
 
   function drawVectors(cx, cy, scale) {
     // 三类矢量各自独立比例尺（按当前帧最大值动态归一化）+ 数值标注。
@@ -569,7 +584,15 @@ title: "三体运动"
 
     if (showVec) drawVectors(ocx, ocy, scale);
 
-    // 天体：半径 ∝ m^(1/3)
+    // 天体：半径 ∝ m^(1/3)，并随取景比例尺缩放
+    // dMinPx = 当前最小球心距（像素），用于限制半径上限，避免近距交会时糊成一团
+    var dMinPx = Infinity;
+    for (var i2 = 0; i2 < N; i2++) for (var j2 = i2 + 1; j2 < N; j2++) {
+      var ddx = Math.hypot(S.pos[i2][0] - S.pos[j2][0], S.pos[i2][1] - S.pos[j2][1], S.pos[i2][2] - S.pos[j2][2]);
+      if (ddx < dMinPx) dMinPx = ddx;
+    }
+    dMinPx = dMinPx * scale;
+    var mMaxAll = Math.max.apply(null, S.mass);
     var bodies = [];
     for (var b2 = 0; b2 < N; b2++) {
       bodies.push({ i: b2, p: project([S.pos[b2][0] - c[0], S.pos[b2][1] - c[1], S.pos[b2][2] - c[2]], ocx, ocy, scale) });
@@ -577,7 +600,7 @@ title: "三体运动"
     bodies.sort(function (x, y) { return x.p[2] - y.p[2]; });
     for (var e = 0; e < bodies.length; e++) {
       var bd = bodies[e], col2 = COLS[bd.i];
-      var rr = bodyRadius(S.mass[bd.i]) * (1 - bd.p[2] * 0.10) * bd.p[3];
+      var rr = bodyRadius(S.mass[bd.i], scale, dMinPx, mMaxAll) * (1 - bd.p[2] * 0.10) * bd.p[3];
       if (!(rr > 0) || !isFinite(rr)) rr = 2;
       rr = Math.max(2, Math.min(60, rr));
       ctx.fillStyle = col2; ctx.globalAlpha = 0.16;
@@ -760,6 +783,25 @@ title: "三体运动"
     if (frozen) render();
   }, { passive: false });
 
+  el('btn-restart').addEventListener('click', function () { restartAll(); });
+  // 完全重置：天体回到预设初始位置/速度、t 归零、质量与微扰全部恢复默认。
+  // ⚠️ 与 btn-reset 的区别：那个只复位视角，不碰模拟状态（曾导致飞散后按复位无效）。
+  function restartAll() {
+    perturbed = false;
+    perturbDelta = 1e-9;
+    el('btn-perb').setAttribute('aria-pressed', 'false');
+    el('perb-level').hidden = true;
+    Array.prototype.forEach.call(el('perb-level').querySelectorAll('button'), function (x) {
+      x.setAttribute('aria-pressed', x.dataset.d === '1e-9' ? 'true' : 'false');
+    });
+    loadPreset(curKey, true);      // keepView=true：保留用户当前视角，只重置物理
+    // ⚠️ 必须重置取景：飞散时 viewR 已被压到很小（如 pyth 0.033），若不重置，
+    //    初始构型会被放大几十倍挤成一团（实测截图暴露）。但保留用户的 yaw/pitch/zoom。
+    autoFit = true; viewFitPending = true;
+    // ⚠️ 冻结模式（?t=）下**不能**再 advance(frozen) —— 那会把刚重置的状态立刻推进到 t，
+    //    表现为"重置无效"（实测踩到）。重置语义就是回到 t=0。
+    render();
+  }
   el('btn-reset').addEventListener('click', function () { cam.yaw = -0.62; cam.pitch = 0.42; cam.zoom = 1; autoFit = true; viewFitPending = true; if (frozen) render(); });
   el('btn-fit').addEventListener('click', function () { autoFit = true; viewFitPending = true; if (frozen) render(); });
   el('btn-vec').addEventListener('click', function () {
@@ -816,6 +858,7 @@ title: "三体运动"
     else if (k === 'e') el('btn-edu').click();
     else if (k === 'r') el('btn-reset').click();
     else if (k === 'f') el('btn-fit').click();
+    else if (k === 'backspace') { e.preventDefault(); el('btn-restart').click(); }
   });
   window.addEventListener('resize', function () { resize(); if (frozen) render(); });
 
@@ -861,7 +904,11 @@ title: "三体运动"
         yaw: cam.yaw, pitch: cam.pitch, zoom: cam.zoom, autoFit: autoFit, viewR: viewR,
         mass: S.mass.slice(), pos: S.pos.map(function (r) { return r.slice(); }),
         vel: S.vel.map(function (r) { return r.slice(); }),
-        radius: S.mass.map(bodyRadius),
+        radius: S.mass.map(function (m) { return bodyRadius(m, 240, Infinity, Math.max.apply(null, S.mass)); }),
+        radiusAt: function (pxPerUnit, dMinPx) {
+          var mm = Math.max.apply(null, S.mass);
+          return S.mass.map(function (m) { return bodyRadius(m, pxPerUnit, dMinPx, mm); });
+        },
         perturbed: perturbed, perturbDelta: perturbDelta, showVec: showVec, playing: playing,
         massDirty: massDirty, frozen: frozen !== null, W: W, H: H, DPR: DPR
       };
@@ -872,7 +919,8 @@ title: "三体运动"
       if (zoom !== undefined) cam.zoom = zoom;
       render();
     },
-    loadPreset: function (k) { loadPreset(k); if (frozen) { advance(frozen); render(); } },
+    loadPreset: function (k) { loadPreset(k); render(); },
+    restart: function () { restartAll(); },
     advance: function (t) { advance(t); render(); }
   };
 })();
