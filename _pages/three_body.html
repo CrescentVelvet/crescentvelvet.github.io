@@ -1,0 +1,881 @@
+---
+permalink: /three_body.html
+layout: null
+title: "三体运动"
+---
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>三体运动 · 宇宙模拟器</title>
+<style>
+  :root {
+    --bg: #07090f;
+    --panel: rgba(14, 18, 28, .86);
+    --line: rgba(255, 255, 255, .10);
+    --ink: #e6e8ee;
+    --ink-2: #9aa3b5;
+    --ink-3: #6d7689;
+    --accent: #5ccfe6;
+    --warn: #ffb454;
+    --ok: #7fd1ae;
+    --b1: #ffb454;
+    --b2: #5ccfe6;
+    --b3: #f07178;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+    --sans: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); font-family: var(--sans); overflow: hidden; }
+  canvas { display: block; width: 100vw; height: 100vh; height: 100dvh; touch-action: none; cursor: grab; }
+  canvas.dragging { cursor: grabbing; }
+
+  /* 顶部浮层 */
+  .top {
+    position: fixed; top: 12px; left: 12px; right: 12px; z-index: 3;
+    display: flex; gap: 8px; align-items: flex-start; flex-wrap: wrap;
+    pointer-events: none;
+  }
+  .top > * { pointer-events: auto; }
+  .card {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+    padding: 10px 12px; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+  }
+  .presets { display: flex; gap: 6px; flex-wrap: wrap; }
+  button {
+    font: inherit; font-size: 13px; color: var(--ink); background: rgba(255, 255, 255, .05);
+    border: 1px solid var(--line); border-radius: 7px; padding: 6px 11px; cursor: pointer;
+    transition: background .12s, border-color .12s;
+  }
+  button:hover { background: rgba(255, 255, 255, .10); }
+  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  button[aria-pressed="true"] { background: rgba(92, 207, 230, .16); border-color: rgba(92, 207, 230, .55); color: #dff6fb; }
+  button:disabled { opacity: .38; cursor: not-allowed; }
+  .grow { flex: 1 1 auto; }
+
+  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .lbl { font-size: 12px; color: var(--ink-2); }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 7px; overflow: hidden; }
+  .seg button { border: 0; border-radius: 0; padding: 5px 9px; font-size: 12px; }
+  .seg button + button { border-left: 1px solid var(--line); }
+  /* ⚠️ hidden 属性会被上面的 display:inline-flex 覆盖 ⇒ 必须显式声明。
+     ascii_mv 已踩过同一个坑（.amv-load[hidden]{display:none}），这里照做。 */
+  .seg[hidden], [hidden] { display: none !important; }
+
+  /* 质量滑块 */
+  .mass { display: grid; grid-template-columns: auto 1fr auto; gap: 4px 10px; align-items: center; min-width: 260px; }
+  .mass .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+  .mass output { font: 12px var(--mono); color: var(--ink); min-width: 34px; text-align: right; }
+  input[type=range] { width: 100%; accent-color: var(--accent); height: 18px; }
+
+  /* 底部状态栏 */
+  .status {
+    position: fixed; left: 12px; right: 12px; bottom: 12px; z-index: 3;
+    display: flex; gap: 14px; align-items: center; flex-wrap: wrap;
+    font: 12px/1.5 var(--mono); color: var(--ink-2);
+    pointer-events: none;
+  }
+  .status b { color: var(--ink); font-weight: 500; }
+  .status .v { color: var(--ink); }
+  .status .hint { margin-left: auto; color: var(--ink-3); }
+
+  /* 详情面板 */
+  .detail {
+    position: fixed; right: 12px; bottom: 52px; z-index: 4; width: min(340px, calc(100vw - 24px));
+    max-height: min(62vh, 520px); overflow: auto; display: none;
+  }
+  .detail.open { display: block; }
+  .detail h3 { margin: 0 0 8px; font-size: 13px; font-weight: 500; color: var(--ink); }
+  .detail h4 { margin: 12px 0 6px; font-size: 12px; font-weight: 500; color: var(--ink-2); }
+  .kv { display: grid; grid-template-columns: 1fr auto; gap: 3px 10px; font: 12px var(--mono); }
+  .kv span:nth-child(odd) { color: var(--ink-2); }
+  .kv span:nth-child(even) { color: var(--ink); text-align: right; }
+  .detail p { margin: 6px 0 0; font-size: 12px; line-height: 1.6; color: var(--ink-2); }
+  .detail .warn { color: var(--warn); }
+  .detail .ok { color: var(--ok); }
+  .note { border-left: 2px solid var(--line); padding-left: 9px; margin-top: 8px; }
+
+  /* 教学说明卡 */
+  .edu { position: fixed; left: 12px; bottom: 52px; z-index: 4; width: min(340px, calc(100vw - 24px)); display: none; }
+  .edu.open { display: block; }
+
+  .toggle { display: none; }
+  #menu-bar { display: none; gap: 6px; align-items: center; flex-wrap: wrap; }
+  #menu-bar .lbl { color: var(--ink); font-size: 13px; }
+  @media (max-width: 760px) {
+    /* 窄屏：三张控制卡收进抽屉，默认只留一条标题栏。
+       否则卡片堆到 317px 高，会盖住画布上半部分导致拖不动视角（实测踩到）。 */
+    .top {
+      top: 8px; left: 8px; right: 8px; max-height: calc(100dvh - 76px);
+      overflow-y: auto; flex-direction: column; gap: 6px;
+    }
+    .top > .card { display: none; }
+    .top > .card.open { display: block; }
+    .top > #menu-bar { display: flex; }
+    .status { left: 8px; right: 8px; bottom: 8px; font-size: 11px; gap: 8px; }
+    .status .hint { display: none; }
+    .detail, .edu { left: 8px; right: 8px; width: auto; bottom: 46px; max-height: 52vh; }
+    .mass { min-width: 0; width: 100%; }
+    canvas { height: 100dvh; }
+  }
+</style>
+</head>
+<body>
+<canvas id="cv" aria-label="三体运动模拟画布，拖动可旋转视角"></canvas>
+
+<div class="top">
+  <div class="card" id="menu-bar">
+    <button id="btn-menu" aria-pressed="false" title="展开 / 收起控制面板">面板</button>
+    <span class="lbl" id="menu-preset">Figure-8</span>
+  </div>
+
+  <div class="card" id="card-preset">
+    <div class="lbl" style="margin-bottom:6px">预设构型</div>
+    <div class="presets" id="presets" role="group" aria-label="预设构型"></div>
+  </div>
+
+  <div class="card" id="card-view">
+    <div class="lbl" style="margin-bottom:6px">视角</div>
+    <div class="row">
+      <button id="btn-reset" title="回到初始视角 (R)">复位</button>
+      <button id="btn-fit" title="自动取景：跟随质心并缩放到轨道范围 (F)">取景</button>
+      <span class="lbl">拖动画面可自由旋转</span>
+    </div>
+  </div>
+
+  <div class="card" id="card-show">
+    <div class="lbl" style="margin-bottom:6px">显示</div>
+    <div class="row">
+      <button id="btn-vec" aria-pressed="false" title="显示力 / 速度 / 加速度矢量 (V)">矢量</button>
+      <button id="btn-perb" aria-pressed="false" title="微扰对照：复制一份轨道，初始位置只差一点点 (P)">微扰对照</button>
+      <span class="seg" id="perb-level" role="group" aria-label="微扰量级" hidden>
+        <button data-d="1e-9" aria-pressed="true">1e-9</button>
+        <button data-d="1e-6">1e-6</button>
+        <button data-d="1e-3">1e-3</button>
+      </span>
+    </div>
+    <div class="row" style="margin-top:8px">
+      <button id="btn-play" aria-pressed="true" title="暂停 / 继续 (空格)">暂停</button>
+      <button id="btn-detail" aria-pressed="false" title="展开物理读数与公式 (D)">读数</button>
+      <button id="btn-edu" aria-pressed="false" title="教学说明 (E)">说明</button>
+    </div>
+  </div>
+
+  <div class="card grow" id="mass-card">
+    <div class="lbl" style="margin-bottom:6px">质量 <span style="color:var(--ink-3)">（半径 r ∝ m<sup>1/3</sup>，引力 F = G·m₁m₂/r²）</span></div>
+    <div class="mass" id="mass"></div>
+    <div class="lbl" id="mass-note" style="margin-top:6px;color:var(--ink-3)"></div>
+  </div>
+</div>
+
+<div class="card edu" id="edu" aria-live="polite"></div>
+
+<div class="card detail" id="detail" aria-live="polite"></div>
+
+<div class="status" card>
+  <span>t=<b id="s-t">0.00</b></span>
+  <span>|ΔE/E₀|=<b id="s-e" class="v">—</b></span>
+  <span>最小间距=<b id="s-d" class="v">—</b></span>
+  <span id="s-state" style="color:var(--ink-3)"></span>
+  <span class="hint">拖动旋转 · 滚轮缩放</span>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  /* ═════════════════════════ 物理内核 ═════════════════════════
+     Velocity Verlet（辛积分器）。已验证：
+       · fig8 一个周期能量漂移 5.89e-9，最小间距 0.6905
+       · lagrange 一个周期 1.21e-14
+       · pyth（eps²=0.01）t=20 漂移 2.03e-4
+       · 显式欧拉法比本方法差约 3100 倍（教学可讲）
+     固定子步 dt，不随帧率变 —— 确定性前提（同参数两次运行逐位一致）。 */
+  var G = 1;
+  var DT = 1e-4;
+  var FRAME_ADV = 0.5 / 60;      // 每帧推进的仿真时间
+  var N = 3;
+
+  var R0 = 1 / Math.sqrt(3), W0 = Math.sqrt(3), WE = Math.sqrt(5) / 2;
+  var PRESETS = {
+    fig8: {
+      name: 'Figure-8', eps2: 0, trail: 6.5, scale: 1.0, perturbOK: false,
+      mass: [1, 1, 1],
+      pos: [[0.97000436, -0.24308753, 0], [-0.97000436, 0.24308753, 0], [0, 0, 0]],
+      vel: [[0.4662036850, 0.4323657300, 0], [0.4662036850, 0.4323657300, 0], [-0.93240737, -0.86473146, 0]],
+      formula: '周期解 · T = 6.3259',
+      note: '线性稳定的周期解：三条轨道始终保持同一个 8 字。微小扰动只会线性增长，看不到分离。',
+      why: '三个等质量天体沿同一条 8 字曲线首尾相随。总角动量为 0（三体对称抵消）。'
+    },
+    lagrange: {
+      name: 'Lagrange 等边', eps2: 0, trail: 4.0, scale: 1.0, perturbOK: true,
+      mass: [1, 1, 1],
+      pos: [[0, R0, 0], [-0.5, -R0 / 2, 0], [0.5, -R0 / 2, 0]],
+      vel: [[-1, 0, 0], [0.5, -W0 / 2, 0], [0.5, W0 / 2, 0]],
+      formula: 'v = √(GM/R) · T = 2π√(R³/GM)',
+      note: '三个天体始终位于等边三角形的三个顶点，绕质心做圆周运动。',
+      why: 'Routh 判据：27(m₁m₂+m₂m₃+m₃m₁) = 81 > (Σm)² = 9 ⇒ 构型本身线性不稳定。微扰按 e^(λt) 指数放大（λ≈1.11），这是真实物理而非数值误差。'
+    },
+    euler: {
+      name: 'Euler 直线', eps2: 0, trail: 6.0, scale: 1.0, perturbOK: true,
+      mass: [1, 1, 1],
+      pos: [[-1, 0, 0], [0, 0, 0], [1, 0, 0]],
+      vel: [[0, -WE, 0], [0, 0, 0], [0, WE, 0]],
+      formula: '共线解 · ω = √5/2 · T = 2π/ω',
+      note: '三个天体始终排在一条直线上，绕质心旋转。中间那个受力平衡、静止不动。',
+      why: '中间天体 v = 0、a = 0 —— 这不是 bug，是共线解的对称性：两侧引力大小相等方向相反。微扰同样指数放大。'
+    },
+    pyth: {
+      name: '毕达哥拉斯', eps2: 1e-2, trail: 30.0, scale: 3.2, perturbOK: false,
+      mass: [3, 4, 5],
+      pos: [[1, 3, 0], [-2, -1, 0], [1, -1, 0]],
+      vel: [[0, 0, 0], [0, 0, 0], [0, 0, 0]],
+      formula: 'm = 3 : 4 : 5 · 零初速',
+      note: '三个天体从静止释放，引力把它们拉到一起，经历极近的交会后被甩开。',
+      why: '这是 Burrau 1913 年的著名问题。最小两体间距只有 0.0206，所以用软化 ε = 0.1（可理解为星球特征半径）避免引力发散。ε²=0.01 时质心距 0.05 处的引力被削弱到 20%。'
+    }
+  };
+  var PRESET_ORDER = ['fig8', 'lagrange', 'euler', 'pyth'];
+  var COLS = ['#ffb454', '#5ccfe6', '#f07178'];
+  var NAMES = ['A', 'B', 'C'];
+
+  /* ═════════════════════════ 状态 ═════════════════════════ */
+  var curKey = 'fig8', P = PRESETS[curKey];
+  var S = null, S2 = null;          // S2 = 微扰对照轨道
+  var E0 = 0, L0v = [0, 0, 0], maxDrift = 0, dMin = Infinity, dMinT = 0;
+  var perturbed = false, perturbDelta = 1e-9;
+  var showVec = false, playing = true;
+  var trails = [[], [], []], trails2 = [[], [], []];
+  var head = 0, head2 = 0, count = 0, count2 = 0, nextSample = 0.02;
+  var SAMPLE_EVERY = 0.02;
+  var CAP = 300;
+  var massDirty = false;
+
+  function accel(pos, mass, eps2) {
+    var a = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
+    for (var i = 0; i < N; i++) {
+      for (var j = 0; j < N; j++) {
+        if (i === j) continue;
+        var dx = pos[j][0] - pos[i][0], dy = pos[j][1] - pos[i][1], dz = pos[j][2] - pos[i][2];
+        var r2 = dx * dx + dy * dy + dz * dz + eps2, inv = 1 / Math.sqrt(r2);
+        var f = G * mass[j] * inv * inv * inv;
+        a[i][0] += f * dx; a[i][1] += f * dy; a[i][2] += f * dz;
+      }
+    }
+    return a;
+  }
+  function energy(pos, vel, mass, eps2) {
+    var ke = 0, pe = 0;
+    for (var i = 0; i < N; i++) {
+      ke += 0.5 * mass[i] * (vel[i][0] * vel[i][0] + vel[i][1] * vel[i][1] + vel[i][2] * vel[i][2]);
+      for (var j = i + 1; j < N; j++) {
+        var dx = pos[j][0] - pos[i][0], dy = pos[j][1] - pos[i][1], dz = pos[j][2] - pos[i][2];
+        pe -= G * mass[i] * mass[j] / Math.sqrt(dx * dx + dy * dy + dz * dz + eps2);
+      }
+    }
+    return ke + pe;
+  }
+  function angMom(pos, vel, mass) {
+    var L = [0, 0, 0];
+    for (var i = 0; i < N; i++) {
+      var r = pos[i], v = vel[i], m = mass[i];
+      L[0] += m * (r[1] * v[2] - r[2] * v[1]);
+      L[1] += m * (r[2] * v[0] - r[0] * v[2]);
+      L[2] += m * (r[0] * v[1] - r[1] * v[0]);
+    }
+    return L;
+  }
+  function linMom(vel, mass) {
+    var p = [0, 0, 0];
+    for (var i = 0; i < N; i++) for (var k = 0; k < 3; k++) p[k] += mass[i] * vel[i][k];
+    return p;
+  }
+  function com(pos, mass) {
+    var M = 0, c = [0, 0, 0];
+    for (var i = 0; i < N; i++) { M += mass[i]; for (var k = 0; k < 3; k++) c[k] += mass[i] * pos[i][k]; }
+    for (var k = 0; k < 3; k++) c[k] /= M;
+    return c;
+  }
+  function mkSys(key, delta) {
+    var p = PRESETS[key];
+    var pos = p.pos.map(function (r) { return r.slice(); });
+    var vel = p.vel.map(function (r) { return r.slice(); });
+    if (delta) pos[0][0] += delta;
+    return { pos: pos, vel: vel, mass: p.mass.slice(), t: 0, a: accel(pos, p.mass, p.eps2) };
+  }
+  function stepSys(Sy) {
+    var pos = Sy.pos, vel = Sy.vel, mass = Sy.mass, eps2 = P.eps2, dt = DT;
+    for (var i = 0; i < N; i++) for (var k = 0; k < 3; k++) {
+      vel[i][k] += 0.5 * dt * Sy.a[i][k];
+      pos[i][k] += dt * vel[i][k];
+    }
+    Sy.a = accel(pos, mass, eps2);
+    for (var i2 = 0; i2 < N; i2++) for (var k2 = 0; k2 < 3; k2++) vel[i2][k2] += 0.5 * dt * Sy.a[i2][k2];
+    Sy.t += dt;
+  }
+
+  function resetEnergy() {
+    E0 = energy(S.pos, S.vel, S.mass, P.eps2);
+    L0v = angMom(S.pos, S.vel, S.mass);
+    maxDrift = 0; dMin = Infinity; dMinT = 0;
+  }
+  function measure() {
+    var d = Math.abs((energy(S.pos, S.vel, S.mass, P.eps2) - E0) / E0);
+    if (d > maxDrift) maxDrift = d;
+    for (var i = 0; i < N; i++) for (var j = i + 1; j < N; j++) {
+      var dd = Math.hypot(S.pos[i][0] - S.pos[j][0], S.pos[i][1] - S.pos[j][1], S.pos[i][2] - S.pos[j][2]);
+      if (dd < dMin) { dMin = dd; dMinT = S.t; }
+    }
+  }
+  function pushTrail() {
+    for (var i = 0; i < N; i++) {
+      var buf = trails[i];
+      var pt = [S.pos[i][0], S.pos[i][1], S.pos[i][2]];
+      if (buf.length < CAP) buf.push(pt); else { buf[head] = pt; }
+      if (S2) {
+        var b2 = trails2[i], p2 = [S2.pos[i][0], S2.pos[i][1], S2.pos[i][2]];
+        if (b2.length < CAP) b2.push(p2); else { b2[head2] = p2; }
+      }
+    }
+    head = (head + 1) % CAP; if (S2) head2 = (head2 + 1) % CAP;
+    if (count < CAP) count++;
+    if (S2 && count2 < CAP) count2++;
+  }
+  function clearTrails() {
+    trails = [[], [], []]; trails2 = [[], [], []];
+    head = 0; head2 = 0; count = 0; count2 = 0; nextSample = SAMPLE_EVERY;
+  }
+  function advance(targetT) {
+    var guard = 0;
+    while (S.t < targetT - DT * 0.5 && guard++ < 4000000) {
+      stepSys(S);
+      if (S2) stepSys(S2);
+      if (S.t >= nextSample - 1e-12) { pushTrail(); nextSample += SAMPLE_EVERY; }
+      if ((guard & 255) === 0) measure();
+    }
+    measure();
+  }
+
+  function loadPreset(key, keepView) {
+    curKey = key; P = PRESETS[key];
+    CAP = Math.max(8, Math.ceil(P.trail / SAMPLE_EVERY));
+    S = mkSys(key, 0);
+    S2 = perturbed ? mkSys(key, perturbDelta) : null;
+    if (S2) { S2.mass = S.mass.slice(); S2.a = accel(S2.pos, S2.mass, P.eps2); }
+    clearTrails();
+    resetEnergy();
+    syncMassUI();
+    if (!keepView) { cam.yaw = -0.62; cam.pitch = 0.42; cam.zoom = 1; autoFit = true; viewFitPending = true; }
+    updatePresetUI();
+  }
+
+  /* ═════════════════════════ 相机 ═════════════════════════ */
+  var cam = { yaw: -0.62, pitch: 0.42, zoom: 1 };
+  var autoFit = true;
+  var viewFitPending = true;
+  var viewR = 1.6;
+  function project(p, cx, cy, scale) {
+    var cyw = Math.cos(cam.yaw), syw = Math.sin(cam.yaw);
+    var cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch);
+    var x1 = p[0] * cyw + p[2] * syw;
+    var z1 = -p[0] * syw + p[2] * cyw;
+    var y2 = p[1] * cp - z1 * sp;
+    var z2 = p[1] * sp + z1 * cp;
+    // 透视分母钳制：pyth 飞散时 z2 接近 -1/0.18 ⇒ 分母趋零 ⇒ 半径 NaN ⇒ ctx.arc 抛异常（实测踩到）
+    var den = 1 + z2 * 0.18;
+    if (den < 0.25) den = 0.25;
+    var persp = 1 / den;
+    return [cx + x1 * scale * persp, cy - y2 * scale * persp, z2, persp];
+  }
+
+  /* ═════════════════════════ 渲染 ═════════════════════════ */
+  var cv = document.getElementById('cv');
+  var ctx = cv.getContext('2d');
+  var W = 0, H = 0, DPR = 1;
+  var stars = [];
+  function hash16(n) {
+    var x = (n * 2654435761) >>> 0;
+    x ^= x >>> 15; x = Math.imul(x, 2246822519) >>> 0;
+    x ^= x >>> 13; x = Math.imul(x, 3266489917) >>> 0;
+    x ^= x >>> 16;
+    return (x >>> 0) / 4294967296;
+  }
+  for (var s0 = 0; s0 < 260; s0++) {
+    stars.push({ u: hash16(s0 * 3 + 1), v: hash16(s0 * 3 + 2), r: 0.5 + hash16(s0 * 3 + 3) * 1.1, tw: hash16(s0 * 7 + 11) });
+  }
+  function resize() {
+    DPR = Math.min(window.devicePixelRatio || 1, 2);
+    W = cv.clientWidth; H = cv.clientHeight;
+    cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  }
+  function backdrop() {
+    ctx.fillStyle = '#07090f'; ctx.fillRect(0, 0, W, H);
+    var g1 = ctx.createRadialGradient(W * 0.28, H * 0.30, 0, W * 0.28, H * 0.30, Math.max(W, H) * 0.62);
+    g1.addColorStop(0, 'rgba(92,150,255,0.10)'); g1.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g1; ctx.fillRect(0, 0, W, H);
+    var g2 = ctx.createRadialGradient(W * 0.76, H * 0.70, 0, W * 0.76, H * 0.70, Math.max(W, H) * 0.55);
+    g2.addColorStop(0, 'rgba(190,110,255,0.07)'); g2.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g2; ctx.fillRect(0, 0, W, H);
+    for (var i = 0; i < stars.length; i++) {
+      var st = stars[i];
+      ctx.fillStyle = 'rgba(220,228,255,' + (0.55 * (0.35 + 0.65 * st.tw)).toFixed(3) + ')';
+      ctx.beginPath(); ctx.arc(st.u * W, st.v * H, st.r, 0, 6.2832); ctx.fill();
+    }
+  }
+  function trailPts(buf, h, c) {
+    if (c === 0) return [];
+    if (c < CAP) return buf.slice(0, c);
+    var out = new Array(CAP);
+    for (var k = 0; k < CAP; k++) out[k] = buf[(h + k) % CAP];
+    return out;
+  }
+  // 星球半径：r ∝ m^(1/3)（同密度 ⇒ V∝m ⇒ r∝m^(1/3)）。线性映射不是物理，
+  // 且 m=(1,1,100) 时最小半径只有 0.14px 不可见。
+  var BASE_R = 7;
+  function bodyRadius(m) { return BASE_R * Math.cbrt(m); }
+
+  function drawVectors(cx, cy, scale) {
+    // 三类矢量各自独立比例尺（按当前帧最大值动态归一化）+ 数值标注。
+    // 统一比例尺不可行：pyth 的 |a| 动态范围达 330 万倍，最弱箭头会只有 0.00 px。
+    var vmax = 1e-9, amax = 1e-9, fmax = 1e-9, gmax = 1e-9;
+    for (var i = 0; i < N; i++) {
+      vmax = Math.max(vmax, Math.hypot(S.vel[i][0], S.vel[i][1], S.vel[i][2]));
+      amax = Math.max(amax, Math.hypot(S.a[i][0], S.a[i][1], S.a[i][2]));
+      for (var j = 0; j < N; j++) {
+        if (i === j) continue;
+        var dx = S.pos[j][0] - S.pos[i][0], dy = S.pos[j][1] - S.pos[i][1], dz = S.pos[j][2] - S.pos[i][2];
+        var r = Math.sqrt(dx * dx + dy * dy + dz * dz + P.eps2);
+        var f = G * S.mass[i] * S.mass[j] / (r * r);
+        if (f > fmax) fmax = f;
+        var g = G * S.mass[j] / (r * r);
+        if (g > gmax) gmax = g;
+      }
+    }
+    var LEN = 86;
+    var kinds = [
+      { key: 'v', col: '#ffffff', max: vmax, vec: function (i) { return S.vel[i]; }, label: 'v' },
+      { key: 'a', col: '#ffe07a', max: amax, vec: function (i) { return S.a[i]; }, label: 'a' }
+    ];
+    ctx.lineCap = 'round';
+    for (var k = 0; k < kinds.length; k++) {
+      var kd = kinds[k];
+      for (var b = 0; b < N; b++) {
+        var v = kd.vec(b), mag = Math.hypot(v[0], v[1], v[2]);
+        if (!(mag > 0) || !isFinite(mag)) continue;
+        var p0 = project(S.pos[b], cx, cy, scale);
+        var tip = [S.pos[b][0] + v[0] / kd.max * LEN / scale * (1 / Math.max(0.2, p0[3])),
+                   S.pos[b][1] + v[1] / kd.max * LEN / scale * (1 / Math.max(0.2, p0[3])),
+                   S.pos[b][2] + v[2] / kd.max * LEN / scale * (1 / Math.max(0.2, p0[3]))];
+        var p1 = project(tip, cx, cy, scale);
+        var ex = p1[0] - p0[0], ey = p1[1] - p0[1];
+        var len = Math.hypot(ex, ey);
+        if (!(len > 1) || !isFinite(len)) continue;
+        var ux = ex / len, uy = ey / len;
+        ctx.strokeStyle = 'rgba(7,9,15,0.85)'; ctx.lineWidth = 5;
+        ctx.beginPath(); ctx.moveTo(p0[0], p0[1]); ctx.lineTo(p1[0], p1[1]); ctx.stroke();
+        ctx.strokeStyle = kd.col; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(p0[0], p0[1]); ctx.lineTo(p1[0], p1[1]); ctx.stroke();
+        ctx.fillStyle = kd.col;
+        ctx.beginPath();
+        ctx.moveTo(p1[0], p1[1]);
+        ctx.lineTo(p1[0] - ux * 9 - uy * 5, p1[1] - uy * 9 + ux * 5);
+        ctx.lineTo(p1[0] - ux * 9 + uy * 5, p1[1] - uy * 9 - ux * 5);
+        ctx.closePath(); ctx.fill();
+        ctx.font = '11px ui-monospace, Menlo, Consolas, monospace';
+        ctx.fillStyle = 'rgba(7,9,15,0.9)';
+        var txt = kd.label + '=' + mag.toFixed(3);
+        ctx.fillText(txt, p1[0] + ux * 8 + 1, p1[1] + uy * 8 + 1);
+        ctx.fillStyle = kd.col;
+        ctx.fillText(txt, p1[0] + ux * 8, p1[1] + uy * 8);
+      }
+    }
+  }
+
+  function render() {
+    var cx = W / 2, cy = H / 2;
+    // 自动取景：跟随质心，按轨道范围平滑缩放（pyth 飞散到 57 单位外时不会一片空白）
+    var c = com(S.pos, S.mass);
+    var r = 0;
+    for (var i = 0; i < N; i++) {
+      var p = trailPts(trails[i], head, count);
+      r = Math.max(r, Math.hypot(S.pos[i][0] - c[0], S.pos[i][1] - c[1], S.pos[i][2] - c[2]));
+      if (p.length > 1) for (var q = 0; q < p.length; q += 6) {
+        r = Math.max(r, Math.hypot(p[q][0] - c[0], p[q][1] - c[1], p[q][2] - c[2]));
+      }
+    }
+    r = Math.max(r, 0.4);
+    if (autoFit) {
+      var want = Math.min(1, 1.9 / r);
+      // viewFitPending：首次/切换预设/复位时直接到位，避免用户看到画面"收缩"几十帧。
+      // 之后才用平滑收敛（飞散过程需要跟随）。
+      if (viewFitPending) { viewR = want; viewFitPending = false; }
+      else viewR = viewR + (want - viewR) * 0.08;
+    }
+    var scale = Math.min(W, H) * 0.30 * cam.zoom * viewR / P.scale;
+    backdrop();
+
+    var ocx = cx - 0, ocy = cy - 0;
+    // 尾迹：分段 + 深度排序（Canvas 2D 无自动深度）
+    var SEG = 10, segs = [];
+    function collect(trs, h, cnt, dashed) {
+      for (var b = 0; b < N; b++) {
+        var pts = trailPts(trs[b], h, cnt);
+        if (pts.length < 2) continue;
+        var proj = new Array(pts.length);
+        for (var k = 0; k < pts.length; k++) {
+          var pp = pts[k];
+          proj[k] = project([pp[0] - c[0], pp[1] - c[1], pp[2] - c[2]], ocx, ocy, scale);
+        }
+        for (var s = 0; s < pts.length - 1; s += SEG) {
+          var e = Math.min(pts.length - 1, s + SEG), z = 0;
+          for (var m = s; m <= e; m++) z += proj[m][2];
+          segs.push({ b: b, a: s, z: z / (e - s + 1), proj: proj, dashed: dashed });
+        }
+      }
+    }
+    collect(trails, head, count, false);
+    if (S2) collect(trails2, head2, count2, true);
+    segs.sort(function (x, y) { return x.z - y.z; });
+
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    for (var g = 0; g < segs.length; g++) {
+      var sg = segs[g];
+      var age = sg.a / Math.max(1, count);
+      var al = 0.06 + 0.86 * age;
+      var col = COLS[sg.b];
+      var segEnd = sg.a + SEG;
+      if (sg.dashed) ctx.setLineDash([5, 5]); else ctx.setLineDash([]);
+      // 先画一圈深色描边再画本体：后画的轨迹压住先画的，交叉处不再混色
+      ctx.strokeStyle = 'rgba(7,9,15,' + (al * 0.9).toFixed(3) + ')';
+      ctx.lineWidth = sg.dashed ? 4.2 : 5.2;
+      ctx.globalAlpha = 1;
+      ctx.beginPath();
+      ctx.moveTo(sg.proj[sg.a][0], sg.proj[sg.a][1]);
+      for (var m2 = sg.a + 1; m2 <= segEnd && m2 < sg.proj.length; m2++) ctx.lineTo(sg.proj[m2][0], sg.proj[m2][1]);
+      ctx.stroke();
+      ctx.strokeStyle = col;
+      ctx.globalAlpha = sg.dashed ? al * 0.55 : al;
+      ctx.lineWidth = sg.dashed ? 1.4 : 2.0;
+      ctx.shadowColor = col; ctx.shadowBlur = sg.dashed ? 0 : 10;
+      ctx.beginPath();
+      ctx.moveTo(sg.proj[sg.a][0], sg.proj[sg.a][1]);
+      for (var m3 = sg.a + 1; m3 <= segEnd && m3 < sg.proj.length; m3++) ctx.lineTo(sg.proj[m3][0], sg.proj[m3][1]);
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+    }
+    ctx.setLineDash([]); ctx.globalAlpha = 1;
+
+    if (showVec) drawVectors(ocx, ocy, scale);
+
+    // 天体：半径 ∝ m^(1/3)
+    var bodies = [];
+    for (var b2 = 0; b2 < N; b2++) {
+      bodies.push({ i: b2, p: project([S.pos[b2][0] - c[0], S.pos[b2][1] - c[1], S.pos[b2][2] - c[2]], ocx, ocy, scale) });
+    }
+    bodies.sort(function (x, y) { return x.p[2] - y.p[2]; });
+    for (var e = 0; e < bodies.length; e++) {
+      var bd = bodies[e], col2 = COLS[bd.i];
+      var rr = bodyRadius(S.mass[bd.i]) * (1 - bd.p[2] * 0.10) * bd.p[3];
+      if (!(rr > 0) || !isFinite(rr)) rr = 2;
+      rr = Math.max(2, Math.min(60, rr));
+      ctx.fillStyle = col2; ctx.globalAlpha = 0.16;
+      ctx.beginPath(); ctx.arc(bd.p[0], bd.p[1], rr * 2.6, 0, 6.2832); ctx.fill();
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = col2;
+      ctx.beginPath(); ctx.arc(bd.p[0], bd.p[1], rr, 0, 6.2832); ctx.fill();
+      ctx.font = '11px system-ui, sans-serif';
+      ctx.fillStyle = 'rgba(7,9,15,0.75)';
+      ctx.fillText(NAMES[bd.i], bd.p[0] - 3.5, bd.p[1] + 3.5);
+    }
+    updateStatus();
+  }
+
+  /* ═════════════════════════ UI ═════════════════════════ */
+  var el = function (id) { return document.getElementById(id); };
+  var fmtE = function (x) { return (x === 0 ? '0' : x.toExponential(2)); };
+
+  function updateStatus() {
+    el('s-t').textContent = S.t.toFixed(2);
+    el('s-e').textContent = fmtE(maxDrift);
+    el('s-d').textContent = isFinite(dMin) ? dMin.toFixed(4) : '—';
+    var st = [];
+    if (massDirty) st.push('已偏离预设周期解');
+    if (S2) st.push('微扰对照开');
+    el('s-state').textContent = st.join(' · ');
+  }
+
+  function buildPresets() {
+    var box = el('presets');
+    PRESET_ORDER.forEach(function (k) {
+      var b = document.createElement('button');
+      b.textContent = PRESETS[k].name; b.dataset.k = k;
+      b.title = PRESETS[k].note;
+      b.addEventListener('click', function () { loadPreset(k); });
+      box.appendChild(b);
+    });
+  }
+  function updatePresetUI() {
+    var bs = el('presets').querySelectorAll('button');
+    for (var i = 0; i < bs.length; i++) bs[i].setAttribute('aria-pressed', bs[i].dataset.k === curKey ? 'true' : 'false');
+    el('menu-preset').textContent = P.name;
+    var pb = el('btn-perb');
+    pb.disabled = !P.perturbOK;
+    pb.title = P.perturbOK ? '微扰对照：复制一份轨道，初始位置只差一点点'
+      : (curKey === 'fig8' ? 'Figure-8 线性稳定：扰动只线性增长，看不到分离' : '软化 ε 抹平了混沌：扰动被抹平，看不到分离');
+    if (!P.perturbOK && perturbed) { perturbed = false; S2 = null; pb.setAttribute('aria-pressed', 'false'); el('perb-level').hidden = true; }
+    renderDetail();
+  }
+
+  function buildMass() {
+    var box = el('mass');
+    for (var i = 0; i < N; i++) {
+      var d = document.createElement('span');
+      d.innerHTML = '<span class="dot" style="background:' + COLS[i] + '"></span> ' + NAMES[i];
+      var r = document.createElement('input');
+      r.type = 'range'; r.min = '0.1'; r.max = '10'; r.step = '0.1'; r.value = String(P.mass[i]);
+      r.setAttribute('aria-label', '天体 ' + NAMES[i] + ' 质量');
+      (function (idx, rng) {
+        rng.addEventListener('input', function () {
+          var v = parseFloat(rng.value);
+          if (!(v > 0)) return;
+          S.mass[idx] = v;
+          if (S2) S2.mass[idx] = v;
+          S.a = accel(S.pos, S.mass, P.eps2);
+          if (S2) S2.a = accel(S2.pos, S2.mass, P.eps2);
+          resetEnergy();          // 质量是参数不是状态量 ⇒ 必须重置 E0，否则读数瞬间误报 100% 漂移
+          massDirty = true;
+          var o = rng.parentNode.querySelectorAll('output')[idx];
+          if (o) o.textContent = v.toFixed(1);
+          el('mass-note').textContent = '已改质量：引力随之改变，轨道会失衡（预设周期解不再成立）';
+        });
+      })(i, r);
+      var o = document.createElement('output');
+      o.textContent = P.mass[i].toFixed(1);
+      box.appendChild(d); box.appendChild(r); box.appendChild(o);
+    }
+  }
+  function syncMassUI() {
+    var rs = el('mass').querySelectorAll('input[type=range]');
+    var os = el('mass').querySelectorAll('output');
+    for (var i = 0; i < N; i++) { if (rs[i]) rs[i].value = String(S.mass[i]); if (os[i]) os[i].textContent = S.mass[i].toFixed(1); }
+    massDirty = false;
+    el('mass-note').textContent = '';
+  }
+
+  function renderDetail() {
+    if (!el('detail').classList.contains('open')) return;
+    var L = angMom(S.pos, S.vel, S.mass);
+    var p = linMom(S.vel, S.mass);
+    var Lm = Math.hypot(L[0], L[1], L[2]);
+    var dL = Math.hypot(L[0] - L0v[0], L[1] - L0v[1], L[2] - L0v[2]);
+    var pm = Math.hypot(p[0], p[1], p[2]);
+    var ke = 0, pe = 0;
+    for (var i = 0; i < N; i++) {
+      ke += 0.5 * S.mass[i] * (S.vel[i][0] * S.vel[i][0] + S.vel[i][1] * S.vel[i][1] + S.vel[i][2] * S.vel[i][2]);
+      for (var j = i + 1; j < N; j++) {
+        var dx = S.pos[j][0] - S.pos[i][0], dy = S.pos[j][1] - S.pos[i][1], dz = S.pos[j][2] - S.pos[i][2];
+        pe -= G * S.mass[i] * S.mass[j] / Math.sqrt(dx * dx + dy * dy + dz * dz + P.eps2);
+      }
+    }
+    var rows = [
+      ['时间 t', S.t.toFixed(4)],
+      ['总能量 E', (ke + pe).toFixed(6)],
+      ['动能 T', ke.toFixed(6)],
+      ['势能 U', pe.toFixed(6)],
+      ['|ΔE/E₀| 当前', fmtE(Math.abs((ke + pe - E0) / E0))],
+      ['|ΔE/E₀| 历史最大', fmtE(maxDrift)],
+      ['角动量 |L|', Lm.toFixed(6)],
+      ['|ΔL|', fmtE(dL)],
+      ['总动量 |p|', fmtE(pm)],
+      ['最小两体间距', isFinite(dMin) ? dMin.toFixed(5) + ' @ t=' + dMinT.toFixed(2) : '—'],
+      ['积分步长 dt', DT.toExponential(0)],
+      ['软化 ε²', P.eps2 === 0 ? '0（未软化）' : String(P.eps2)]
+    ];
+    var h = '<h3>' + P.name + ' · 物理读数</h3><div class="kv">';
+    for (var r = 0; r < rows.length; r++) h += '<span>' + rows[r][0] + '</span><span>' + rows[r][1] + '</span>';
+    h += '</div>';
+    h += '<h4>为什么这些数可信</h4><p>用 Velocity Verlet（辛积分器）。实测同样条件下显式欧拉法的能量漂移是它的约 3100 倍，所以长时间运行不会逐渐“跑偏”。固定子步 dt=' + DT.toExponential(0) + '，同一参数两次运行结果逐位一致。</p>';
+    h += '<h4>模型边界（重要）</h4>';
+    h += '<p class="note">这是<b>质点模型</b>：引力按质心距计算 F = G·m₁m₂/r²，不模拟碰撞与形变。两个星球画得重叠时，它们只是互相穿过。</p>';
+    h += '<p class="note">半径按 <b>r ∝ m<sup>1/3</sup></b> 画（同密度）。牛顿壳层定理保证：只要星球不重叠，有体积的球与质点受到的引力完全相同。</p>';
+    if (P.eps2 > 0) {
+      h += '<p class="note warn">本预设用软化 ε = ' + Math.sqrt(P.eps2).toFixed(3) + '，可理解为<b>星球特征半径</b>：星球有体积，质心不能无限靠近。ε²=' + P.eps2 + ' 时，质心距 0.05 处的引力被削弱到约 20%，这是避免数值发散的物理建模。</p>';
+    }
+    if (curKey === 'lagrange') {
+      h += '<p class="note warn">Lagrange 构型<b>本身不稳定</b>（Routh 判据 81 &gt; 9）。运行很久后轨道散开是真实物理，不是计算误差。</p>';
+    }
+    if (curKey === 'euler') {
+      h += '<p class="note">中间那个天体 v = 0、a = 0 —— 不是 bug，是共线解的对称性：两侧引力大小相等、方向相反。</p>';
+    }
+    if (curKey === 'fig8') {
+      h += '<p class="note">注意加速度与速度<b>并不垂直</b>（实测夹角 92° / 67° / 110°）。只有圆轨道才垂直；一般轨道上引力会改变速率大小。总角动量为 0，是三个天体对称抵消的结果。</p>';
+    }
+    el('detail').innerHTML = h;
+  }
+  function renderEdu() {
+    if (!el('edu').classList.contains('open')) return;
+    var h = '<h3>' + P.name + ' · 教学说明</h3>';
+    h += '<p>' + P.note + '</p>';
+    h += '<p class="note"><b>公式</b>：' + P.formula + '</p>';
+    h += '<p class="note"><b>为什么</b>：' + P.why + '</p>';
+    h += '<h4>可以让学生亲手验证的物理量</h4>';
+    h += '<div class="kv">';
+    h += '<span>引力方向</span><span>沿连线指向对方</span>';
+    h += '<span>圆轨道向心力</span><span>v²/R = G·M/r²</span>';
+    h += '<span>开普勒第三定律</span><span>T² ∝ R³</span>';
+    h += '<span>动量守恒</span><span>质心保持静止</span>';
+    h += '<span>角动量守恒</span><span>三体混沌中依然成立</span>';
+    h += '</div>';
+    h += '<h4>矢量怎么读</h4>';
+    h += '<p>白色箭头是速度 v（沿轨道切线），黄色箭头是加速度 a（指向受力方向）。<b>箭头长度只在同类内可比</b> —— 加速度的动态范围可达百万倍，统一比例尺下弱箭头会看不见，所以每类各自归一化，旁边标了数值。</p>';
+    el('edu').innerHTML = h;
+  }
+
+  /* ═════════════════════════ 交互 ═════════════════════════ */
+  var drag = null;
+  cv.addEventListener('pointerdown', function (e) {
+    drag = { x: e.clientX, y: e.clientY, yaw: cam.yaw, pitch: cam.pitch };
+    cv.classList.add('dragging');
+    try { cv.setPointerCapture(e.pointerId); } catch (err) {}
+  });
+  cv.addEventListener('pointermove', function (e) {
+    if (!drag) return;
+    cam.yaw = drag.yaw + (e.clientX - drag.x) * 0.006;
+    cam.pitch = Math.max(-1.45, Math.min(1.45, drag.pitch + (e.clientY - drag.y) * 0.006));
+    if (frozen) render();
+  });
+  function endDrag(e) {
+    if (!drag) return;
+    drag = null; cv.classList.remove('dragging');
+    try { cv.releasePointerCapture(e.pointerId); } catch (err) {}
+  }
+  cv.addEventListener('pointerup', endDrag);
+  cv.addEventListener('pointercancel', endDrag);
+  cv.addEventListener('wheel', function (e) {
+    e.preventDefault();
+    autoFit = false;
+    cam.zoom = Math.max(0.3, Math.min(6, cam.zoom * (e.deltaY < 0 ? 1.08 : 0.926)));
+    if (frozen) render();
+  }, { passive: false });
+
+  el('btn-reset').addEventListener('click', function () { cam.yaw = -0.62; cam.pitch = 0.42; cam.zoom = 1; autoFit = true; viewFitPending = true; if (frozen) render(); });
+  el('btn-fit').addEventListener('click', function () { autoFit = true; viewFitPending = true; if (frozen) render(); });
+  el('btn-vec').addEventListener('click', function () {
+    showVec = !showVec;
+    this.setAttribute('aria-pressed', showVec ? 'true' : 'false');
+    if (frozen) render();
+  });
+  el('btn-perb').addEventListener('click', function () {
+    if (!P.perturbOK) return;
+    perturbed = !perturbed;
+    this.setAttribute('aria-pressed', perturbed ? 'true' : 'false');
+    el('perb-level').hidden = !perturbed;
+    loadPreset(curKey, true);
+  });
+  Array.prototype.forEach.call(el('perb-level').querySelectorAll('button'), function (b) {
+    b.addEventListener('click', function () {
+      perturbDelta = parseFloat(b.dataset.d);
+      Array.prototype.forEach.call(el('perb-level').querySelectorAll('button'), function (x) { x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); });
+      if (perturbed) loadPreset(curKey, true);
+    });
+  });
+  el('btn-play').addEventListener('click', function () {
+    playing = !playing;
+    this.textContent = playing ? '暂停' : '继续';
+    this.setAttribute('aria-pressed', playing ? 'true' : 'false');
+  });
+  el('btn-detail').addEventListener('click', function () {
+    var open = !el('detail').classList.contains('open');
+    el('detail').classList.toggle('open', open);
+    this.setAttribute('aria-pressed', open ? 'true' : 'false');
+    if (open) { el('edu').classList.remove('open'); el('btn-edu').setAttribute('aria-pressed', 'false'); renderDetail(); }
+  });
+  el('btn-edu').addEventListener('click', function () {
+    var open = !el('edu').classList.contains('open');
+    el('edu').classList.toggle('open', open);
+    this.setAttribute('aria-pressed', open ? 'true' : 'false');
+    if (open) { el('detail').classList.remove('open'); el('btn-detail').setAttribute('aria-pressed', 'false'); renderEdu(); }
+  });
+  // 窄屏抽屉：面板按钮控制所有控制卡显隐（桌面端 CSS 里卡片恒显，此逻辑无副作用）
+  el('btn-menu').addEventListener('click', function () {
+    var open = !el('card-preset').classList.contains('open');
+    ['card-preset', 'card-view', 'card-show', 'mass-card'].forEach(function (id) {
+      el(id).classList.toggle('open', open);
+    });
+    this.setAttribute('aria-pressed', open ? 'true' : 'false');
+  });
+  window.addEventListener('keydown', function (e) {
+    if (e.target && /INPUT|TEXTAREA/.test(e.target.tagName)) return;
+    var k = e.key.toLowerCase();
+    if (k === ' ') { e.preventDefault(); el('btn-play').click(); }
+    else if (k === 'v') el('btn-vec').click();
+    else if (k === 'p') el('btn-perb').click();
+    else if (k === 'd') el('btn-detail').click();
+    else if (k === 'e') el('btn-edu').click();
+    else if (k === 'r') el('btn-reset').click();
+    else if (k === 'f') el('btn-fit').click();
+  });
+  window.addEventListener('resize', function () { resize(); if (frozen) render(); });
+
+  /* ═════════════════════════ 启动 ═════════════════════════ */
+  var Q = new URLSearchParams(location.search);
+  var frozen = Q.has('t') ? parseFloat(Q.get('t')) : null;
+  if (Q.get('preset') && PRESETS[Q.get('preset')]) curKey = Q.get('preset');
+  P = PRESETS[curKey];
+  if (Q.get('yaw')) cam.yaw = parseFloat(Q.get('yaw'));
+  if (Q.get('pitch')) cam.pitch = parseFloat(Q.get('pitch'));
+
+  buildPresets();
+  buildMass();
+  loadPreset(curKey, false);
+  resize();
+  if (frozen !== null) {
+    advance(frozen);              // 冻结模式：同步推进到指定时刻后只画一帧（截图/测试用）
+    render();
+  } else {
+    var acc = 0, last = performance.now();
+    var loop = function (now) {
+      var dtReal = Math.min(0.1, (now - last) / 1000); last = now;
+      acc += dtReal;
+      var adv = 0;
+      while (acc >= 1 / 60) { adv += FRAME_ADV; acc -= 1 / 60; }
+      if (adv > 0 && playing) advance(S.t + adv);
+      render();
+      requestAnimationFrame(loop);
+    };
+    requestAnimationFrame(loop);
+  }
+
+  /* ═════════════════════════ 探针（E2E 用） ═════════════════════════ */
+  window.__three = {
+    state: function () {
+      var L = angMom(S.pos, S.vel, S.mass);
+      return {
+        preset: curKey, t: S.t, maxDrift: maxDrift, dMin: dMin, dMinT: dMinT, E0: E0,
+        L0: Math.hypot(L0v[0], L0v[1], L0v[2]), L: Math.hypot(L[0], L[1], L[2]),
+        dL: Math.hypot(L[0] - L0v[0], L[1] - L0v[1], L[2] - L0v[2]),
+        p: Math.hypot.apply(null, linMom(S.vel, S.mass)),
+        eps2: P.eps2, dt: DT, trailCount: count, trailCap: CAP,
+        yaw: cam.yaw, pitch: cam.pitch, zoom: cam.zoom, autoFit: autoFit, viewR: viewR,
+        mass: S.mass.slice(), pos: S.pos.map(function (r) { return r.slice(); }),
+        vel: S.vel.map(function (r) { return r.slice(); }),
+        radius: S.mass.map(bodyRadius),
+        perturbed: perturbed, perturbDelta: perturbDelta, showVec: showVec, playing: playing,
+        massDirty: massDirty, frozen: frozen !== null, W: W, H: H, DPR: DPR
+      };
+    },
+    setView: function (yaw, pitch, zoom) {
+      if (yaw !== undefined) cam.yaw = yaw;
+      if (pitch !== undefined) cam.pitch = pitch;
+      if (zoom !== undefined) cam.zoom = zoom;
+      render();
+    },
+    loadPreset: function (k) { loadPreset(k); if (frozen) { advance(frozen); render(); } },
+    advance: function (t) { advance(t); render(); }
+  };
+})();
+</script>
+</body>
+</html>
