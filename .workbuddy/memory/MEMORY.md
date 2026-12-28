@@ -83,3 +83,13 @@
 
 ## 论文调研（paper_retrieval.html）
 - 深色 token 抄 media_paper 报告页，**不引入 diary-tools.css**，自声明 box-sizing；隐藏 `#page-last-modified`；目录解析自索引页链接；镜像 raw→jsdelivr 单试 8s。
+
+## 笔记图谱（media_notes.html，2026-12-28 布局定案）
+- 单文件 `layout: null`；浏览器直读 GitHub 仓库 `CrescentVelvet/media_code`（trees API + jsDelivr@sha，raw 兜底）；链接解析/节点/边都在前端算。
+- 图谱 = vis-network 9.1.9 **力导向**（峰哥否掉了「文件夹面板地图」，要保留初始力导向，根节点 = 文件夹名）。数据模型新增 `folders / treeEdges / _subtree / _adj`。
+- **包含主干**：文件夹节点 `dir:<path>`（box 药丸，含根 `dir:` = media_code；点它 `fitFolder()` 聚焦子树）；包含边 `tree|parent|child` 参与物理（文件夹→文件 length 20、文件夹→子文件夹 60；**根→顶层文件夹不画线**）。**文件链接** `link|src|dst` 细蓝线 + 小箭头，`physics:false` 只画不参与布局。
+- 物理定案：barnesHut `G -600 / centralGravity 2.4 / springLength 20 / springConstant 0.08 / damping 0.45 / avoidOverlap 0.3`、`iterations 400`、`layout.randomSeed: 5`（固定 seed ⇒ 布局可复现；换 seed 换布局）。1400 视口 fit scale≈0.43，约 2.2s 稳定。
+- 文件名标签：全览不铺（全显糊成一团）；只显示 **悬停 / 当前打开 / 搜索命中(≤20)** 的节点，字号 = `11.5/scale`（屏幕恒定 ~11.5px）；`state.pinned / labeled` + `setNodeLabel`，hover 只改单节点。
+- ⚠️ **vis 9.1.9 坑：`nodesDS.update()` 后不重绘 ⇒ dot 节点 `shape.left/top` 为 undefined ⇒ 点节点/悬停全部静默失效**（box 不受影响）。每次 `nodesDS.update` 后必须 `network.redraw()`。
+- ⚠️ `fit`/`focus` 动画（400ms）期间禁 `nodesDS.update`（会打断动画停在起始缩放）→ `animBusyUntil = now+650` 挡掉 300ms 轮询 refreshLabelSize 与 hover；`fit/focus/moveTo` 不发 `zoom` 事件，必须轮询兜底。
+- 回归 `.workbuddy/tmp/media_notes/e2e.js`（45 断言，含悬停/点文件夹/包含边对照）、`shot.js`/`probe_phys.js` 扫参；`build_copy.js` 生成 `_site` 预览副本。E2E 必须先等 `#stat` 不含「布局计算中」再交互。

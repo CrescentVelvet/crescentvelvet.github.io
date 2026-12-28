@@ -153,7 +153,7 @@ title: "media_code 笔记图谱"
   <section class="graph">
     <div class="legend" id="legend"></div>
     <div id="net"></div>
-    <div class="hint">点击节点打开 · 悬停看路径 · 滚轮缩放 · 拖动平移</div>
+    <div class="hint">点击节点打开 · 悬停看文件名与路径 · 点文件夹标签聚焦该目录 · 滚轮缩放 · 拖动平移</div>
   </section>
   <article class="doc" id="doc"><div class="welcome">选择左侧目录或图谱中的节点开始阅读。</div></article>
 </div>
@@ -169,8 +169,8 @@ title: "media_code 笔记图谱"
   'use strict';
   var REPO = 'CrescentVelvet/media_code', BRANCH = 'main', SHA = null;
   var SKIP_DIRS = { '.git': 1, '.obsidian': 1, node_modules: 1, _site: 1, '.workbuddy': 1, '.sass-cache': 1, '.venv': 1, venv: 1, __pycache__: 1, wandb: 1, outputs: 1, checkpoints: 1 };
-  var state = { q: '', hideReadme: false, current: null, view: document.body.dataset.view };
-  var manifest = null, byId = {}, backlinks = {}, network = null, nodesDS = null, edgesDS = null;
+  var state = { q: '', hideReadme: false, current: null, view: document.body.dataset.view, hover: null, labelSize: 11.5, pinned: {}, labeled: {} };
+  var manifest = null, byId = {}, backlinks = {}, network = null, nodesDS = null, edgesDS = null, labelTimer = 0, animBusyUntil = 0;
   var noteCache = {}, folderHue = {}, selecting = false;
   var $ = function (s) { return document.querySelector(s); };
   var docEl = $('#doc');
@@ -289,6 +289,28 @@ title: "media_code 笔记图谱"
       (byName[n.name.toLowerCase()] = byName[n.name.toLowerCase()] || []).push(p);
     });
     m.names = {}; Object.keys(byName).forEach(function (k) { m.names[k] = byName[k].length === 1 ? byName[k][0] : byName[k]; });
+    /* 文件夹包含树：folders 父先于子（'' = 仓库根目录 dir:），treeEdges 为 [父, 子]，_subtree 为目录子树全部节点 id */
+    var fmap = { '': { id: 'dir:', path: '', name: 'media_code', parent: null, depth: 0, fileCount: 0 } };
+    m.folders = [fmap['']]; m.treeEdges = [];
+    function ensureFolder(folderPath) {
+      if (fmap[folderPath]) return fmap[folderPath];
+      var i = folderPath.lastIndexOf('/'), parent = ensureFolder(i >= 0 ? folderPath.slice(0, i) : '');
+      var f = fmap[folderPath] = { id: 'dir:' + folderPath, path: folderPath, name: folderPath.slice(i + 1), parent: parent.id, depth: parent.depth + 1, fileCount: 0 };
+      m.folders.push(f);
+      m.treeEdges.push([parent.id, f.id]);
+      return f;
+    }
+    m.nodes.forEach(function (n) { var f = ensureFolder(n.folder || ''); f.fileCount++; m.treeEdges.push([f.id, n.id]); });
+    var fkids = {};
+    m.treeEdges.forEach(function (e) { (fkids[e[0]] = fkids[e[0]] || []).push(e[1]); });
+    m._subtree = {};
+    m.folders.forEach(function (f) {
+      var acc = [f.id];
+      (function collect(id) { (fkids[id] || []).forEach(function (c) { acc.push(c); collect(c); }); })(f.id);
+      m._subtree[f.id] = acc;
+    });
+    m._adj = {};
+    m.nodes.forEach(function (n) { m._adj[n.id] = []; });
     var seen = {};
     m.nodes.forEach(function (n) {
       if (n.missing) return;
@@ -297,7 +319,7 @@ title: "media_code 笔记图谱"
         if (!t) { m.unresolved++; return; }
         if (t === n.id) return;
         var k = n.id + '\u0000' + t;
-        if (!seen[k]) { seen[k] = 1; m.edges.push([n.id, t]); }
+        if (!seen[k]) { seen[k] = 1; m.edges.push([n.id, t]); m._adj[n.id].push(t); m._adj[t].push(n.id); }
       });
     });
     return m;
@@ -340,57 +362,154 @@ title: "media_code 笔记图谱"
     return (Array.isArray(manifest.names[n.name.toLowerCase()]) && top) ? top + n.name : n.name;
   }
 
-  /* 图谱 */
+  /* 图谱：主干 = 文件夹包含关系（文件夹节点 = 各簇的根，文件用短弹簧拴在所属文件夹周围）；文件链接 = 叠在主干上的细线 */
+  function folderNodeColor(f, hit) {
+    if (hit) return { background: '#2563eb', border: '#1e40af', highlight: { background: '#1e40af', border: '#1e3a8a' }, hover: { background: '#1e40af', border: '#1e3a8a' } };
+    if (!f.path) return { background: '#e8edf3', border: '#7f8c9e', highlight: { background: '#dbeafe', border: '#2563eb' }, hover: { background: '#dce3ec', border: '#2563eb' } };
+    var h = hueOf(f.path.split('/')[0]);
+    return { background: 'hsl(' + h + ',70%,94%)', border: 'hsl(' + h + ',45%,52%)', highlight: { background: 'hsl(' + h + ',75%,86%)', border: 'hsl(' + h + ',55%,40%)' }, hover: { background: 'hsl(' + h + ',70%,89%)', border: 'hsl(' + h + ',55%,42%)' } };
+  }
+  function folderNodeFont(hit) { return { size: 12, face: getComputedStyle(document.body).fontFamily, color: hit ? '#ffffff' : '#2f3946' }; }
+  /* 文件名标签：全览不铺开（两百多个文件名会糊成一团），只给 悬停项 / 当前打开项 / 少量搜索命中项 显示；
+     字号按缩放反算，屏幕上恒定约 11.5px，任何缩放级别下都看得清 */
+  var HOVER_LABEL_HITS_MAX = 20;
+  function labelFontSize() { return Math.min(30, +(11.5 / Math.max(0.2, (network && network.getScale()) || 1)).toFixed(1)); }
+  function fileFont(show) { return { size: show ? state.labelSize : 0, face: getComputedStyle(document.body).fontFamily }; }
+  function refreshLabelSize() {
+    if (!network || !manifest) return;
+    // 视图动画（fit / focus）进行中不要 nodesDS.update：会打断 vis 的动画，缩放停在起始位置
+    if (Date.now() < animBusyUntil) return;
+    var s = labelFontSize();
+    if (Math.abs(s - state.labelSize) < 0.4) return;
+    state.labelSize = s;
+    applyGraphFilter();
+  }
+  /* 悬停显形只改被悬停的那一个节点（不跑整套 applyGraphFilter，避免全图节点重设）；
+     state.pinned 是「始终显示标签」的集合（当前打开项 + 少量搜索命中），由 applyGraphFilter 维护；
+     state.labeled 是当前实际带标签的节点集合（pinned ∪ hover） */
+  function setNodeLabel(id, show) {
+    if (!id || !byId[id] || !!state.labeled[id] === !!show) return;
+    if (show) { state.labeled[id] = 1; nodesDS.update({ id: id, font: fileFont(true) }); }
+    else { delete state.labeled[id]; nodesDS.update({ id: id, font: fileFont(false) }); }
+    // DataSet 更新不会自动触发重绘；不重绘的话 dot 节点的 shape.left/top 停留在 undefined，命中检测（点击/悬停）全部失效
+    if (network) network.redraw();
+  }
   function buildGraph() {
-    var groups = {};
-    manifest.nodes.forEach(function (n) { var g = n.readme ? 'readme' : 'f:' + (n.folder.split('/')[0] || ''); if (!groups[g]) groups[g] = { color: colorOf(n) }; });
-    var ns = manifest.nodes.map(function (n) {
-      return { id: n.id, label: labelOf(n), group: n.readme ? 'readme' : 'f:' + (n.folder.split('/')[0] || ''), shape: n.readme ? 'square' : 'dot',
-        size: 7 + Math.min(8, Math.log2(1 + n.size / 1500) * 2.2), title: n.id,
-        font: { size: 11, face: getComputedStyle(document.body).fontFamily }, borderWidth: 1 };
-    });
-    var es = manifest.edges.map(function (e) {
-      return { from: e[0], to: e[1], arrows: 'to', color: { color: '#b8bec6', highlight: '#2563eb', hover: '#2563eb' }, width: 1, selectionWidth: 1.6, smooth: { enabled: true, type: 'continuous', roundness: 0.15 } };
-    });
+    state.hover = null;
+    var ns = manifest.folders.map(function (f) {
+      return { id: f.id, label: f.name, shape: 'box', margin: 6, borderWidth: 1.5, shapeProperties: { borderRadius: 5 },
+        color: folderNodeColor(f, false), font: folderNodeFont(false),
+        title: (f.path ? f.path + '/' : '仓库根目录') + ' · ' + f.fileCount + ' 篇笔记（点击聚焦该目录）' };
+    }).concat(manifest.nodes.map(function (n) {
+      return { id: n.id, label: labelOf(n), shape: n.readme ? 'square' : 'dot', color: colorOf(n),
+        size: 6 + Math.min(7, Math.log2(1 + n.size / 1500) * 2), title: n.id,
+        font: fileFont(false), borderWidth: 1 };
+    }));
+    // 包含边：文件夹→文件、文件夹→子文件夹（参与布局）；隐藏根目录→顶层文件夹的连线，每个文件夹本身就是簇心
+    var tree = manifest.treeEdges.filter(function (e) { return !(e[0] === 'dir:' && /^dir:./.test(e[1])); });
+    var es = tree.map(function (e) {
+      return { id: 'tree|' + e[0] + '|' + e[1], from: e[0], to: e[1], arrows: '',
+        color: { color: '#c3cad3', highlight: '#8b9bb0', hover: '#8b9bb0' }, width: 1.1, selectionWidth: 1.1, hoverWidth: 1.1,
+        smooth: false, length: /^dir:/.test(e[1]) ? 60 : 20 };
+    }).concat(manifest.edges.map(function (e) {
+      // 文件链接只画不参与物理：否则跨目录链接会把不同簇拽成一团
+      return { id: 'link|' + e[0] + '|' + e[1], from: e[0], to: e[1], arrows: { to: { enabled: true, scaleFactor: 0.35 } },
+        color: { color: 'rgba(37,99,235,0.34)', highlight: '#2563eb', hover: '#1d4ed8' }, width: 1, selectionWidth: 1.6, hoverWidth: 1.5,
+        smooth: { enabled: true, type: 'continuous', roundness: 0.15 }, length: 110, physics: false };
+    }));
     nodesDS = new vis.DataSet(ns);
     edgesDS = new vis.DataSet(es);
     network = new vis.Network($('#net'), { nodes: nodesDS, edges: edgesDS }, {
-      groups: groups,
-      layout: { improvedLayout: false },
-      physics: { solver: 'barnesHut', barnesHut: { gravitationalConstant: -9000, springLength: 110, springConstant: 0.02, damping: 0.45, avoidOverlap: 0.3 }, stabilization: { iterations: 300, updateInterval: 50 } },
+      layout: { improvedLayout: false, randomSeed: 5 },
+      physics: { solver: 'barnesHut', barnesHut: { gravitationalConstant: -600, centralGravity: 2.4, springLength: 20, springConstant: 0.08, damping: 0.45, avoidOverlap: 0.3 }, stabilization: { iterations: 400, updateInterval: 50 } },
       interaction: { hover: true, hoverConnectedEdges: true, selectConnectedEdges: true, tooltipDelay: 150, zoomSpeed: 0.8 },
       nodes: { scaling: { min: 6, max: 20 } },
       edges: { font: { size: 0 } },
     });
     network.on('stabilizationProgress', function (p) { $('#stat').textContent = '布局计算中 ' + Math.round(100 * p.iterations / p.total) + '%'; });
-    network.on('stabilizationIterationsDone', updateStat);
-    network.on('selectNode', function (p) { if (selecting) { selecting = false; return; } open(p.nodes[0]); });
-    $('#legend').innerHTML = '<span><i class="n" style="background:#7aa7e8"></i>笔记（按顶层文件夹着色）</span><span><i style="background:#9aa4b2"></i>README</span><span>→ 链接方向</span>';
+    network.on('stabilizationIterationsDone', function () { updateStat(); refreshLabelSize(); });
+    network.on('zoom', function () { refreshLabelSize(); });
+    network.on('hoverNode', function (p) {
+      if (/^dir:/.test(p.node) || state.hover === p.node || Date.now() < animBusyUntil) return;
+      var old = state.hover; state.hover = p.node;
+      if (old && !state.pinned[old]) setNodeLabel(old, false);
+      if (!state.pinned[p.node]) setNodeLabel(p.node, true);
+    });
+    network.on('blurNode', function (p) {
+      if (state.hover !== p.node) return;
+      state.hover = null;
+      if (!state.pinned[p.node]) setNodeLabel(p.node, false);
+    });
+    // fit / focus / moveTo 不走 zoom 事件，用低频轮询兜底（只在字号需要变化时才更新节点）
+    if (labelTimer) clearInterval(labelTimer);
+    labelTimer = setInterval(function () { refreshLabelSize(); }, 300);
+    network.on('selectNode', function (p) { if (selecting) { selecting = false; return; } var id = p.nodes[0]; if (/^dir:/.test(id)) fitFolder(id); else open(id); });
+    $('#legend').innerHTML =
+      '<span><i style="background:#e3e8ee;border:1px solid #8e99a8;border-radius:3px"></i>文件夹（包含主干，圈住其笔记）</span>' +
+      '<span><i class="n" style="background:#7aa7e8"></i>笔记（按顶层文件夹着色）</span>' +
+      '<span><i style="background:#9aa4b2"></i>README</span>' +
+      '<span><i style="width:18px;height:0;border-top:1.5px solid rgba(37,99,235,.55);border-radius:0"></i>文件链接（细线 →）</span>';
+  }
+  function fitFolder(fid) {
+    var ids = manifest && manifest._subtree && manifest._subtree[fid];
+    if (!ids || !network) return;
+    selecting = true;
+    network.selectNodes([fid], false);
+    setTimeout(function () { selecting = false; }, 0);
+    animBusyUntil = Date.now() + 650;
+    network.fit({ nodes: ids, animation: { duration: 400, easingFunction: 'easeInOutQuad' } });
   }
   function updateStat() {
-    if (manifest) $('#stat').textContent = manifest.nodes.length + ' 篇 · ' + manifest.edges.length + ' 条链接 · ' + (manifest.sha ? manifest.sha.slice(0, 7) : BRANCH);
+    if (manifest) $('#stat').textContent = manifest.nodes.length + ' 篇 · ' + (manifest.folders.length - 1) + ' 个文件夹 · ' + manifest.edges.length + ' 条链接' + (manifest.sha ? ' · ' + manifest.sha.slice(0, 7) : ' · ' + BRANCH);
   }
   function applyGraphFilter() {
     var q = state.q.trim().toLowerCase();
+    var fileHit = {}, fileVis = {}, hitCount = 0;
+    manifest.nodes.forEach(function (n) {
+      var hit = !!q && (n.title + ' ' + n.id).toLowerCase().indexOf(q) >= 0;
+      fileHit[n.id] = hit; fileVis[n.id] = !q || hit; if (hit) hitCount++;
+    });
+    if (q) manifest.nodes.forEach(function (n) {
+      if (!fileVis[n.id]) fileVis[n.id] = (manifest._adj[n.id] || []).some(function (o) { return fileHit[o]; });
+    });
+    var folderVis = {}, folderHit = {};
+    manifest.folders.forEach(function (f) { folderVis[f.id] = !q; });
+    if (q) {
+      manifest.nodes.forEach(function (n) {
+        if (!fileVis[n.id]) return;
+        var fp = n.folder || '';
+        while (true) {
+          folderVis['dir:' + fp] = true;
+          if (!fp) break;
+          var i = fp.lastIndexOf('/'); fp = i >= 0 ? fp.slice(0, i) : '';
+        }
+      });
+      manifest.folders.forEach(function (f) {
+        if (f.path && (f.name + ' ' + f.path).toLowerCase().indexOf(q) >= 0) { folderHit[f.id] = true; folderVis[f.id] = true; }
+      });
+    }
+    state.pinned = {}; state.labeled = {};
     nodesDS.update(manifest.nodes.map(function (n) {
-      var o = { id: n.id, hidden: state.hideReadme && n.readme, color: colorOf(n), borderWidth: 1 };
-      if (q) {
-        var hit = (n.title + ' ' + n.id).toLowerCase().indexOf(q) >= 0, nb = hit;
-        if (!hit) manifest.edges.forEach(function (e) {
-          if (e[0] === n.id || e[1] === n.id) { var o2 = e[0] === n.id ? e[1] : e[0]; var on = byId[o2]; if (on && (on.title + ' ' + on.id).toLowerCase().indexOf(q) >= 0) nb = true; }
-        });
-        if (hit) o.color = { background: '#2563eb', border: '#1e40af', highlight: { background: '#1e40af', border: '#1e3a8a' }, hover: { background: '#1e40af', border: '#1e3a8a' } };
-        else if (!nb) { o.color = { background: '#eceff2', border: '#d0d5da', highlight: { background: '#ffe08a', border: '#c9a300' } }; o.hidden = true; }
-      }
+      var hidden = (state.hideReadme && n.readme) || (!!q && !fileVis[n.id]);
+      var pinned = state.current === n.id || (!!q && fileHit[n.id] && !hidden && hitCount <= HOVER_LABEL_HITS_MAX);
+      var showLabel = pinned || state.hover === n.id;
+      if (pinned) state.pinned[n.id] = 1;
+      if (showLabel) state.labeled[n.id] = 1;
+      var o = { id: n.id, hidden: hidden, borderWidth: 1, color: colorOf(n), font: fileFont(showLabel) };
+      if (q && fileHit[n.id] && !hidden) o.color = { background: '#2563eb', border: '#1e40af', highlight: { background: '#1e40af', border: '#1e3a8a' }, hover: { background: '#1e40af', border: '#1e3a8a' } };
       return o;
-    }));
+    }).concat(manifest.folders.map(function (f) {
+      return { id: f.id, hidden: !!q && !folderVis[f.id], color: folderNodeColor(f, !!folderHit[f.id]), font: folderNodeFont(!!folderHit[f.id]) };
+    })));
+    // 同理：DataSet 更新后必须重绘，否则 dot 节点 shape.left/top 为 undefined，命中检测失效
+    if (network) network.redraw();
   }
   function focusNode(id, center) {
     if (!network || !id) return;
     selecting = true;
     network.selectNodes([id], false);
     setTimeout(function () { selecting = false; }, 0);
-    if (center) network.focus(id, { scale: Math.max(0.9, network.getScale()), animation: { duration: 400, easingFunction: 'easeInOutQuad' } });
+    if (center) { animBusyUntil = Date.now() + 650; network.focus(id, { scale: Math.max(0.9, network.getScale()), animation: { duration: 400, easingFunction: 'easeInOutQuad' } }); }
   }
 
   /* 目录 */
@@ -491,6 +610,7 @@ title: "media_code 笔记图谱"
     state.current = id;
     history.replaceState(null, '', '#/note/' + encodeURIComponent(id) + (anchor || ''));
     markActive();
+    if (network) applyGraphFilter();
     focusNode(id, false);
     if (window.innerWidth <= 1000) setView('doc');
     var bl = backlinks[id] || [];
@@ -565,13 +685,18 @@ title: "media_code 笔记图谱"
       manifest.edges.forEach(function (e) { if (backlinks[e[1]]) backlinks[e[1]].push(e[0]); });
       updateStat();
       buildGraph();
+      applyGraphFilter();
       buildTree();
       var id = parseHash() || (byId['README.md'] ? 'README.md' : manifest.nodes[0].id);
       if (id) open(id);
       window.__notes = {
         ready: true, manifest: manifest, open: open, resolve: resolve,
         state: function () { return { current: state.current, q: state.q, hideReadme: state.hideReadme, view: state.view,
-          nodes: nodesDS.length, edges: edgesDS.length, hidden: nodesDS.get({ filter: function (n) { return n.hidden; } }).length }; },
+          nodes: nodesDS.get({ filter: function (n) { return n.id.indexOf('dir:') !== 0; } }).length,
+          folders: nodesDS.get({ filter: function (n) { return n.id.indexOf('dir:') === 0; } }).length,
+          edges: edgesDS.get({ filter: function (e) { return e.id.indexOf('link|') === 0; } }).length,
+          treeEdges: edgesDS.get({ filter: function (e) { return e.id.indexOf('tree|') === 0; } }).length,
+          hidden: nodesDS.get({ filter: function (n) { return n.hidden; } }).length }; },
         network: function () { return network; },
       };
     });
