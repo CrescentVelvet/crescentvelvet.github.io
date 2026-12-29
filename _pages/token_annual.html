@@ -10,7 +10,7 @@ title: "2026 Token 年报"
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>2026 · 我的 Token 年报</title>
 <style>
-  :root {
+  :root, .token-annual-root {
     --ink: #102d2b;
     --cream: #f8f7ef;
     --mint: #a7e7d5;
@@ -25,7 +25,9 @@ title: "2026 Token 年报"
   }
   * { box-sizing: border-box; }
   html, body { margin: 0; padding: 0; }
-  body {
+  /* body 的样式同时挂到 .token-annual-root：导出 PNG 时只克隆这个容器，
+     克隆片段拿不到 body 选择器，必须把字号/行高/字族/背景色一并带上。 */
+  body, .token-annual-root {
     background: var(--cream);
     color: var(--ink);
     font-family: var(--sans);
@@ -33,6 +35,7 @@ title: "2026 Token 年报"
     line-height: 1.65;
     -webkit-font-smoothing: antialiased;
   }
+  .token-annual-root { width: 100%; }
   a { color: inherit; }
   .band { width: 100%; padding: 0 0 88px; }
   .band.dark { background: var(--ink); color: var(--cream); }
@@ -199,6 +202,40 @@ title: "2026 Token 年报"
   }
   .foot-note { margin-top: 16px; font-size: 13px; line-height: 1.85; color: rgba(248, 247, 239, 0.55); }
   .foot-note a { color: var(--lime); text-decoration: none; border-bottom: 1px solid rgba(213, 252, 118, 0.4); }
+  /* 给固定导出条留出高度，避免压住页脚最后一行字 */
+  .site-footer { padding-bottom: 96px; }
+
+  /* ---------- 导出按钮 ---------- */
+  .export-bar {
+    position: fixed; right: 18px; bottom: 18px; z-index: 50;
+    display: flex; gap: 8px; align-items: center;
+    background: var(--ink); color: var(--cream);
+    border: 1px solid rgba(213, 252, 118, 0.35); border-radius: 999px;
+    padding: 7px 9px 7px 15px; box-shadow: 0 6px 22px rgba(16, 45, 43, 0.28);
+    font-family: var(--mono); font-size: 11.5px; letter-spacing: 0.03em;
+  }
+  .export-bar .exp-tip { color: rgba(248, 247, 239, 0.62); white-space: nowrap; }
+  .export-bar button {
+    font: inherit; font-size: 12px; font-weight: 700; letter-spacing: 0.02em;
+    background: var(--lime); color: var(--ink); border: 0; border-radius: 999px;
+    padding: 7px 12px; cursor: pointer; white-space: nowrap;
+  }
+  .export-bar button:hover { background: #e7ffa8; }
+  .export-bar button:active { transform: translateY(1px); }
+  .export-bar button[disabled] { opacity: 0.55; cursor: progress; }
+  .export-bar .exp-status { color: var(--lime); white-space: nowrap; min-width: 0; }
+  @media (max-width: 620px) {
+    .export-bar { left: 14px; right: 14px; bottom: 12px; justify-content: space-between; }
+    .export-bar .exp-tip { display: none; }
+  }
+  body.is-exporting .export-bar { display: none; }
+  body.is-exporting { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  @media print {
+    .export-bar { display: none !important; }
+    body, .token-annual-root { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .band { break-inside: avoid; }
+    section { padding-top: 40px; }
+  }
 
   @media (max-width: 620px) {
     .wrap { padding: 0 20px; }
@@ -217,6 +254,7 @@ title: "2026 Token 年报"
 </style>
 </head>
 <body>
+<main class="token-annual-root" id="token-annual-root">
 <!-- ============ 封面 ============ -->
 <div class="band dark">
   <div class="wrap cover">
@@ -363,7 +401,7 @@ title: "2026 Token 年报"
     </section>
   </div>
 </div>
-<footer class="band dark" style="padding-bottom:0">
+<footer class="band dark site-footer">
   <div class="wrap">
     <div class="foot-rule">
       <div class="foot-top">
@@ -378,6 +416,13 @@ title: "2026 Token 年报"
     </div>
   </div>
 </footer>
+</main>
+<div class="export-bar" id="export-bar" role="group" aria-label="导出报告">
+  <span class="exp-tip">导出整份报告</span>
+  <span class="exp-status" id="exp-status"></span>
+  <button type="button" id="btn-png">存为 PNG</button>
+  <button type="button" id="btn-print">打印 / PDF</button>
+</div>
 <script>
 (function () {
   'use strict';
@@ -619,6 +664,106 @@ title: "2026 Token 年报"
   }
 
   window.__tokenAnnual = { render: render, ready: false };
+
+  // ---------- 导出整页 PNG ----------
+  // 做法：把当前 DOM 连同全部样式克隆进 SVG foreignObject，再用 Image 画到 canvas。
+  // 这样得到的是「浏览器渲染出的整页长图」，与页面完全一致，不依赖第三方库。
+  // ⚠️ 两处已知约束：
+  //   1. 导出前必须把 <style> 文本内联进 SVG（外链样式在 foreignObject 里不生效）。
+  //   2. 不能用 html/body 的样式前缀（body { ... }），统一挂到 .token-annual-root 上，
+  //      否则克隆出来的片段拿不到页面级样式（字号、行高、背景色会全丢）。
+  function buildExportSvg() {
+    var root = document.querySelector('.token-annual-root');
+    if (!root) return null;
+    var css = '';
+    var sheets = document.querySelectorAll('style');
+    for (var i = 0; i < sheets.length; i++) css += sheets[i].textContent + '\n';
+
+    var clone = root.cloneNode(true);
+    var bar = clone.querySelector('#export-bar');
+    if (bar) bar.parentNode.removeChild(bar);
+
+    var w = root.getBoundingClientRect().width;
+    var h = root.scrollHeight;
+    var xml = new XMLSerializer();
+    var xhtml = xml.serializeToString(clone);
+
+    var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + w + '" height="' + h + '" viewBox="0 0 ' + w + ' ' + h + '">' +
+      '<foreignObject x="0" y="0" width="100%" height="100%">' +
+      '<div xmlns="http://www.w3.org/1999/xhtml" class="token-annual-root" style="width:' + w + 'px">' +
+      '<style>' + css.replace(/]]>/g, ']]&gt;') + '</style>' +
+      xhtml +
+      '</div></foreignObject></svg>';
+    return { svg: svg, w: w, h: h };
+  }
+
+  function exportPng() {
+    var status = $('exp-status');
+    var btn = $('btn-png');
+    if (btn.disabled) return;
+    var built = buildExportSvg();
+    if (!built) { status.textContent = '页面未就绪'; return; }
+
+    btn.disabled = true;
+    status.textContent = '生成中…';
+    document.body.classList.add('is-exporting');
+
+    var img = new Image();
+    // canvas 单边上限约 16384px（Chrome），按整页高度反推可用缩放，避免长页直接出白图
+    var scale = Math.min(2, Math.max(0.5, 1600 / built.w), 16000 / built.h);
+    // 注意：Chromium 下 SVG(foreignObject) 用 blob: 地址加载会污染 canvas（toBlob 抛 Tainted），
+    // 必须走 data: URL —— 这里用 encodeURIComponent 而不是 btoa，避免中文/emoji 触发 InvalidCharacterError。
+    img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(built.svg);
+
+    img.onload = function () {
+      try {
+        var canvas = document.createElement('canvas');
+        canvas.width = Math.round(built.w * scale);
+        canvas.height = Math.round(built.h * scale);
+        var ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#102d2b';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.setTransform(scale, 0, 0, scale, 0, 0);
+        ctx.drawImage(img, 0, 0, built.w, built.h);
+
+        canvas.toBlob(function (out) {
+          document.body.classList.remove('is-exporting');
+          btn.disabled = false;
+          if (!out) { status.textContent = '导出失败'; return; }
+          var a = document.createElement('a');
+          var d = new Date();
+          var stamp = d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0');
+          a.href = URL.createObjectURL(out);
+          a.download = 'token-annual-' + stamp + '.png';
+          document.body.appendChild(a);
+          a.click();
+          setTimeout(function () { URL.revokeObjectURL(a.href); a.parentNode.removeChild(a); }, 1000);
+          status.textContent = '已下载';
+          setTimeout(function () { if (status.textContent === '已下载') status.textContent = ''; }, 2600);
+        }, 'image/png');
+      } catch (e) {
+        document.body.classList.remove('is-exporting');
+        btn.disabled = false;
+        status.textContent = '导出失败：' + e.message;
+      }
+    };
+    img.onerror = function () {
+      document.body.classList.remove('is-exporting');
+      btn.disabled = false;
+      status.textContent = '导出失败（SVG 渲染出错）';
+    };
+  }
+
+  function exportPrint() {
+    window.print();
+  }
+
+  window.__tokenAnnual.exportPng = exportPng;
+
+  var btnPng = $('btn-png');
+  var btnPrint = $('btn-print');
+  if (btnPng) btnPng.addEventListener('click', exportPng);
+  if (btnPrint) btnPrint.addEventListener('click', exportPrint);
 
   fetch(DATA_URL, { cache: 'no-store' })
     .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
