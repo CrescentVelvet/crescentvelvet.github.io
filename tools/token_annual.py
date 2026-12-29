@@ -299,6 +299,129 @@ def build(db_path, backup_glob):
         workbuddy=sum(1 for k in sess if k[0] == 'workbuddy'),
     )
 
+    # 对话叙事（全部只用明细窗口：带时间戳与会话 id 的逐条请求）
+    sess_times = defaultdict(list)
+    for r in logs.values():
+        if r['app_type'] == 'workbuddy' and (not r.get('session_id') or r.get('session_id') == 'unknown'):
+            continue
+        sess_times[(r['app_type'], r.get('session_id'))].append(r['created_at'])
+    sess_dt = {k: [datetime.datetime.fromtimestamp(t) for t in sorted(v)] for k, v in sess_times.items()}
+    sess_turns = {k: len(v) for k, v in sess_times.items()}
+
+    day_req = defaultdict(int)
+    day_first = {}
+    day_last = {}
+    for r in logs.values():
+        dt = datetime.datetime.fromtimestamp(r['created_at'])
+        d = dt.strftime('%Y-%m-%d')
+        day_req[d] += 1
+        if d not in day_first or dt < day_first[d]:
+            day_first[d] = dt
+        if d not in day_last or dt > day_last[d]:
+            day_last[d] = dt
+    window_days = len(day_req)
+
+    # 最长的一场（按请求数 = 轮数）
+    k_max = max(sess_turns, key=lambda k: sess_turns[k])
+    v_max = sess_dt[k_max]
+    max_turns = dict(turns=sess_turns[k_max], start=v_max[0].strftime('%Y-%m-%d %H:%M'),
+                     end=v_max[-1].strftime('%Y-%m-%d %H:%M'),
+                     days=len({x.strftime('%Y-%m-%d') for x in v_max}), app=k_max[0])
+
+    # 最常聊的时段：请求最多的 4 小时带 + 会话开始最多的钟点
+    band = (14, 17)
+    band_req = sum(hourly[band[0]:band[1] + 1])
+    band_share = band_req / len(logs) if logs else 0
+    start_hours = defaultdict(int)
+    for k, v in sess_dt.items():
+        start_hours[v[0].hour] += 1
+    peak_start_h = max(start_hours, key=lambda h: start_hours[h])
+
+    # 最晚的一次（钟点最晚的那条请求）
+    def _clock_key(dt):
+        return (dt.hour, dt.minute, dt.second)
+    late_row = max(logs.values(), key=lambda r: _clock_key(datetime.datetime.fromtimestamp(r['created_at'])))
+    late_dt = datetime.datetime.fromtimestamp(late_row['created_at'])
+    late_key = (late_row['app_type'], late_row.get('session_id'))
+    late_sess = sess_dt.get(late_key) or []
+    latest = dict(
+        date=late_dt.strftime('%Y-%m-%d'), time=late_dt.strftime('%H:%M:%S'),
+        app=late_row['app_type'], model=late_row['model'],
+        sessionStart=late_sess[0].strftime('%Y-%m-%d %H:%M') if late_sess else '',
+        sessionEnd=late_sess[-1].strftime('%Y-%m-%d %H:%M') if late_sess else '',
+        sessionTurns=len(late_sess),
+        dayReqs=day_req[late_dt.strftime('%Y-%m-%d')],
+        dayFirst=day_first[late_dt.strftime('%Y-%m-%d')].strftime('%H:%M'),
+        dayLast=day_last[late_dt.strftime('%Y-%m-%d')].strftime('%H:%M'),
+    )
+    # 跨过零点最深的一次（凌晨 0–5 点里钟点最晚的时刻）
+    night_rows = [r for r in logs.values() if datetime.datetime.fromtimestamp(r['created_at']).hour < 5]
+    night_days = len({datetime.datetime.fromtimestamp(r['created_at']).strftime('%Y-%m-%d') for r in night_rows})
+    if night_rows:
+        nr = max(night_rows, key=lambda r: _clock_key(datetime.datetime.fromtimestamp(r['created_at'])))
+        ndt = datetime.datetime.fromtimestamp(nr['created_at'])
+        latest_night = dict(date=ndt.strftime('%Y-%m-%d'), time=ndt.strftime('%H:%M:%S'),
+                            app=nr['app_type'], reqs=sum(1 for r in night_rows
+                                                         if datetime.datetime.fromtimestamp(r['created_at']).strftime('%Y-%m-%d') == ndt.strftime('%Y-%m-%d')))
+    else:
+        latest_night = dict(date='', time='', app='', reqs=0)
+
+    # 最忙的一天：按请求数（与 daily 峰值同口径）
+    busy_d = max(day_req, key=lambda d: day_req[d])
+    busy_sess = {k for k, v in sess_dt.items() if any(x.strftime('%Y-%m-%d') == busy_d for x in v)}
+    busy_unknown = sum(1 for r in logs.values()
+                       if r['app_type'] == 'workbuddy'
+                       and (not r.get('session_id') or r.get('session_id') == 'unknown')
+                       and datetime.datetime.fromtimestamp(r['created_at']).strftime('%Y-%m-%d') == busy_d)
+    busy_daily = next((x for x in daily if x['date'] == busy_d), dict(total=0, cost=0))
+    bd0, bd1 = day_first[busy_d], day_last[busy_d]
+    busy_times = sorted(datetime.datetime.fromtimestamp(r['created_at']) for r in logs.values()
+                        if datetime.datetime.fromtimestamp(r['created_at']).strftime('%Y-%m-%d') == busy_d)
+    gap_best = (0.0, '', '')
+    for a, b in zip(busy_times, busy_times[1:]):
+        g = (b - a).total_seconds() / 60
+        if g > gap_best[0]:
+            gap_best = (g, a.strftime('%H:%M'), b.strftime('%H:%M'))
+    busiest = dict(date=busy_d, req=day_req[busy_d], total=busy_daily['total'], cost=busy_daily['cost'],
+                   first=bd0.strftime('%H:%M'), last=bd1.strftime('%H:%M'),
+                   hours=round((bd1 - bd0).total_seconds() / 3600, 1),
+                   maxGapMin=int(round(gap_best[0])), gapFrom=gap_best[1], gapTo=gap_best[2],
+                   sessions=len(busy_sess), unknownReq=busy_unknown,
+                   models=sorted({r['model'] for r in logs.values()
+                                  if datetime.datetime.fromtimestamp(r['created_at']).strftime('%Y-%m-%d') == busy_d}))
+
+    # 会话数最多的一天（按当天出现过的可识别会话）
+    day_sess = defaultdict(set)
+    for k, v in sess_dt.items():
+        for d in {x.strftime('%Y-%m-%d') for x in v}:
+            day_sess[d].add(k)
+    ms_d = max(day_sess, key=lambda d: len(day_sess[d]))
+    ms_started = sum(1 for k, v in sess_dt.items() if v[0].strftime('%Y-%m-%d') == ms_d)
+    most_sessions = dict(date=ms_d, sessions=len(day_sess[ms_d]), started=ms_started,
+                         req=day_req.get(ms_d, 0))
+
+    unknown_total = sum(1 for r in logs.values()
+                        if r['app_type'] == 'workbuddy'
+                        and (not r.get('session_id') or r.get('session_id') == 'unknown'))
+    dialogue = dict(
+        windowDays=window_days,
+        sessions=n,
+        unknownReq=unknown_total,
+        nightReqs=len(night_rows),
+        avgPerDay=round(n / window_days, 1) if window_days else 0,
+        medianTurns=sorted(sess_turns.values())[len(sess_turns) // 2] if sess_turns else 0,
+        maxTurns=max_turns,
+        topBand=dict(start=band[0], end=band[1], req=band_req, share=round(band_share, 4)),
+        peakHour=dict(hour=max(range(24), key=lambda h: hourly[h]), req=max(hourly)),
+        peakStartHour=dict(hour=int(peak_start_h), sessions=int(start_hours[peak_start_h])),
+        latest=latest,
+        latestNight=latest_night,
+        nightDays=night_days,
+        busiest=busiest,
+        mostSessions=most_sessions,
+        crossDay=sum(1 for v in sess_dt.values() if v[0].date() != v[-1].date()),
+    )
+
     # 费用：缓存按全价计要多付多少（定价表口径）
     cache_saving = 0.0
     zero_est = 0.0
@@ -405,6 +528,7 @@ def build(db_path, backup_glob):
         hourly=hourly,
         weekday=weekday,
         sessions=sessions,
+        dialogue=dialogue,
     )
     return out
 
