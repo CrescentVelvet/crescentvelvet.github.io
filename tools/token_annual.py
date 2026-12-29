@@ -229,6 +229,43 @@ def build(db_path, backup_glob):
                           cost=round(sum(v['cost'] for _, v in rest), 2),
                           share=round(sum(tot(v) for _, v in rest) / grand_total, 4),
                           costShare=round(sum(v['cost'] for _, v in rest) / grand_cost, 4) if grand_cost else 0)
+    for f in families:
+        f['unitCost'] = round(f['cost'] / (f['total'] / 1e8), 2) if f['total'] else 0
+    families_other['unitCost'] = (round(families_other['cost'] / (families_other['total'] / 1e8), 2)
+                                  if families_other['total'] else 0)
+
+    # 模型编年史：逐月 × 家族（前 7 家族单列，其余归「其他」）
+    top_names = [name for name, _ in fams[:7]]
+    tl = defaultdict(lambda: defaultdict(float))
+    for c in canon:
+        f = model_family(c['model'])
+        tl[c['date'][:7]][f if f in top_names else '其他'] += tot(c)
+    timeline = []
+    for m in sorted(tl):
+        parts = sorted(tl[m].items(), key=lambda x: -x[1])
+        timeline.append(dict(month=m, total=int(round(sum(tl[m].values()))),
+                             parts=[dict(name=k, total=int(round(v))) for k, v in parts]))
+
+    # 家族生命周期：首次出现 / 最后出现 / 活跃天数
+    life = defaultdict(lambda: dict(days=set(), first=None, last=None, total=0.0, req=0, cost=0.0))
+    for c in canon:
+        f = model_family(c['model'])
+        x = life[f]
+        dd0 = c['date']
+        x['days'].add(dd0)
+        if x['first'] is None or dd0 < x['first']:
+            x['first'] = dd0
+        if x['last'] is None or dd0 > x['last']:
+            x['last'] = dd0
+        x['total'] += tot(c)
+        x['req'] += c['req']
+        x['cost'] += c['cost']
+    lifecycles = sorted(
+        (dict(name=k, first=v['first'], last=v['last'], days=len(v['days']),
+              total=int(round(v['total'])), req=int(v['req']), cost=round(v['cost'], 2),
+              unitCost=round(v['cost'] / (v['total'] / 1e8), 2) if v['total'] else 0)
+         for k, v in life.items()),
+        key=lambda x: -x['total'])[:10]
 
     # 时段 / 星期（只有明细日志带时间戳，范围 = 日志覆盖窗口）
     detail_days = sorted({datetime.datetime.fromtimestamp(r['created_at']).strftime('%Y-%m-%d')
@@ -295,6 +332,43 @@ def build(db_path, backup_glob):
     days = len(daily)
     active = [d for d in daily if d['total'] > 0]
 
+    # 累计里程碑：累计 token 首次跨过 1/10/50/100/150/200/250 亿
+    milestones = []
+    targets = [1e8, 1e9, 5e9, 1e10, 1.5e10, 2e10, 2.5e10, 3e10]
+    cum = 0
+    ti = 0
+    for x in daily:
+        cum += x['total']
+        while ti < len(targets) and cum >= targets[ti]:
+            milestones.append(dict(threshold=int(targets[ti]), date=x['date'], total=int(cum)))
+            ti += 1
+
+    # 连续活跃：最长连续 / 当前连续 / 空档
+    ds = [x['date'] for x in daily]
+    d0 = datetime.date.fromisoformat(ds[0])
+    d1 = datetime.date.fromisoformat(ds[-1])
+    allset = set(ds)
+    cur = best = 0
+    best_end = None
+    dt = d0
+    while dt <= d1:
+        if dt.isoformat() in allset:
+            cur += 1
+            if cur > best:
+                best = cur
+                best_end = dt.isoformat()
+        else:
+            cur = 0
+        dt += datetime.timedelta(days=1)
+    cur_streak = 0
+    dt = d1
+    while dt >= d0 and dt.isoformat() in allset:
+        cur_streak += 1
+        dt -= datetime.timedelta(days=1)
+    span_days = (d1 - d0).days + 1
+    streak = dict(longest=best, longestEnd=best_end, current=cur_streak,
+                  gaps=span_days - len(ds), spanDays=span_days)
+
     out = dict(
         generatedAt=datetime.date.today().isoformat(),
         range=dict(start=daily[0]['date'], end=daily[-1]['date'],
@@ -324,6 +398,10 @@ def build(db_path, backup_glob):
         apps=apps,
         families=families,
         familiesOther=families_other,
+        timeline=timeline,
+        lifecycles=lifecycles,
+        milestones=milestones,
+        streak=streak,
         hourly=hourly,
         weekday=weekday,
         sessions=sessions,
