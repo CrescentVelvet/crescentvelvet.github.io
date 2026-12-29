@@ -337,33 +337,53 @@ def build(db_path, backup_glob):
         start_hours[v[0].hour] += 1
     peak_start_h = max(start_hours, key=lambda h: start_hours[h])
 
-    # 最晚的一次（钟点最晚的那条请求）
+    # 「最晚的一次」按熬夜口径：凌晨 0–5 点里钟点最晚的那条（真通宵的那一笔），
+    # 不是「一天里钟点最晚」（23:59 那种只是临近零点，算不上熬夜）。
     def _clock_key(dt):
         return (dt.hour, dt.minute, dt.second)
+
+    # 另一套口径，留档对照：钟点（时:分:秒）最晚的一条，不管它是几点
     late_row = max(logs.values(), key=lambda r: _clock_key(datetime.datetime.fromtimestamp(r['created_at'])))
     late_dt = datetime.datetime.fromtimestamp(late_row['created_at'])
-    late_key = (late_row['app_type'], late_row.get('session_id'))
-    late_sess = sess_dt.get(late_key) or []
-    latest = dict(
+    late_sess = sess_dt.get((late_row['app_type'], late_row.get('session_id'))) or []
+    latest_clock = dict(
         date=late_dt.strftime('%Y-%m-%d'), time=late_dt.strftime('%H:%M:%S'),
         app=late_row['app_type'], model=late_row['model'],
         sessionStart=late_sess[0].strftime('%Y-%m-%d %H:%M') if late_sess else '',
         sessionEnd=late_sess[-1].strftime('%Y-%m-%d %H:%M') if late_sess else '',
         sessionTurns=len(late_sess),
-        dayReqs=day_req[late_dt.strftime('%Y-%m-%d')],
-        dayFirst=day_first[late_dt.strftime('%Y-%m-%d')].strftime('%H:%M'),
-        dayLast=day_last[late_dt.strftime('%Y-%m-%d')].strftime('%H:%M'),
     )
-    # 跨过零点最深的一次（凌晨 0–5 点里钟点最晚的时刻）
+
     night_rows = [r for r in logs.values() if datetime.datetime.fromtimestamp(r['created_at']).hour < 5]
     night_days = len({datetime.datetime.fromtimestamp(r['created_at']).strftime('%Y-%m-%d') for r in night_rows})
     if night_rows:
         nr = max(night_rows, key=lambda r: _clock_key(datetime.datetime.fromtimestamp(r['created_at'])))
         ndt = datetime.datetime.fromtimestamp(nr['created_at'])
-        latest_night = dict(date=ndt.strftime('%Y-%m-%d'), time=ndt.strftime('%H:%M:%S'),
-                            app=nr['app_type'], reqs=sum(1 for r in night_rows
-                                                         if datetime.datetime.fromtimestamp(r['created_at']).strftime('%Y-%m-%d') == ndt.strftime('%Y-%m-%d')))
+        night_sess = sess_dt.get((nr['app_type'], nr.get('session_id'))) or []
+        # 「那一夜」= 前一日 20:00 到当日 06:00（熬夜的连续时段，跨零点）
+        nwin0 = datetime.datetime.combine(ndt.date(), datetime.time(20, 0)) - datetime.timedelta(days=1)
+        nwin1 = datetime.datetime.combine(ndt.date(), datetime.time(6, 0))
+        nwin = [r for r in logs.values() if nwin0 <= datetime.datetime.fromtimestamp(r['created_at']) <= nwin1]
+        latest = dict(
+            date=ndt.strftime('%Y-%m-%d'), time=ndt.strftime('%H:%M:%S'),
+            app=nr['app_type'], model=nr['model'],
+            sessionStart=night_sess[0].strftime('%Y-%m-%d %H:%M') if night_sess else '',
+            sessionEnd=night_sess[-1].strftime('%Y-%m-%d %H:%M') if night_sess else '',
+            sessionTurns=len(night_sess),
+            sessionDays=len({t.strftime('%Y-%m-%d') for t in night_sess}),
+            sessionTurnsNight=sum(1 for t in night_sess if nwin0 <= t <= nwin1),
+            nightFrom=nwin0.strftime('%Y-%m-%d %H:%M'), nightTo=nwin1.strftime('%Y-%m-%d %H:%M'),
+            nightReqs=len(nwin),
+            dayReqs=day_req[ndt.strftime('%Y-%m-%d')],
+            dayFirst=day_first[ndt.strftime('%Y-%m-%d')].strftime('%H:%M'),
+            dayLast=day_last[ndt.strftime('%Y-%m-%d')].strftime('%H:%M'),
+        )
+        latest_night = dict(date=latest['date'], time=latest['time'], app=latest['app'],
+                            reqs=latest['nightReqs'])
     else:
+        latest = dict(date='', time='', app='', model='', sessionStart='', sessionEnd='', sessionTurns=0,
+                      sessionDays=0, sessionTurnsNight=0, nightFrom='', nightTo='', nightReqs=0,
+                      dayReqs=0, dayFirst='', dayLast='')
         latest_night = dict(date='', time='', app='', reqs=0)
 
     # 最忙的一天：按请求数（与 daily 峰值同口径）
@@ -415,6 +435,7 @@ def build(db_path, backup_glob):
         peakHour=dict(hour=max(range(24), key=lambda h: hourly[h]), req=max(hourly)),
         peakStartHour=dict(hour=int(peak_start_h), sessions=int(start_hours[peak_start_h])),
         latest=latest,
+        latestClock=latest_clock,
         latestNight=latest_night,
         nightDays=night_days,
         busiest=busiest,
