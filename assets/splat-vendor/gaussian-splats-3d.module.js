@@ -1759,10 +1759,23 @@ class SplatBuffer {
         let minSphericalHarmonicsCoeff;
         let maxSphericalHarmonicsCoeff;
 
+        // LOCAL PATCH (wide DC): 带 SH 的 PLY 可能靠很大的正负项相消得到正常颜色。
+        // 仅当有效点的 DC 溢出原编码时，额外保留半精度基色，不改变 KSplat 文件布局。
+        const { FDC0, OPACITY } = UncompressedSplatArray.OFFSET;
+        const isVisible = (splat) => (splat[OPACITY] || 0) >= minimumAlpha;
+        let needsWideDC = false;
+        let validCount = 0;
         for (let sa = 0; sa < splatArrays.length; sa ++) {
             const splatArray = splatArrays[sa];
             for (let i = 0; i < splatArray.splats.length; i++) {
                 const splat = splatArray.splats[i];
+                if (shDegree && isVisible(splat)) {
+                    validCount++;
+                    for (let c = 0; c < 3 && !needsWideDC; c++) {
+                        const dc = splat[FDC0 + c];
+                        needsWideDC = dc < FDC_ENCODE_MIN || dc > FDC_ENCODE_MIN + FDC_ENCODE_RANGE;
+                    }
+                }
                 // LOCAL PATCH (sh range): 上游上界写死 FRC23(=37)，对 degree 1/2/3 都不完整：
                 // (1) 差一 —— index 37 本身是 band-2 的最后一个系数，被漏掉；
                 // (2) degree-3 的 band-3 在 index 38..58（21 个），完全没纳入统计。
@@ -1802,6 +1815,8 @@ class SplatBuffer {
 
         const sectionBuffers = [];
         const sectionHeaderBuffers = [];
+        const dcWidth = 4096;
+        const wideDC = needsWideDC ? new Uint16Array(Math.ceil(validCount / dcWidth) * dcWidth * 4) : null;
         let totalSplatCount = 0;
 
         for (let sa = 0; sa < splatArrays.length; sa ++) {
@@ -1809,7 +1824,7 @@ class SplatBuffer {
             const validSplats = new UncompressedSplatArray(shDegree);
             for (let i = 0; i < splatArray.splatCount; i++) {
                 const targetSplat = splatArray.splats[i];
-                if ((targetSplat[UncompressedSplatArray.OFFSET.OPACITY] || 0) >= minimumAlpha) {
+                if (isVisible(targetSplat)) {
                     validSplats.addSplat(targetSplat);
                 }
             }
@@ -1841,6 +1856,11 @@ class SplatBuffer {
                 for (let i = 0; i < bucket.splats.length; i++) {
                     let row = bucket.splats[i];
                     const targetSplat = validSplats.splats[row];
+                    // 与输出 buffer 同步分桶、过滤，不能按原 PLY 行号索引。
+                    if (wideDC) {
+                        const offset = (totalSplatCount + outSplatCount) * 4;
+                        for (let c = 0; c < 3; c++) wideDC[offset + c] = toHalfFloat(targetSplat[FDC0 + c]);
+                    }
                     const bufferOffset = bucketDataBytes + outSplatCount * bytesPerSplat;
                     SplatBuffer.writeSplatDataToSectionBuffer(targetSplat, sectionBuffer, bufferOffset, compressionLevel, shDegree,
                                                               bucketCenter, compressionScaleFactor, compressionScaleRange,
@@ -1916,6 +1936,7 @@ class SplatBuffer {
         }
 
         const splatBuffer = new SplatBuffer(unifiedBuffer);
+        if (wideDC) splatBuffer.wideDC = { data: wideDC, width: dcWidth };
         return splatBuffer;
     }
 
@@ -7710,6 +7731,9 @@ class SplatMaterial {
 
         attribute uint splatIndex;
         uniform highp usampler2D centersColorsTexture;
+        #ifdef USE_WIDE_DC
+            uniform highp sampler2D wideDCTexture;
+        #endif
         uniform highp sampler2D sphericalHarmonicsTexture;
         uniform highp sampler2D sphericalHarmonicsTextureR;
         uniform highp sampler2D sphericalHarmonicsTextureG;
@@ -7875,27 +7899,25 @@ class SplatMaterial {
             // LOCAL PATCH (fdc range): 解码 DC 基色。存储端把线性颜色 [-0.5,1.5] 映射到 [0,1]，
             // 这里还原；alpha 不参与映射。保留越界值后，SH 的 AC 项才有机会把它拉回 [0,1]，
             // 不再像上游那样在解析期就被硬钳在 1.0 / 0.0（单通道被钳正是亮粉/纯绿/纯蓝的来源）。
-            vColor.rgb = vColor.rgb * 2.0 - 0.5;
+            #ifdef USE_WIDE_DC
+                int width = textureSize(wideDCTexture, 0).x;
+                ivec2 dcCoord = ivec2(int(splatIndex) % width, int(splatIndex) / width);
+                vColor.rgb = texelFetch(wideDCTexture, dcCoord, 0).rgb;
+            #else
+                vColor.rgb = vColor.rgb * 2.0 - 0.5;
+            #endif
         `;
 
         // Proceed to sampling and rendering 1st degree spherical harmonics
         if (maxSphericalHarmonicsDegree >= 1) {
 
-            vertexShaderSource += `   
-            if (sphericalHarmonicsDegree >= 1) {
-            `;
-
-            if (dynamicMode) {
-                vertexShaderSource += `
-                    vec3 worldViewDir = normalize(splatCenter - vec3(inverse(transform) * vec4(cameraPosition, 1.0)));
-                `;
-            } else {
-                vertexShaderSource += `
-                    vec3 worldViewDir = normalize(splatCenter - cameraPosition);
-                `;
-            }
-
+            // LOCAL PATCH (SH direction): 静态中心和 SH 在 mesh 局部空间，父组的翻转、
+            // 居中仍在 modelMatrix 中。动态模式则沿用每个场景自己的 transform。
+            const localToWorld = dynamicMode ? 'transform' : 'modelMatrix';
             vertexShaderSource += `
+            if (sphericalHarmonicsDegree >= 1) {
+                vec3 localCamera = (inverse(${localToWorld}) * vec4(cameraPosition, 1.0)).xyz;
+                vec3 localViewDir = normalize(splatCenter - localCamera);
                 vec3 sh1;
                 vec3 sh2;
                 vec3 sh3;
@@ -8056,9 +8078,9 @@ class SplatMaterial {
                         sh2 = sh2 * sh8BitCompressionRangeForScene + vec8BitSHShift;
                         sh3 = sh3 * sh8BitCompressionRangeForScene + vec8BitSHShift;
                     }
-                    float x = worldViewDir.x;
-                    float y = worldViewDir.y;
-                    float z = worldViewDir.z;
+                    float x = localViewDir.x;
+                    float y = localViewDir.y;
+                    float z = localViewDir.z;
                     vColor.rgb += SH_C1 * (-sh1 * y + sh2 * z - sh3 * x);
             `;
 
@@ -10421,6 +10443,17 @@ class SplatMesh extends THREE.Mesh {
                 'size': centersColsTexSize
             }
         };
+
+        // 每个对比面板只加载一个场景。共用半精度数组，纹理由 disposeTextures 释放。
+        const wideDC = this.scenes.length === 1 && this.getScene(0).splatBuffer.wideDC;
+        if (wideDC) {
+            const { data, width } = wideDC;
+            const texture = new THREE.DataTexture(data, width, data.length / (4 * width), THREE.RGBAFormat, THREE.HalfFloatType);
+            texture.needsUpdate = true;
+            this.splatDataTextures.wideDC = { texture };
+            this.material.defines.USE_WIDE_DC = 1;
+            this.material.uniforms.wideDCTexture = { value: texture };
+        }
 
         if (this.splatRenderMode === SplatRenderMode.ThreeD) {
             // set up covariances data texture
