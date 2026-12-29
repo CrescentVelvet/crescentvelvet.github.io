@@ -210,7 +210,12 @@ title: "2026 词元年报"
   .tl-row:last-child { border-bottom: 1px solid var(--line-light); }
   .tl-m { font-family: var(--mono); font-size: 12px; color: var(--mute); }
   .tl-bar { display: flex; height: 26px; border-radius: 2px; overflow: hidden; background: rgba(16, 45, 43, 0.06); }
-  .tl-bar i { display: block; height: 100%; min-width: 2px; }  .tl-legend { margin-top: 16px; display: flex; flex-wrap: wrap; gap: 7px 18px; font-size: 12.5px; color: var(--mute); }
+  .tl-bar i {
+    display: flex; align-items: center; justify-content: center;
+    height: 100%; min-width: 2px; overflow: hidden; white-space: nowrap;
+    font-size: 11px; font-weight: 600; font-style: normal; letter-spacing: 0.01em; line-height: 1;
+  }
+  .tl-legend { margin-top: 16px; display: flex; flex-wrap: wrap; gap: 7px 18px; font-size: 12.5px; color: var(--mute); }
   .tl-legend span { display: inline-flex; align-items: center; gap: 6px; }
   .tl-legend i { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
   .life { margin-top: 30px; }
@@ -778,14 +783,25 @@ title: "2026 词元年报"
     tlNames.forEach(function (n, i) { colorOf[n] = n === '其他' ? '#d8d3bf' : PALETTE[i % PALETTE.length]; });
     var maxTl = 0;
     tlData.forEach(function (m) { if (m.total > maxTl) maxTl = m.total; });
+    // 段内文字颜色：按底色亮度自动选墨绿或米白（金/蓝/绿等中等亮度用深字，深绿/棕/灰用浅字）
+    function textOn(hex) {
+      var c = hex.replace('#', '');
+      var r = parseInt(c.slice(0, 2), 16) / 255, g = parseInt(c.slice(2, 4), 16) / 255, b = parseInt(c.slice(4, 6), 16) / 255;
+      function lin(v) { return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }
+      var L = 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+      return L >= 0.25 ? '#102d2b' : '#f8f7ef';
+    }
     var tlHtml = '';
     tlData.forEach(function (m) {
       var bar = '', tip = [];
       m.parts.forEach(function (p) {
         var w = p.total / m.total * 100;
         tip.push(p.name + ' ' + pct(p.total / m.total, 0));
-        if (w < 1.2) return;
-        bar += '<i style="width:' + w.toFixed(2) + '%;background:' + colorOf[p.name] + '" title="' + esc(p.name) + '：' + yi(p.total) + ' 亿（' + pct(p.total / m.total, 0) + '）"></i>';
+        // 极窄段（<1.5%）不画：只剩一条细线，却会把后面段的标签空间挤掉；
+        // 这些小占比在图例、下方文字和 hover title 里都还能看到。
+        if (w < 1.5) return;
+        var lbl = w >= 6 ? p.name : (w >= 3 ? pct(p.total / m.total, 0) : '');   // 放不下全名就只写占比，再窄就留白（图例与悬停仍在）
+        bar += '<i style="width:' + w.toFixed(2) + '%;background:' + colorOf[p.name] + ';color:' + textOn(colorOf[p.name]) + '" title="' + esc(p.name) + '：' + yi(p.total) + ' 亿（' + pct(p.total / m.total, 0) + '）">' + esc(lbl) + '</i>';
       });
       tlHtml += '<div class="tl-row"><div class="tl-m">' + Number(m.month.slice(5)) + ' 月</div>' +
         '<div class="tl-bar" title="' + esc(tip.join(' / ')) + '">' + bar + '</div></div>';
