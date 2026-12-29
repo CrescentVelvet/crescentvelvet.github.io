@@ -1,0 +1,360 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""从本机 cc-switch 数据库汇总全年 token 用量，生成 _pages/token_annual.html 用的 JSON。
+
+用法:
+    python tools/token_annual.py [--db <cc-switch.db>] [--out assets/data/token_annual.json]
+
+数据来源与口径（写进页面 METHOD 段，改这里必须同步改页面文案）:
+  1. 主库 ~/.cc-switch/cc-switch.db（先连同 -wal/-shm 复制到临时目录再读，避免锁库）。
+  2. ~/.cc-switch/backups/*.db 作为历史补充：日志表 proxy_request_logs 只保留最近
+     一段窗口，旧记录要靠备份按 request_id 去重合并（不合并会丢 11 月中旬前的明细）。
+  3. 两套表的分工：usage_daily_rollups 覆盖较早日期（按天×应用×模型聚合），
+     proxy_request_logs 覆盖最近窗口（逐条请求）。以 rollups 的最大日期为界：
+     界内用 rollups，界外用 logs，避免同一天被算两次。
+  4. input_token_semantics: 1 表示 input_tokens 已含 cache_read_tokens（codex），
+     2 表示不含（workbuddy / opencode 等）。统一折算成 fresh_input + cache_read。
+  5. 费用取 cc-switch 自己记的 total_cost_usd（本地定价表口径，不是账单）；
+     费用为 0 的行另按定价表估算一个补值，页面单独标注。
+"""
+import argparse
+import datetime
+import glob
+import json
+import os
+import shutil
+import sqlite3
+import sys
+import tempfile
+from collections import defaultdict
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+DEFAULT_OUT = os.path.join(ROOT, 'assets', 'data', 'token_annual.json')
+
+WANT_LOG_COLS = [
+    'request_id', 'created_at', 'app_type', 'model', 'input_tokens', 'output_tokens',
+    'cache_read_tokens', 'cache_creation_tokens', 'total_cost_usd', 'input_token_semantics',
+    'session_id', 'status_code', 'data_source',
+]
+
+APP_LABEL = {
+    'workbuddy': 'WorkBuddy',
+    'codex': 'Codex',
+    'opencode': 'OpenCode',
+    'dsh': 'dsh',
+    'claude': 'Claude',
+    'gemini': 'Gemini',
+}
+
+
+def copy_db(src, dst_dir):
+    """把主库和 WAL 一起拷到临时目录，返回临时副本路径。"""
+    dst = os.path.join(dst_dir, os.path.basename(src))
+    shutil.copy2(src, dst)
+    for ext in ('-wal', '-shm'):
+        if os.path.exists(src + ext):
+            shutil.copy2(src + ext, dst + ext)
+    return dst
+
+
+def load_rows(db_path, table, cols=None):
+    con = sqlite3.connect('file:%s?mode=ro' % db_path.replace('\\', '/'), uri=True)
+    con.row_factory = sqlite3.Row
+    if cols:
+        have = [r[1] for r in con.execute('pragma table_info(%s)' % table)]
+        sel = ','.join(c for c in cols if c in have)
+    else:
+        sel = '*'
+    rows = [dict(r) for r in con.execute('select %s from %s' % (sel, table))]
+    con.close()
+    return rows
+
+
+def split_input(row):
+    """统一成 (fresh_input, cache_read)。"""
+    inp = row.get('input_tokens') or 0
+    cr = row.get('cache_read_tokens') or 0
+    if (row.get('input_token_semantics') or 2) == 1:
+        return max(inp - cr, 0), cr
+    return inp, cr
+
+
+def model_family(model):
+    s = (model or '').lower().split('/')[-1]
+    if s.startswith('deepseek-v4.1-flash') or s.startswith('deepseek-v4-1-flash'):
+        return 'DeepSeek V4.1 Flash'
+    if s.startswith('glm-5.4') or s.startswith('glm-5-4'):
+        return 'GLM-5.4'
+    if s.startswith('glm-5.2'):
+        return 'GLM-5.2'
+    if s.startswith('glm-5.3') or s.startswith('glm-5-3'):
+        return 'GLM-5.3'
+    if s.startswith('kimi-k3.1-pro') or s.startswith('kimi-k3-1-pro'):
+        return 'Kimi K3.1 Pro'
+    if s.startswith('kimi-k3'):
+        return 'Kimi K3'
+    if s.startswith('minimax-m4'):
+        return 'MiniMax M4'
+    if s.startswith('gpt-6.3-astra'):
+        return 'GPT-6.3 Astra'
+    if s.startswith('gpt-6.2-astra'):
+        return 'GPT-6.2 Astra'
+    if s.startswith('gpt-6.1-terra'):
+        return 'GPT-6.1 Terra'
+    if s.startswith('gpt-6.1-sol'):
+        return 'GPT-6.1 Sol'
+    if s.startswith('gpt-6-astra'):
+        return 'GPT-6 Astra'
+    if s.startswith('gpt-6-luna'):
+        return 'GPT-6 Luna'
+    if s.startswith('hy4') or s.startswith('hunyuan-hy4'):
+        return 'Hunyuan Hy4'
+    if s.startswith('deepseek-v4-flash'):
+        return 'DeepSeek V4 Flash'
+    if s.startswith('deepseek-flash'):
+        return 'DeepSeek V4.1 Flash'
+    if s.startswith('qwen3.8'):
+        return 'Qwen3.8'
+    if s.startswith('step-5'):
+        return 'Step 5'
+    return model or 'unknown'
+
+
+def find_price(pricing, model):
+    s = (model or '').lower().split('/')[-1]
+    if s in pricing:
+        return pricing[s]
+    for cand in (
+        s.replace('deepseek-v4-1-flash-261017', 'deepseek-v4.1-flash-1017'),
+        s.replace('deepseek-v4-1-flash-261214', 'deepseek-v4.1-flash-1214'),
+        s.replace('kimi-k3-1', 'kimi-k3.1'),
+        s.replace('glm-5-3', 'glm-5.3'),
+    ):
+        if cand in pricing:
+            return pricing[cand]
+    return None
+
+
+def build(db_path, backup_glob):
+    tmp = tempfile.mkdtemp(prefix='token_annual_')
+    try:
+        main = copy_db(db_path, tmp)
+        rollups = load_rows(main, 'usage_daily_rollups')
+        pricing = {r['model_id'].lower(): r for r in load_rows(main, 'model_pricing')}
+
+        # 日志：主库 + 备份，按 request_id 去重
+        logs = {}
+        for path in [main] + sorted(glob.glob(backup_glob)):
+            try:
+                rows = load_rows(path, 'proxy_request_logs', WANT_LOG_COLS)
+            except sqlite3.Error:
+                continue
+            for r in rows:
+                r.setdefault('cache_creation_tokens', 0)
+                r.setdefault('session_id', 'unknown')
+                r.setdefault('status_code', 200)
+                r.setdefault('data_source', '')
+                logs.setdefault(r['request_id'], r)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+    cutoff = max(r['date'] for r in rollups)
+
+    canon = []
+    for r in rollups:
+        fresh, cr = split_input(r)
+        canon.append(dict(date=r['date'], app=r['app_type'], model=r['model'], req=r['request_count'],
+                          fresh=fresh, cr=cr, cw=r.get('cache_creation_tokens') or 0,
+                          out=r['output_tokens'], cost=float(r['total_cost_usd']), src='rollup'))
+    for r in logs.values():
+        d = datetime.datetime.fromtimestamp(r['created_at']).strftime('%Y-%m-%d')
+        if d <= cutoff:
+            continue
+        fresh, cr = split_input(r)
+        canon.append(dict(date=d, app=r['app_type'], model=r['model'], req=1,
+                          fresh=fresh, cr=cr, cw=r.get('cache_creation_tokens') or 0,
+                          out=r['output_tokens'], cost=float(r['total_cost_usd']), src='log'))
+
+    tot = lambda c: c['fresh'] + c['cr'] + c['cw'] + c['out']
+
+    # 按天
+    dd = defaultdict(lambda: defaultdict(float))
+    for c in canon:
+        for k in ('req', 'fresh', 'cr', 'cw', 'out', 'cost'):
+            dd[c['date']][k] += c[k]
+    daily = []
+    for d in sorted(dd):
+        v = dd[d]
+        daily.append(dict(date=d, req=int(v['req']), total=int(round(tot(v))),
+                          cost=round(v['cost'], 2)))
+
+    # 按月
+    mm = defaultdict(lambda: defaultdict(float))
+    for c in canon:
+        for k in ('req', 'fresh', 'cr', 'cw', 'out', 'cost'):
+            mm[c['date'][:7]][k] += c[k]
+    monthly = [dict(month=m, req=int(v['req']), total=int(round(tot(v))), cost=round(v['cost'], 2))
+               for m, v in sorted(mm.items())]
+
+    # 按应用
+    aa = defaultdict(lambda: defaultdict(float))
+    for c in canon:
+        for k in ('req', 'fresh', 'cr', 'cw', 'out', 'cost'):
+            aa[c['app']][k] += c[k]
+    apps = [dict(key=a, label=APP_LABEL.get(a, a), req=int(v['req']), total=int(round(tot(v))),
+                 cost=round(v['cost'], 2),
+                 hit=round(v['cr'] / (v['cr'] + v['fresh']), 4) if (v['cr'] + v['fresh']) else 0,
+                 outShare=round(v['out'] / tot(v), 4) if tot(v) else 0)
+            for a, v in sorted(aa.items(), key=lambda x: -tot(x[1]))]
+
+    # 按模型族
+    ff = defaultdict(lambda: defaultdict(float))
+    for c in canon:
+        f = model_family(c['model'])
+        for k in ('req', 'fresh', 'cr', 'cw', 'out', 'cost'):
+            ff[f][k] += c[k]
+    grand_total = sum(tot(c) for c in canon)
+    grand_cost = sum(c['cost'] for c in canon)
+    fams = sorted(ff.items(), key=lambda x: -tot(x[1]))
+    families = []
+    for name, v in fams[:10]:
+        families.append(dict(name=name, req=int(v['req']), total=int(round(tot(v))),
+                             cost=round(v['cost'], 2),
+                             share=round(tot(v) / grand_total, 4),
+                             costShare=round(v['cost'] / grand_cost, 4) if grand_cost else 0,
+                             hit=round(v['cr'] / (v['cr'] + v['fresh']), 4) if (v['cr'] + v['fresh']) else 0))
+    rest = fams[10:]
+    families_other = dict(name='其他', req=int(sum(v['req'] for _, v in rest)),
+                          total=int(round(sum(tot(v) for _, v in rest))),
+                          cost=round(sum(v['cost'] for _, v in rest), 2),
+                          share=round(sum(tot(v) for _, v in rest) / grand_total, 4),
+                          costShare=round(sum(v['cost'] for _, v in rest) / grand_cost, 4) if grand_cost else 0)
+
+    # 时段 / 星期（只有明细日志带时间戳，范围 = 日志覆盖窗口）
+    detail_days = sorted({datetime.datetime.fromtimestamp(r['created_at']).strftime('%Y-%m-%d')
+                          for r in logs.values()})
+    hourly = [0] * 24
+    weekday = [0] * 7
+    err_by = defaultdict(int)
+    for r in logs.values():
+        dt = datetime.datetime.fromtimestamp(r['created_at'])
+        hourly[dt.hour] += 1
+        weekday[dt.weekday()] += 1
+        if r['status_code'] != 200:
+            err_by[str(r['status_code'])] += 1
+
+    # 会话集中度（同样只用明细窗口）
+    sess = defaultdict(lambda: [0, 0])
+    for r in logs.values():
+        if r['app_type'] == 'workbuddy' and r['session_id'] == 'unknown':
+            continue
+        key = (r['app_type'], r['session_id'])
+        sess[key][0] += 1
+        sess[key][1] += (r['input_tokens'] or 0) + (r['output_tokens'] or 0) + (r['cache_read_tokens'] or 0)
+    svals = sorted((v[1] for v in sess.values()), reverse=True)
+    n = len(svals)
+    sessions = dict(
+        count=n,
+        top10Share=round(sum(svals[:max(1, n // 10)]) / sum(svals), 4) if svals else 0,
+        median=int(svals[n // 2]) if svals else 0,
+        max=int(svals[0]) if svals else 0,
+        codex=sum(1 for k in sess if k[0] == 'codex'),
+        workbuddy=sum(1 for k in sess if k[0] == 'workbuddy'),
+    )
+
+    # 费用：缓存按全价计要多付多少（定价表口径）
+    cache_saving = 0.0
+    zero_est = 0.0
+    zero_reqs = 0
+    for c in canon:
+        p = find_price(pricing, c['model'])
+        if not p:
+            continue
+        if c['cost'] == 0:
+            zero_est += (c['fresh'] * float(p['input_cost_per_million'])
+                         + c['cr'] * float(p['cache_read_cost_per_million'])
+                         + c['out'] * float(p['output_cost_per_million'])) / 1e6
+            zero_reqs += c['req']
+        cache_saving += c['cr'] * (float(p['input_cost_per_million'])
+                                   - float(p['cache_read_cost_per_million'])) / 1e6
+
+    T = dict(
+        req=int(sum(c['req'] for c in canon)),
+        fresh=int(round(sum(c['fresh'] for c in canon))),
+        cacheRead=int(round(sum(c['cr'] for c in canon))),
+        cacheWrite=int(round(sum(c['cw'] for c in canon))),
+        output=int(round(sum(c['out'] for c in canon))),
+        cost=round(grand_cost, 2),
+    )
+    T['total'] = T['fresh'] + T['cacheRead'] + T['cacheWrite'] + T['output']
+    T['cacheHit'] = round(T['cacheRead'] / (T['cacheRead'] + T['fresh']), 4)
+    T['outShare'] = round(T['output'] / T['total'], 4)
+
+    peak = max(daily, key=lambda x: x['total'])
+    dvals = sorted(x['total'] for x in daily)
+    days = len(daily)
+    active = [d for d in daily if d['total'] > 0]
+
+    out = dict(
+        generatedAt=datetime.date.today().isoformat(),
+        range=dict(start=daily[0]['date'], end=daily[-1]['date'],
+                   detailStart=detail_days[0], detailEnd=detail_days[-1],
+                   cutoff=cutoff),
+        totals=T,
+        extra=dict(
+            activeDays=days,
+            avgDay=int(T['total'] / days),
+            peakDay=dict(date=peak['date'], total=peak['total']),
+            medianDay=dvals[len(dvals) // 2],
+            daysOver1e8=sum(1 for v in dvals if v >= 1e8),
+            daysOver5e8=sum(1 for v in dvals if v >= 5e8),
+            top5DayShare=round(sum(dvals[-5:]) / T['total'], 4),
+            costWithEstimate=round(grand_cost + zero_est, 2),
+            zeroCostReqs=zero_reqs,
+            zeroCostEst=round(zero_est, 2),
+            cacheSaving=round(cache_saving, 2),
+            cacheSavingRatio=round(cache_saving / grand_cost, 2) if grand_cost else 0,
+            costPerYi=round(grand_cost / (T['total'] / 1e8), 2),
+            errors=sum(err_by.values()),
+            errorsBy=dict(err_by),
+            detailRequests=len(logs),
+        ),
+        monthly=monthly,
+        daily=daily,
+        apps=apps,
+        families=families,
+        familiesOther=families_other,
+        hourly=hourly,
+        weekday=weekday,
+        sessions=sessions,
+    )
+    return out
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--db', default=os.path.expanduser('~/.cc-switch/cc-switch.db'))
+    ap.add_argument('--backups', default=os.path.expanduser('~/.cc-switch/backups/*.db'))
+    ap.add_argument('--out', default=DEFAULT_OUT)
+    args = ap.parse_args()
+
+    if not os.path.exists(args.db):
+        sys.exit('找不到 cc-switch 数据库: %s' % args.db)
+
+    data = build(args.db, args.backups)
+    os.makedirs(os.path.dirname(args.out), exist_ok=True)
+    with open(args.out, 'w', encoding='utf-8', newline='\n') as f:
+        json.dump(data, f, ensure_ascii=False, indent=1)
+        f.write('\n')
+
+    t = data['totals']
+    print('range      %s ~ %s (active %d days)' % (data['range']['start'], data['range']['end'], data['extra']['activeDays']))
+    print('requests   %s' % f"{t['req']:,}")
+    print('tokens     %s  (%.2f 亿)' % (f"{t['total']:,}", t['total'] / 1e8))
+    print('cache hit  %.2f%%' % (t['cacheHit'] * 100))
+    print('cost       $%s (est +$%s)' % (f"{t['cost']:,.2f}", f"{data['extra']['zeroCostEst']:,.2f}"))
+    print('written    %s' % args.out)
+
+
+if __name__ == '__main__':
+    main()
