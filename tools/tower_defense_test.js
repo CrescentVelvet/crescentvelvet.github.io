@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 苔铃谷逻辑回归。直接使用游戏里的纯战斗函数，不依赖浏览器或计时器。
+// 蝴蝶谷逻辑回归。直接使用游戏里的纯战斗函数，不依赖浏览器或计时器。
 // 运行 node tools/tower_defense_test.js
 'use strict';
 const fs = require('node:fs');
@@ -11,9 +11,9 @@ new Function(script);
 const boundary = script.indexOf('// 画布基于固定世界单位');
 assert.ok(boundary > 0, '找不到纯战斗逻辑边界');
 const api = new Function(script.slice(0, boundary) +
-    ';return {FAMILIES,MAPS,FOES,STEP,plan,fresh,tower,stats,makeMob,begin,shoot,sweep,tick,orderSkill,transact,wound};')();
+    ';return {FAMILIES,MAPS,FOES,STEP,plan,fresh,tower,stats,makeMob,begin,shoot,sweep,tick,orderSkill,transact,wound,advanceFlights};')();
 const {FAMILIES, MAPS, FOES, STEP, plan, fresh, tower, stats, makeMob, begin, shoot, sweep, tick,
-    orderSkill, transact, wound} = api;
+    orderSkill, transact, wound, advanceFlights} = api;
 let checks = 0;
 function eq(actual, expected, message) {
     assert.deepEqual(actual, expected, message);
@@ -32,7 +32,7 @@ for (const map of MAPS) {
     eq(plan(map, map.waves.length - 1).filter(o => o.key === 'k').length, 1);
 }
 
-// 同一片五目标阵列，对照每个目标的首击与本步区域伤害快照。初始血量固定为 2000。
+// 同一片五目标阵列，对照每个目标的首轮弹体全部落地与首步区域伤害快照。初始血量固定为 2000。
 const firstVolley = {
     archer: '0/0/0/0/22 0/0/0/0/74 0/0/63/63/63 0/0/0/74/74',
     artillery: '0/0/61/61/61 0/228/228/228/228 126/63/267/267/267 0/0/204/204/204',
@@ -67,6 +67,13 @@ for (const d of FAMILIES) {
             e.hp = e.max = 2000;
         }
         shoot(s, t);
+        const delayed = [1, 7].includes(t.f) || (t.f === 0 && branch !== 3);
+        eq(s.flights.length, delayed ? (t.f === 0 && branch === 2 ? 3 : 1) : 0);
+        if (delayed) {
+            eq(s.mobs.map(e => e.hp), [2000, 2000, 2000, 2000, 2000]);
+            for (let frame = 0; frame < 80; frame++) advanceFlights(s, STEP);
+            eq(s.flights.length, 0);
+        }
         sweep(s, STEP);
         eq(s.mobs.map(e => 2000 - e.hp).join('/'), firstVolley[d.key].split(' ')[branch], stats(t).key);
     }
@@ -102,10 +109,50 @@ for (const level of [1, 2, 3]) {
     eq(orderSkill(s, 'meteor', e), false);
     eq(s.kills, 3);
 }
-function campaign(index, evolve) {
+// 导弹从离开发射架到命中前不能提前扣血，独立检查飞行时间、分裂与核爆。
+for (const branch of [0, 1, 2, 3]) {
+    const s = fresh(0);
+    const t = tower({x: 60, y: 95}, 7);
+    t.lv = branch ? 3 : 1;
+    t.branch = branch;
+    const target = makeMob(s, 'b', 0, 80);
+    target.hp = target.max = 2000;
+    shoot(s, t);
+    eq(s.flights.map(m => m.key), ['missile', 'missile_cluster', 'missile_nuke', 'missile_precision'].slice(branch, branch + 1));
+    const steps = [57, 30, 76, 42][branch];
+    for (let frame = 1; frame < steps; frame++) advanceFlights(s, STEP);
+    eq([target.hp, s.flights.length, s.zones.length], [2000, 1, 0]);
+    advanceFlights(s, STEP);
+    if (branch === 1) {
+        eq(s.flights.map(m => m.index), [0, 1, 2, 3, 4]);
+        eq(target.hp, 2000);
+        for (let frame = 0; frame < 36; frame++) advanceFlights(s, STEP);
+    }
+    eq([target.hp, s.flights.length], [[1908, 0], [1400, 0], [1168, 0], [1042, 0]][branch]);
+    if (branch === 2) {
+        eq(s.fx.map(v => v.type), ['mushroom']);
+        eq(s.zones.map(z => [z.kind, z.r, z.time]), [['radiation', 47, 4]]);
+        sweep(s, STEP);
+        eq(target.hp, 1113);
+        for (let frame = 0; frame < 240; frame++) sweep(s, STEP);
+        eq(s.zones.length, 0);
+    }
+}
+{
+    const s = fresh(0);
+    const target = makeMob(s, 'm', 0, 80);
+    const t = tower({x: 60, y: 95}, 7);
+    s.pads[0].t = t;
+    shoot(s, t);
+    wound(s, target, 9999, null);
+    eq(transact(s, 0, 'sell'), true);
+    for (let i = 0; i < 57; i++) advanceFlights(s, STEP);
+    eq([s.flights.length, s.kills, s.gold], [0, 1, 361]);
+}
+function campaign(index, evolve, opening = 0) {
     const s = fresh(index);
     for (let i = 0; i < s.map.waves.length; i++) {
-        for (const [pad, family] of [[2,0],[3,4],[4,3],[5,7],[6,0],[7,10]]) {
+        for (const [pad, family] of [[2,opening],[3,4],[4,3],[5,7],[6,0],[7,10]]) {
             transact(s, pad, 'build', family);
         }
         for (let rank = 0; rank < 2; rank++) {
@@ -120,6 +167,7 @@ function campaign(index, evolve) {
 }
 eq(campaign(0, true), ['won', 8, 12, 491]);
 eq(campaign(1, true), ['won', 9, 12, 662]);
-eq(campaign(2, false), ['lost', 10, 0, 1395]);
-eq(campaign(2, true), ['won', 10, 12, 655]);
-console.log('苔铃谷逻辑回归通过，共 ' + checks + ' 项断言。');
+eq(campaign(2, false), ['lost', 10, 0, 1375]);
+eq(campaign(2, true), ['won', 10, 11, 649]);
+eq(campaign(2, true, 2), ['won', 10, 12, 765]);
+console.log('蝴蝶谷逻辑回归通过，共 ' + checks + ' 项断言。');
