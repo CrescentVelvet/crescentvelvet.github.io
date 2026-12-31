@@ -57,8 +57,10 @@ def copy_db(src, dst_dir):
     return dst
 
 
-def load_rows(db_path, table, cols=None):
-    con = sqlite3.connect('file:%s?mode=ro' % db_path.replace('\\', '/'), uri=True)
+def load_rows(db_path, table, cols=None, *, archived=False):
+    # 已封存的单文件备份没有 WAL，禁止 SQLite 在备份目录创建共享内存文件。
+    opts = '?mode=ro&immutable=1' if archived else '?mode=ro'
+    con = sqlite3.connect('file:%s%s' % (db_path.replace('\\', '/'), opts), uri=True)
     con.row_factory = sqlite3.Row
     if cols:
         have = [r[1] for r in con.execute('pragma table_info(%s)' % table)]
@@ -146,8 +148,12 @@ def build(db_path, backup_glob):
         logs = {}
         for path in [main] + sorted(glob.glob(backup_glob)):
             try:
-                rows = load_rows(path, 'proxy_request_logs', WANT_LOG_COLS)
-            except sqlite3.Error:
+                rows = load_rows(path, 'proxy_request_logs', WANT_LOG_COLS,
+                                 archived=path != main and not os.path.exists(path + '-wal'))
+            except sqlite3.Error as exc:
+                if path == main:
+                    raise
+                print('跳过无法读取的备份:', os.path.basename(path), exc, file=sys.stderr)
                 continue
             for r in rows:
                 r.setdefault('cache_creation_tokens', 0)
@@ -270,24 +276,25 @@ def build(db_path, backup_glob):
     # 时段 / 星期（只有明细日志带时间戳，范围 = 日志覆盖窗口）
     detail_days = sorted({datetime.datetime.fromtimestamp(r['created_at']).strftime('%Y-%m-%d')
                           for r in logs.values()})
-    hourly = [0] * 24
-    weekday = [0] * 7
+    week_hours = [[0] * 24 for _ in range(7)]
     err_by = defaultdict(int)
     for r in logs.values():
         dt = datetime.datetime.fromtimestamp(r['created_at'])
-        hourly[dt.hour] += 1
-        weekday[dt.weekday()] += 1
+        week_hours[dt.weekday()][dt.hour] += 1
         if r['status_code'] != 200:
             err_by[str(r['status_code'])] += 1
 
-    # 会话集中度（同样只用明细窗口）
+    hourly = list(map(sum, zip(*week_hours)))
+    weekday = list(map(sum, week_hours))
+
+    # 会话集中度（同样只用明细窗口，词元口径与年度一致）
     sess = defaultdict(lambda: [0, 0])
     for r in logs.values():
-        if r['app_type'] == 'workbuddy' and r['session_id'] == 'unknown':
+        if not r.get('session_id') or r['session_id'] == 'unknown':
             continue
         key = (r['app_type'], r['session_id'])
         sess[key][0] += 1
-        sess[key][1] += (r['input_tokens'] or 0) + (r['output_tokens'] or 0) + (r['cache_read_tokens'] or 0)
+        sess[key][1] += sum(split_input(r)) + (r['output_tokens'] or 0) + (r['cache_creation_tokens'] or 0)
     svals = sorted((v[1] for v in sess.values()), reverse=True)
     n = len(svals)
     sessions = dict(
@@ -302,7 +309,7 @@ def build(db_path, backup_glob):
     # 对话叙事（全部只用明细窗口：带时间戳与会话 id 的逐条请求）
     sess_times = defaultdict(list)
     for r in logs.values():
-        if r['app_type'] == 'workbuddy' and (not r.get('session_id') or r.get('session_id') == 'unknown'):
+        if not r.get('session_id') or r['session_id'] == 'unknown':
             continue
         sess_times[(r['app_type'], r.get('session_id'))].append(r['created_at'])
     sess_dt = {k: [datetime.datetime.fromtimestamp(t) for t in sorted(v)] for k, v in sess_times.items()}
@@ -321,7 +328,7 @@ def build(db_path, backup_glob):
             day_last[d] = dt
     window_days = len(day_req)
 
-    # 最长的一场（按请求数 = 轮数）
+    # 按请求数统计，含自动调用，不能等同于人机对话轮数。
     k_max = max(sess_turns, key=lambda k: sess_turns[k])
     v_max = sess_dt[k_max]
     max_turns = dict(turns=sess_turns[k_max], start=v_max[0].strftime('%Y-%m-%d %H:%M'),
@@ -329,7 +336,8 @@ def build(db_path, backup_glob):
                      days=len({x.strftime('%Y-%m-%d') for x in v_max}), app=k_max[0])
 
     # 最常聊的时段：请求最多的 4 小时带 + 会话开始最多的钟点
-    band = (14, 17)
+    start = max(range(21), key=lambda h: sum(hourly[h:h + 4]))
+    band = (start, start + 3)
     band_req = sum(hourly[band[0]:band[1] + 1])
     band_share = band_req / len(logs) if logs else 0
     start_hours = defaultdict(int)
@@ -364,7 +372,13 @@ def build(db_path, backup_glob):
         nwin0 = datetime.datetime.combine(ndt.date(), datetime.time(20, 0)) - datetime.timedelta(days=1)
         nwin1 = datetime.datetime.combine(ndt.date(), datetime.time(6, 0))
         nwin = [r for r in logs.values() if nwin0 <= datetime.datetime.fromtimestamp(r['created_at']) <= nwin1]
+        # 只输出十小时内每十分钟的计数，避免发布单次请求时间序列。
+        bins = [0] * 60
+        for r in nwin:
+            elapsed = datetime.datetime.fromtimestamp(r['created_at']) - nwin0
+            bins[min(59, int(elapsed.total_seconds() // 600))] += 1
         latest = dict(
+            bins=bins, family=model_family(nr['model']),
             date=ndt.strftime('%Y-%m-%d'), time=ndt.strftime('%H:%M:%S'),
             app=nr['app_type'], model=nr['model'],
             sessionStart=night_sess[0].strftime('%Y-%m-%d %H:%M') if night_sess else '',
@@ -390,8 +404,7 @@ def build(db_path, backup_glob):
     busy_d = max(day_req, key=lambda d: day_req[d])
     busy_sess = {k for k, v in sess_dt.items() if any(x.strftime('%Y-%m-%d') == busy_d for x in v)}
     busy_unknown = sum(1 for r in logs.values()
-                       if r['app_type'] == 'workbuddy'
-                       and (not r.get('session_id') or r.get('session_id') == 'unknown')
+                       if (not r.get('session_id') or r.get('session_id') == 'unknown')
                        and datetime.datetime.fromtimestamp(r['created_at']).strftime('%Y-%m-%d') == busy_d)
     busy_daily = next((x for x in daily if x['date'] == busy_d), dict(total=0, cost=0))
     bd0, bd1 = day_first[busy_d], day_last[busy_d]
@@ -421,8 +434,7 @@ def build(db_path, backup_glob):
                          req=day_req.get(ms_d, 0))
 
     unknown_total = sum(1 for r in logs.values()
-                        if r['app_type'] == 'workbuddy'
-                        and (not r.get('session_id') or r.get('session_id') == 'unknown'))
+                        if not r.get('session_id') or r.get('session_id') == 'unknown')
     dialogue = dict(
         windowDays=window_days,
         sessions=n,
@@ -548,6 +560,7 @@ def build(db_path, backup_glob):
         streak=streak,
         hourly=hourly,
         weekday=weekday,
+        weekHours=week_hours,
         sessions=sessions,
         dialogue=dialogue,
     )
