@@ -627,14 +627,6 @@ permalink: /sandbox_war_game.html
             --body-size: 22px;
             --scale: 0.636;
         }
-        .unit.engineer .soldier-head { --soldier-hi: #f5cba7; --soldier-core: #d68910; }
-        .engineer-tool {
-            position: absolute;
-            width: 3px; height: 4px;
-            left: 14px; top: 8px;
-            background: radial-gradient(circle at 35% 35%, #f4d03f, #c49a0d);
-        }
-
         /* 医疗兵 (14px, body 阵营色 + 白头 + 红十字) */
         .unit.medic {
             --unit-size: 14px;
@@ -1236,7 +1228,7 @@ permalink: /sandbox_war_game.html
         }
 
         /* 像素模型内部各部件独立转向，外框只负责定位与选中。 */
-        .unit:is(.soldier, .antitank, .tank, .artillery) .unit-body {
+        .unit:is(.soldier, .antitank, .tank, .artillery, .engineer) .unit-body {
             transform: translate(-50%, -50%);
             filter: none;
         }
@@ -1652,17 +1644,90 @@ permalink: /sandbox_war_game.html
         @media (max-width: 700px) {
             #codexDrawer { width: 100vw; border-left-width: 2px; }
         }
+        #missionBar {
+            display: flex;
+            gap: 14px;
+            align-items: center;
+            padding: 3px 16px;
+            border-bottom: 1px solid var(--rim);
+            background: #19272c;
+            font-size: 13px;
+        }
+        .mode-set { display: flex; padding: 2px; border: 1px solid var(--rim); border-radius: 6px; background: #111d22; }
+        .mode-set button { color: var(--soft); border-radius: 3px; min-height: 31px; white-space: nowrap; padding: 0 15px; }
+        #missionBar .mode-set [aria-pressed=true] { color: #172229; background: var(--pixel-accent); font-weight: bold; }
+        #missionGoal { color: var(--pixel-text); white-space: nowrap; }
+        #missionTime { color: var(--pixel-accent); font: bold 16px Consolas, monospace; }
+        #missionBrief { border: 1px solid var(--rim); border-radius: 50%; min-height: 26px; width: 26px; padding: 0; font-weight: bold; }
+        #missionFocus {
+            flex: 1;
+            display: flex;
+            justify-content: flex-start;
+            align-items: center;
+            gap: 12px;
+            min-width: 0;
+            min-height: 33px;
+            padding: 0 9px;
+            white-space: nowrap;
+            border-left: 1px solid var(--rim);
+            background-image: linear-gradient(90deg, var(--pixel-primary) var(--progress), #34464c var(--progress));
+            background-repeat: no-repeat;
+            background-position: bottom;
+            background-size: 100% 2px;
+        }
+        #missionState { overflow: hidden; text-overflow: ellipsis; color: var(--soft); }
+        #missionEvent { margin-left: auto; color: var(--pixel-accent); }
+        #missionScore { color: var(--pixel-primary); font-variant-numeric: tabular-nums; }
+        #missionBar.alarm :is(#missionEvent,#missionTime) { color: #ffa58b; }
+        #missionDialog {
+            width: min(390px,80vw);
+            max-height: 78dvh;
+            border: 1px solid var(--rim);
+            border-radius: 8px;
+            background: var(--shell);
+            color: var(--pixel-text);
+            padding: 20px;
+        }
+        #missionDialog::backdrop { background: #0a161c88; }
+        #missionDialog h3 { margin: 0; font-size: 18px; color: var(--pixel-accent); }
+        #missionDialog p { color: var(--soft); line-height: 1.8; }
+        #missionDialog footer { display: flex; justify-content: end; gap: 10px; }
+        #missionAccept { background: var(--pixel-accent); color: #172229; border-radius: 4px; font-weight: bold; }
+        @media (max-width: 840px) {
+            #missionBar { gap: 6px; padding: 3px 8px; font-size: 12px; }
+            .mode-set button { padding: 0 9px; }
+            #missionFocus { gap: 6px; padding: 0 4px; }
+        }
+        @media (max-width: 690px) {
+            #missionBar { display: grid; grid-template-columns: auto 1fr auto auto; gap: 0 6px; font-size: 11px; }
+            .mode-set button { min-height: 30px; padding: 0 8px; font-size: 12px; }
+            #missionGoal { justify-self: center; }
+            #missionFocus { grid-row: 2; grid-column: 1/-1; border: 0; font-size: 12px; min-height: 28px; }
+            #missionTime { font-size: 13px; }
+        }
+        @media (max-width: 360px) {
+            #missionBar { padding-inline: 5px; gap: 0 4px; }
+            .mode-set button { padding: 0 6px; }
+            #missionFocus { font-size: 11px; }
+        }
+        @media (max-height: 510px) and (orientation: landscape) {
+            #missionBar { display: flex; padding: 1px 5px; gap: 6px; }
+            #missionGoal { display: none; }
+            #missionFocus { font-size: 11px; }
+            .mode-set button { min-height: 26px; }
+        }
     </style>
 </head>
 <body data-page-node-id="lUWm88cm0CTmEsM95lHf0f">
     <main class="game">
+        <div class="game-top">
         <header class="command-bar">
             <h1 class="brand">
                 <svg class="crest" viewBox="0 0 24 26" aria-hidden="true"><path fill="currentColor" d="M1 1h22v15L12 25 1 16Z"/><path fill="var(--shell)" d="M5 5h14v3H5Zm0 6 7 5 7-5v4l-7 6-7-6Z"/></svg>
                 沙盘战争
             </h1>
             <select id="scenarioSelect" aria-label="切换战役" onchange="switchScenario()">
-                <option value="machine_works">机修厂巷战 (PVE)</option>
+                <option value="machine_works">机修厂 (PVE)</option>
                 <option value="stalingrad">斯大林格勒保卫战 (PVE)</option>
                 <option value="prokhorovka">普罗霍罗夫卡 (PVE)</option>
                 <option value="normandy">诺曼底滩头 (PVE)</option>
@@ -1696,6 +1761,23 @@ permalink: /sandbox_war_game.html
                 </button>
             </div>
         </header>
+        <section id="missionBar" aria-label="机修厂任务" hidden>
+            <div class="mode-set" role="group" aria-label="切换模式">
+                <button data-mode="street" aria-pressed="true" title="厂院巷战">巷战</button>
+                <button data-mode="freight" aria-pressed="false" title="末班货列">货列</button>
+                <button data-mode="blackout" aria-pressed="false" title="停电之夜">停电</button>
+            </div>
+            <strong id="missionGoal"></strong>
+            <button id="missionFocus" title="定位当前任务" aria-label="定位当前任务">
+                <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M12 1v7m0 8v7M1 12h7m8 0h7"/></svg>
+                <span id="missionState"></span>
+                <span id="missionEvent" aria-live="polite"></span>
+                <b id="missionScore"></b>
+            </button>
+            <time id="missionTime" title="任务剩余时间"></time>
+            <button id="missionBrief" aria-label="任务说明" title="任务说明">?</button>
+        </section>
+        </div>
         <div class="battlefield-viewport" id="bfViewport" aria-label="战场">
             <div class="battlefield" id="battlefield">
                 <canvas class="terrain-canvas" id="terrainCanvas"></canvas>
@@ -1733,6 +1815,15 @@ permalink: /sandbox_war_game.html
             <span id="pageIndicator"></span>
         </footer>
     </main>
+    <dialog id="missionDialog" aria-labelledby="missionTitle">
+        <h3 id="missionTitle"></h3>
+        <p id="missionRules"></p>
+        <p id="missionTip"></p>
+        <footer>
+            <button id="missionCancel">返回</button>
+            <button id="missionAccept">定位目标</button>
+        </footer>
+    </dialog>
     <dialog id="toolsPanel" aria-label="战役工具与战报">
         <div class="drawer-title">战役工具<button onclick="this.closest('dialog').close()">关闭</button></div>
         <div class="tool-group">
@@ -2561,11 +2652,12 @@ permalink: /sandbox_war_game.html
         // 同一套像素模型用于卡面、图鉴、落点和实战。2 个画布像素对应 1 个战场像素。
         // 图像中心始终对齐原碰撞盒。人保持直立，车体、武器分别按各自朝向投影。
         const FIELD_TYPES = ['soldier', 'tank', 'antitank', 'artillery'];
+        const MODEL_TYPES = [...FIELD_TYPES,'engineer'];
         class FieldModel {
             constructor(canvas, type, team) {
                 this.type = type;
                 this.crew = type === 'antitank';
-                this.foot = this.crew || type === 'soldier';
+                this.foot = this.crew || type === 'soldier' || type === 'engineer';
                 this.size = this.foot ? 80 : 128;
                 canvas.width = canvas.height = this.size;
                 this.ctx = canvas.getContext('2d');
@@ -2761,6 +2853,23 @@ permalink: /sandbox_war_game.html
                     }
                     c.restore();
                 };
+                if (this.type === 'engineer') {
+                    person(0,0,false,stride);
+                    const c=this.ctx;
+                    c.save(); c.translate(0,bend); c.scale(face,1);
+                    this.rect(-4,-15,8,2,'#ffec9f');
+                    this.rect(-6,-13,12,4,'#e99e2a');
+                    this.rect(-7,-10,15,2,'#ffcf51');
+                    this.rect(-1,-14,2,5,'#fff0ae');
+                    this.plate(2,-1,10,8,'#b87121');
+                    this.rect(4,-3,6,2,ink);
+                    this.rect(3,0,8,2,'#ffcd57');
+                    this.rect(6,1,2,3,ink);
+                    this.plate(-11,-7,4,13,'#597b81');
+                    this.rect(-10,-5,2,8,'#e7d394');
+                    c.restore();
+                    return;
+                }
                 if (this.crew) person(-11*face, -3, true, -stride);
                 const ready = reload >= 1 || kick > 0;
                 const x = offset + Math.round(5*Math.abs(dy)) * face;
@@ -3049,7 +3158,7 @@ permalink: /sandbox_war_game.html
                 this.bodyElement = this.element.querySelector('.unit-body');
                 this.hpFill = this.element.querySelector('.hp-fill');
                 this.shownHealth = this.shownAngle = undefined;
-                if (FIELD_TYPES.includes(this.type)) {
+                if (MODEL_TYPES.includes(this.type)) {
                     this.model = new FieldModel(this.bodyElement.querySelector('canvas'), this.type, this.team);
                     this.model.draw(this.angle, this.angle);
                 }
@@ -3069,7 +3178,7 @@ permalink: /sandbox_war_game.html
 
             getDisplayMarkup() {
                 let body;
-                if (FIELD_TYPES.includes(this.type)) {
+                if (MODEL_TYPES.includes(this.type)) {
                     body = '<div class="field-piece"><canvas aria-hidden="true"></canvas></div>';
                 } else if (this.type === 'lightTank') {
                     body = '<div class="tank-shadow"></div><div class="tank-track left"></div><div class="tank-track right"></div><div class="tank-body"></div><div class="tank-turret"></div><div class="tank-barrel"></div><div class="tank-mark"></div>';
@@ -3079,8 +3188,6 @@ permalink: /sandbox_war_game.html
                     body = '<div class="vehicle-shadow"></div><div class="command-body"></div><div class="command-antenna"></div><div class="command-star"></div>';
                 } else if (this.type === 'supply') {
                     body = '<div class="vehicle-shadow"></div><div class="supply-body"></div><div class="supply-cross"></div>';
-                } else if (this.type === 'engineer') {
-                    body = '<div class="soldier-shadow"></div><div class="soldier-head"></div><div class="soldier-body"></div><div class="engineer-tool"></div>';
                 } else if (this.type === 'medic') {
                     body = '<div class="soldier-shadow"></div><div class="soldier-head"></div><div class="soldier-body"></div><div class="medic-cross"></div>';
                 } else if (this.type === 'scout') {
@@ -4395,6 +4502,13 @@ permalink: /sandbox_war_game.html
             update(deltaTime, allUnits) {
                 if (this.isDead()) return;
                 this.updateMorale(deltaTime, allUnits);
+                const repair = this.battle?.mission?.engineer(this);
+                if (repair) {
+                    this.battle.tactics.issue(this,repair);
+                    this.state = 'repair';
+                    this.updatePosition(deltaTime,allUnits);
+                    return;
+                }
                 this.applySupport(deltaTime, allUnits);
                 const target = this.findSupportTarget(allUnits);
                 this.supportTarget = target;
@@ -5574,10 +5688,10 @@ permalink: /sandbox_war_game.html
             pair('tank', 211, 520);
             pair('soldier', 266, 618, 3, 'column', 26, 814, 612);
             return {
-                id: 'machine_works', name: '机修厂巷战', era: 'ww2',
+                id: 'machine_works', name: '机修厂', era: 'ww2',
                 availableUnits: ['soldier', 'tank', 'antitank', 'artillery'],
                 mode: 'pve_historical', side: 'blue_vs_red', playerRole: 'attacker',
-                historicalBrief: '步兵能穿过双烟囱旁的窄巷。装甲沿主街推进，也可绕行铁路货场。歼灭对方全部兵力获胜。',
+                historicalBrief: '步兵能穿过双烟囱旁的窄巷。装甲沿主街推进，也可绕行铁路货场。可选择巷战、货列和停电任务。',
                 terrain: { type: 'works', palette: { ground: '#847965' } },
                 playerZone: { x: 22, y: 22, w: 400, h: 706 },
                 obstacles: [
@@ -5607,7 +5721,7 @@ permalink: /sandbox_war_game.html
                 ],
                 playerForce: { pointBudgetHint: 252, defaultLayout: west },
                 enemyForce: east,
-                objectives: { type: 'annihilation', target: 'all_enemy', timeLimit: 0, failCondition: 'player_all_destroyed' }
+                objectives: { type: 'mission', modes: ['street','freight','blackout'] }
             };
         }
 
@@ -6493,6 +6607,7 @@ permalink: /sandbox_war_game.html
                 const ctx = this.canvas.getContext('2d');
                 const px = w / (this.canvas.getBoundingClientRect().width || 160);
                 ctx.drawImage(this.paper, 0, 0);
+                manager.mission?.paint(ctx,true);
                 ctx.fillStyle = '#2127214d';
                 ctx.beginPath();
                 ctx.rect(0, 0, w, h);
@@ -7880,6 +7995,26 @@ permalink: /sandbox_war_game.html
                 this.bursts.push({kind, x, y, angle, size, life, at: this.manager.elapsed, seed: this.random()*6.28});
             }
 
+            whistle(p) {
+                const s = this.sound;
+                if (!s.enabled || document.hidden) return;
+                const c = s.audio, t = c.currentTime;
+                for (const hz of [311,392,466]) {
+                    const voice = c.createOscillator(), gain = c.createGain(), pan = c.createStereoPanner();
+                    voice.frequency.setValueAtTime(hz*.94,t);
+                    voice.frequency.linearRampToValueAtTime(hz,t+.13);
+                    gain.gain.setValueAtTime(0,t);
+                    gain.gain.linearRampToValueAtTime(.17,t+.09);
+                    gain.gain.exponentialRampToValueAtTime(.003,t+1.3);
+                    pan.pan.value = clamp((p.x-camera.x)/camera.visible.w,-.8,.8);
+                    voice.connect(gain).connect(pan).connect(s.output);
+                    s.voices.add(voice);
+                    voice.onended = () => s.voices.delete(voice);
+                    voice.start(t);
+                    voice.stop(t+1.4);
+                }
+            }
+
             launch(p) {
                 if (!['bullet','shell','rocket'].includes(p.visual)) return;
                 const small = p.visual === 'bullet', rocket = p.visual === 'rocket';
@@ -8234,6 +8369,7 @@ permalink: /sandbox_war_game.html
                 this.hasLight = !!(this.bursts.length || this.manager.projectiles.length);
                 while (this.tracks.length && t-this.tracks[0].at >= 16) this.tracks.shift();
                 this.drawTracks(t);
+                this.manager.mission?.paint(this.haze);
                 const wind = t + this.breeze;
                 if (this.plant) {
                     const {x,y} = this.plant;
@@ -8255,6 +8391,509 @@ permalink: /sandbox_war_game.html
                 this.bursts = this.bursts.filter(e => t-e.at < e.life);
                 for (const e of this.bursts) this.burst(e,t);
                 for (const p of this.manager.projectiles) this.trail(p);
+            }
+        }
+
+        // 三场任务共用机修厂地形。设计坐标只在建立目标和生成事件时转换一次。
+        const WORKS_MODES = {
+            street: {
+                name: '厂院巷战', limit: 65, goal: '独占厂院 8 秒',
+                rules: '12 秒后主街闸门炸开。蓝方独占旗圈 8 秒获胜，双方在场时进度冻结，蓝方离开后进度清零。时间耗尽则守军获胜。',
+                tip: '步兵可以先穿北巷，开门后再用坦克压住主街。'
+            },
+            freight: {
+                name: '末班货列', limit: 70, goal: '护送 2 节车厢出界',
+                rules: '汽笛响后，货列沿南线驶向出口，在中站停靠 6 秒。离开蓝军护送范围就停车。附近红军会袭击车厢，贴近车厢的蓝军能抵消袭击。送出 2 节获胜，损失 2 节或超时失败。',
+                tip: '沿铁路投兵。接应区随车头前移，金色圈内需要至少一名护送者。列车不阻挡通行和射击。'
+            },
+            blackout: {
+                name: '停电之夜', limit: 65, goal: '双站同时供电 8 秒',
+                rules: '甲、乙站会依次断电。工兵在站内无敌军干扰时抢修 4 秒。红军独占 3 秒会再次断电。两轮停电后连续供电 8 秒获胜，同时断电达 18 秒或超时失败。',
+                tip: '暗区双方索敌距离缩短至 105。按投放位置分派工兵，增派步兵保护配电站。'
+            }
+        };
+
+        class WorksMission {
+            constructor(battle, mode) {
+                this.b = battle;
+                this.mode = mode;
+                this.config = WORKS_MODES[mode];
+                this.held = 0;
+                this.dark = 0;
+                this.result = null;
+                this.events = [];
+                this.serial = 0;
+                this.title = mode==='street' ? '闸门封锁 · 先走厂巷' : mode==='freight' ? '靠近货列护送' : '投放工兵抢修';
+                const wave = (at, x, y, types) => this.events.push({at, p:this.point(x,y), name:'红军增援', types});
+                if (mode === 'street') {
+                    this.yard = this.point(607,357);
+                    const {x,y} = this.point(551,308);
+                    this.gate = new Obstacle(x,y,portraitStage ? 80 : 17,portraitStage ? 17 : 80,'wall');
+                    this.gate.element.style.visibility = 'hidden';
+                    battle.obstacles.push(this.gate);
+                    battle.battlefield.appendChild(this.gate.element);
+                    this.events.push({at:12, name:'爆破闸门', p:this.point(559,348)});
+                    wave(21,811,359,['tank','soldier','soldier','antitank']);
+                    wave(40,796,290,['tank','soldier','soldier','antitank']);
+                } else if (mode === 'freight') {
+                    this.head = 220;
+                    this.cars = [1,2,3].map(id => ({id, hp:100, escaped:false}));
+                    this.events.push({at:6,name:'鸣笛发车',p:this.track(this.head)});
+                    wave(15,735,548,['antitank','soldier','soldier','tank']);
+                    wave(30,931,510,['tank','soldier','soldier','soldier']);
+                    wave(39,1038,516,['antitank','soldier','soldier']);
+                } else {
+                    this.sites = [['甲',412,214],['乙',566,512]].map(([name,x,y],i) =>
+                        ({...this.point(x,y), name, on:true, cut:false, repair:0, sabotage:0, index:i}));
+                    for (const site of this.sites) {
+                        this.events.push({at:site.index ? 14 : 5, name:site.name+'站停电', p:site, site});
+                    }
+                    wave(19,582,209,['soldier','soldier','antitank']);
+                    wave(26,743,502,['tank','soldier','soldier']);
+                    this.deploy(this.point(259,121),['engineer'],'ally');
+                    this.deploy(this.point(344,481),['engineer'],'ally');
+                }
+                for (const u of battle.units) this.assign(u);
+            }
+
+            get time() { return this.b.elapsed; }
+            point(x,y) { return portraitStage ? {x:y,y:x} : {x,y}; }
+            track(x) { return this.point(x,578-(x+20)*83/1140); }
+            carPoint(car) { return this.track(this.head-car.id*56); }
+            get convoy() { return this.track(Math.min(1072,this.head-86)); }
+            countSaved() { return this.cars.filter(c => c.escaped).length; }
+            get event() { return this.events[0]; }
+            get focus() {
+                if (this.yard) return this.yard;
+                if (this.cars) return this.convoy;
+                return this.sites.find(s => !s.on) || this.event?.site || this.sites[0];
+            }
+
+            near(u,p,r) {
+                const h = u.getSize()/2;
+                return (u.x+h-p.x)**2 + (u.y+h-p.y)**2 <= r*r;
+            }
+
+            // 投放所在的横向分区决定接应方向。后续增援和开局部队遵循同一规则。
+            assign(u) {
+                u.slot = this.serial++;
+                const across = portraitStage ? u.home.x : u.home.y;
+                u.sector = across < 360 ? 0 : 1;
+            }
+
+            deploy(p,types,team = 'enemy') {
+                const b = this.b, group = {};
+                for (const type of types) {
+                    const u = new UNIT_CLASSES[type](0,0,team,UNIT_PRESETS[type].health);
+                    const s = u.getSize();
+                    for (let k=0;k<81;k++) {
+                        const a = k*2.4, r = Math.sqrt(k)*11;
+                        const x = p.x-s/2+Math.cos(a)*r, y = p.y-s/2+Math.sin(a)*r;
+                        if (x<0 || y<0 || x+s>camera.w || y+s>camera.h ||
+                            b.collidesWithObstacle(x,y,s,s,4) || b.collidesWithUnit(x,y,s,s)) continue;
+                        u.x = u.targetX = u.pathTargetX = x;
+                        u.y = u.targetY = u.pathTargetY = y;
+                        u.angle = u.desiredAngle = team === 'ally' ? (portraitStage ? 180 : 90) : (portraitStage ? 0 : 270);
+                        u.formationGroup = group;
+                        b.addUnit(u);
+                        break;
+                    }
+                }
+                b.markFormations();
+            }
+
+            note(text) {
+                logBattle('〔'+this.config.name+' · '+Math.floor(this.time+1e-8)+'秒〕'+text,'info');
+                this.b.tactics.nextPlan = 0;
+            }
+
+            trigger(e) {
+                const b = this.b;
+                if (e.types) this.deploy(e.p,e.types);
+                else if (e.site) {
+                    e.site.cut = true;
+                    e.site.on = false;
+                    e.site.sabotage = 0;
+                } else if (this.gate) {
+                    b.obstacles.splice(b.obstacles.indexOf(this.gate),1);
+                    this.gate.element.remove();
+                    this.gate = null;
+                    b.refreshRoutes();
+                    camera.mini.rebuild();
+                    b.effects.add('blast',e.p.x,e.p.y,0,20,1.25);
+                    b.effects.sound.play('boom',e.p.x,e.p.y);
+                } else b.effects.whistle(e.p);
+                this.note(e.name);
+            }
+
+            // 在弹丸命中后结算。达标与倒计时同一步发生时，以已完成的任务为准。
+            step(blue,red) {
+                const dt = this.b.deltaTime;
+                if (!blue.length) return this.finish(false,'蓝方兵力耗尽');
+                while (this.event && this.time+1e-8 >= this.event.at) this.trigger(this.events.shift());
+                if (this.yard) this.street(dt,blue,red);
+                else if (this.cars) this.freight(dt,blue,red);
+                else this.blackout(dt,blue,red);
+                if (!this.result && this.time+1e-8 >= this.config.limit) {
+                    this.finish(false,this.yard ? '守军守住厂院' : this.cars ? '未按时送出两节车厢' : '未按时恢复连续供电');
+                }
+                return this.result;
+            }
+
+            finish(won,reason) {
+                this.result = {won,reason};
+                return this.result;
+            }
+
+            street(dt,blue,red) {
+                const inside = u => this.near(u,this.yard,54);
+                const ours = blue.some(inside), theirs = red.some(inside);
+                this.title = this.gate ? '闸门封锁 · 爆破后占领' : !ours ? '进入厂院旗圈' : theirs ? '双方争夺 · 计时冻结' : '蓝方占领中';
+                if (this.gate) return;
+                this.held = ours ? Math.min(8,this.held+(theirs ? 0 : dt)) : 0;
+                if (this.held >= 8-1e-8) this.finish(true,'连续控制厂院 8 秒');
+            }
+
+            freight(dt,blue,red) {
+                const escort = blue.some(u => this.near(u,this.convoy,112));
+                const stopped = this.leaveAt && this.time < this.leaveAt-1e-8;
+                this.rolling = this.time >= 6-1e-8 && !stopped && escort;
+                if (this.rolling) {
+                    this.head += dt*26;
+                    if (!this.leaveAt && this.head>=650) {
+                        this.head = 650;
+                        this.leaveAt = this.time+6;
+                        this.note('抵达中站，停靠 6 秒');
+                        this.rolling = false;
+                    } else if (this.leaveAt && !this.restarted) {
+                        this.restarted = true;
+                        this.b.effects.whistle(this.convoy);
+                        this.note('驶离中站');
+                    }
+                }
+                this.title = this.time<6-1e-8 ? '待发车 · 进入护送圈' :
+                    stopped ? '中站停靠 '+Math.ceil(this.leaveAt-this.time-1e-8)+' 秒' :
+                    escort ? '货列行驶中' : '停车 · 缺少护送';
+                this.raid = null;
+                for (const car of this.cars) {
+                    if (car.hp<=0 || car.escaped) continue;
+                    const p = this.carPoint(car);
+                    if (this.head-car.id*56 >= 1125) {
+                        car.escaped = true;
+                        this.note(car.id+' 号车厢已驶出');
+                        continue;
+                    }
+                    const attackers = red.filter(u => this.near(u,p,90) && this.b.tactics.clear(this.b.tactics.center(u),p));
+                    if (!attackers.length) continue;
+                    const guards = blue.filter(u => this.near(u,p,82)).length;
+                    const threat = attackers.length - guards;
+                    if (threat <= 0) continue;
+                    car.hp = Math.max(0,car.hp-dt*Math.min(24,8*threat));
+                    car.hit = this.time;
+                    this.raid = {p,from:this.b.tactics.center(attackers[0])};
+                    if (!car.hp) {
+                        this.note(car.id+' 号车厢损毁');
+                        this.b.effects.add('blast',p.x,p.y,0,17,1.25);
+                        this.b.effects.sound.play('boom',p.x,p.y);
+                    }
+                }
+                if (this.countSaved() >= 2) this.finish(true,'两节货厢安全驶出');
+                else if (this.cars.filter(c => c.hp>0).length<2) this.finish(false,'两节货厢损毁');
+            }
+
+            blackout(dt,blue,red) {
+                for (const s of this.sites) {
+                    const nearby = u => this.near(u,s,43);
+                    const hostile = red.some(nearby);
+                    s.contested = hostile && blue.some(nearby);
+                    if (!s.on) {
+                        if (!hostile && blue.some(u => u.type==='engineer' && nearby(u))) s.repair += dt;
+                        if (s.repair >= 4-1e-8) {
+                            s.on = true;
+                            s.repair = 0;
+                            this.note(s.name+'站恢复供电');
+                        }
+                    } else if (s.cut) {
+                        s.sabotage = hostile && !s.contested ? s.sabotage+dt : 0;
+                        if (s.sabotage >= 3-1e-8) {
+                            s.on = false;
+                            s.sabotage = 0;
+                            this.note(s.name+'站失守，供电中断');
+                        }
+                    }
+                }
+                const both = this.sites.every(s => s.on && s.cut);
+                this.dark = this.sites.every(s => !s.on) ? this.dark+dt : 0;
+                this.held = both ? this.held+dt : 0;
+                const state = s => s.name + (s.contested ? '争夺' : s.sabotage ? '遇袭' :
+                    s.on ? '通电' : s.repair ? Math.floor(s.repair*25)+'%' : '断电');
+                this.title = this.sites.map(state).join(' · ');
+                if (this.held >= 8-1e-8) this.finish(true,'双站连续供电 8 秒');
+                else if (this.dark >= 18-1e-8) this.finish(false,'双站断电 18 秒，电网瘫痪');
+            }
+
+            // 停电影响双方侦察。灯带跟随配电站开合，暗区只能靠近识别。
+            illuminated(u) {
+                if (!this.sites) return true;
+                const p = this.b.tactics.center(u);
+                const x = portraitStage ? p.y : p.x, y = portraitStage ? p.x : p.y;
+                return this.sites.some(s => s.on && (this.near(u,s,137) ||
+                    (x>=155 && x<=930 && Math.abs(y-(s.index ? 518 : 348))<=58)));
+            }
+
+            engineer(u) {
+                if (!this.sites || u.type!=='engineer' || u.team!=='ally') return null;
+                const home = this.sites[u.sector], other = this.sites[1-u.sector];
+                const s = home.on && home.cut && !other.on ? other : home;
+                const at = this.near(u,s,32);
+                return {kind:'repair',label:!at ? '赶往'+s.name+'站' : s.on ? '值守配电站' :
+                    s.contested ? '抢修受阻' : '抢修'+s.name+'站',goal:at ? null : s};
+            }
+
+            order(u, contact) {
+                // 敌人已进入射程时先交火。任务只替换无目的的搜索与跨区追击。
+                const ally = u.team==='ally', gun = u.type==='artillery';
+                let anchor, label, spread, back = 0;
+                if (this.yard) {
+                    if (this.gate) return null;
+                    anchor = this.yard;
+                    label = ally ? '突入厂院' : '回防厂院';
+                    spread = 38;
+                } else if (this.cars) {
+                    const ahead = u.slot%3===0 ? -30 : u.slot%3===1 ? -85 : -139;
+                    anchor = ally ? this.track(clamp(this.head+ahead,32,1060)) : this.track(Math.min(1060,this.head+75));
+                    label = ally ? '随车护送' : '截击货列';
+                    spread = 41;
+                } else {
+                    const site = this.sites[u.sector];
+                    anchor = site;
+                    label = (ally ? '保卫' : '争夺') + site.name+'站';
+                    spread = 32;
+                }
+                const distance = this.b.tactics.distance(this.b.tactics.center(u),anchor);
+                const needsPoint = ally && !this.b.units.some(a => a.team==='ally' && !a.isDead() && this.near(a,anchor,spread+10));
+                const catchUp = this.cars && ally && !gun && distance>86 && u.type!=='tank';
+                if (contact?.ready && !catchUp && (!needsPoint || gun || contact.d<65)) return null;
+                if (gun && !needsPoint) back = 170;
+                const angle = u.slot * 2.4;
+                const offset = this.point((ally ? -back : back)+Math.cos(angle)*spread,Math.sin(angle)*spread);
+                const slot = {x:anchor.x+offset.x,y:anchor.y+offset.y};
+                const goal = this.b.tactics.free(u,slot) ? slot : anchor;
+                if (contact && !contact.ready && distance<spread+15 && contact.d<u.attackRange+30 && !contact.los) return null;
+                const at = this.near(u,goal,10);
+                return {kind:'mission',label,goal:at ? null : goal};
+            }
+
+            // 南线前进时，蓝方增援可在车头前一段接应；不改变另外两局的集结区。
+            zone(base) {
+                if (!this.cars) return base;
+                const length = Math.min(1056,Math.max(400,this.head+68));
+                return portraitStage ? {...base,h:length} : {...base,w:length};
+            }
+
+            status() {
+                const remaining = Math.max(0,Math.ceil(this.config.limit-this.time-1e-8));
+                ui('missionTime').textContent = Math.floor(remaining/60)+':'+String(remaining%60).padStart(2,'0');
+                let note = '', progress = this.held/8;
+                if (this.event) note = this.event.name+' '+Math.max(0,Math.ceil(this.event.at-this.time-1e-8))+'s';
+                if (this.cars) {
+                    const lost = this.cars.filter(c => !c.hp).length;
+                    // 前两节有损毁时，进度以第三节驶出为终点。
+                    const last = this.cars[0].hp && this.cars[1].hp ? 2 : 3;
+                    progress = (this.head-220)/(1125+last*56-220);
+                    if (this.raid) note = '货厢受袭' + (lost ? ' · 已损 1 节' : '');
+                    else if (!note && lost) note = '已损 1 节';
+                } else if (this.dark) note = '瘫痪倒数 '+Math.ceil(18-this.dark-1e-8)+'s';
+                const score = this.cars ? this.countSaved()+'/2 节' : Math.floor(this.held*10+1e-6)/10+'/8 秒';
+                const bar = ui('missionBar');
+                const result = this.result;
+                const update = (id,value) => {
+                    const el = ui(id);
+                    if (el.textContent!==value) el.textContent = value;
+                };
+                update('missionState',result ? result.reason : this.title);
+                update('missionEvent',result ? (result.won ? '任务完成' : '任务失败') : note);
+                update('missionScore',score);
+                bar.classList.toggle('alarm', !!(this.dark || this.raid || (result && !result.won)));
+                bar.style.setProperty('--progress',clamp(result?.won ? 1 : progress,0,1)*100+'%');
+                if (this.cars && deployment.type && deployment.type!=='cover') deployment.refreshZone();
+            }
+
+            // 任务图层和烟尘共用画布，始终在部队下方。纸图只保留轮廓、目标和预警。
+            paint(c, mini = false) {
+                c.save();
+                c.lineJoin = 'round';
+                const gold = '#ffd276', blue = '#7ce5ff', red = '#ff9276';
+                const ring = (p,r,color,ratio=0) => {
+                    c.lineWidth = mini ? 10 : 2;
+                    c.fillStyle = color + (mini ? '30' : '14');
+                    c.strokeStyle = color;
+                    c.beginPath(); c.arc(p.x,p.y,r,0,Math.PI*2); c.fill();
+                    if (!mini) c.setLineDash([9,5]);
+                    c.stroke(); c.setLineDash([]);
+                    if (ratio>0 && !mini) {
+                        c.lineWidth = 5;
+                        c.beginPath(); c.arc(p.x,p.y,r,-Math.PI/2,Math.PI*(2*ratio-.5)); c.stroke();
+                    }
+                };
+                const tag = (p,dy,label,color) => {
+                    if (mini) return;
+                    c.font = 'bold 13px "Microsoft YaHei","PingFang SC",sans-serif';
+                    c.textAlign = 'center';
+                    const w = Math.ceil(c.measureText(label).width/2)+7;
+                    const x = clamp(Math.round(p.x),w,camera.w-w), y = clamp(Math.round(p.y+dy),12,camera.h-12);
+                    c.fillStyle = '#111d25e8'; c.fillRect(x-w,y-11,w*2,22);
+                    c.fillStyle = color; c.fillRect(x-w,y-11,3,22); c.fillText(label,x,y+5);
+                };
+                if (this.yard) {
+                    const p = this.yard;
+                    if (this.gate && !mini) {
+                        c.save();
+                        if (portraitStage) c.transform(0,1,1,0,0,0);
+                        c.fillStyle = '#292824'; c.fillRect(551,308,17,80);
+                        for (let y=310;y<385;y+=9) {
+                            c.fillStyle = '#655e4b'; c.fillRect(553,y,13,7);
+                            c.fillStyle = '#ebbd5f'; c.fillRect(553,y,7,3); c.fillRect(559,y+3,7,3);
+                        }
+                        for (const y of [309,379]) {
+                            c.fillStyle = '#303630'; c.fillRect(549,y,21,9);
+                            c.fillStyle = '#fb8856'; c.fillRect(552,y+1,6,4); c.fillRect(561,y+1,6,4);
+                        }
+                        c.restore();
+                    }
+                    const color = this.held>0 ? blue : gold;
+                    ring(p,54,color,this.held/8);
+                    tag(p,-70,this.gate ? '厂院 · 封锁' : '厂院',color);
+                    if (!mini) {
+                        c.fillStyle = '#1f2623'; c.fillRect(p.x-2,p.y-31,4,34);
+                        c.fillStyle = '#d7ceb1'; c.fillRect(p.x-1,p.y-30,1,32);
+                        c.fillStyle = this.held>0 ? blue : red;
+                        c.fillRect(p.x+2,p.y-30,15,10); c.fillRect(p.x+17,p.y-27,5,7);
+                    }
+                } else if (this.cars) {
+                    const p = this.convoy, station = this.track(650);
+                    ring(p,112,this.raid ? red : gold);
+                    tag(station,46,this.leaveAt && !this.restarted ? '中站 · 停靠' : '中站',gold);
+                    tag(this.track(1060),-35,portraitStage ? '出口 ↓' : '出口 →',blue);
+                    if (mini) {
+                        const a = this.track(this.head), z = this.carPoint(this.cars[2]);
+                        c.strokeStyle = '#332f23'; c.lineWidth=30;
+                        c.beginPath(); c.moveTo(a.x,a.y); c.lineTo(z.x,z.y); c.stroke();
+                        c.strokeStyle = this.raid ? red : gold; c.lineWidth=18; c.stroke();
+                    } else {
+                        this.drawTrain(c);
+                        if (this.raid) {
+                            c.beginPath(); c.moveTo(this.raid.from.x,this.raid.from.y);
+                            c.lineTo(this.raid.p.x,this.raid.p.y); c.lineWidth=2; c.strokeStyle=red; c.stroke();
+                        }
+                    }
+                } else {
+                    if (!mini) this.night(c);
+                    for (const s of this.sites) {
+                        const color = s.sabotage || s.contested ? red : s.on ? blue : gold;
+                        ring(s,43,color,s.sabotage ? s.sabotage/3 : s.repair/4);
+                        tag(s,-60,s.name+'站 · '+(s.on ? '通电' : s.repair ? '抢修' : '断电'),color);
+                        c.fillStyle='#19252a'; c.fillRect(s.x-11,s.y-12,22,25);
+                        c.fillStyle=color; c.fillRect(s.x-9,s.y-10,18,3);
+                        c.fillRect(s.x-6,s.y-4,5,8); c.fillRect(s.x-2,s.y,6,3); c.fillRect(s.x+2,s.y+2,3,7);
+                    }
+                }
+                if (!this.result && this.event && this.event.at-this.time<=5) {
+                    const e = this.event;
+                    ring(e.p,e.types ? 39 : 24,e.types ? red : gold);
+                    if (e.types) tag(e.p,-50,'增援 ↓ '+Math.ceil(e.at-this.time)+'s',red);
+                }
+                c.restore();
+            }
+
+            // 静态夜色按两路电源状态缓存。亮区与索敌判定采用同一站点、街道和半径。
+            night(c) {
+                const state = this.sites.map(s => Number(s.on)).join('');
+                if (this.lights !== state) {
+                    this.lights = state;
+                    const canvas = this.shade ||= document.createElement('canvas');
+                    canvas.width=camera.w; canvas.height=camera.h;
+                    const g = canvas.getContext('2d');
+                    g.fillStyle='#08152dd1'; g.fillRect(0,0,camera.w,camera.h);
+                    const glow = (x,y,r,color) => {
+                        const fill=g.createRadialGradient(x,y,0,x,y,r);
+                        fill.addColorStop(0,color); fill.addColorStop(1,'#00000000');
+                        g.fillStyle=fill; g.fillRect(x-r,y-r,r*2,r*2);
+                    };
+                    g.globalCompositeOperation='destination-out';
+                    for (const s of this.sites) if (s.on) {
+                        glow(s.x,s.y,155,'#000000e0');
+                        for (let x=160;x<=930;x+=68) {
+                            const p=this.point(x,s.index ? 518 : 348);
+                            glow(p.x,p.y,83,'#000000a6');
+                        }
+                    }
+                    g.globalCompositeOperation='source-over';
+                    for (const s of this.sites) {
+                        for (let x=173;x<=930;x+=106) {
+                            const p=this.point(x,s.index ? 518 : 348);
+                            g.fillStyle='#121817'; g.fillRect(p.x-1,p.y-13,3,15);
+                            if (s.on) glow(p.x,p.y-12,50,'#ffc45199');
+                            g.fillStyle=s.on ? '#fff1aa' : '#59606b';
+                            g.fillRect(p.x-3,p.y-14,7,4);
+                        }
+                    }
+                    for (const [x,y] of [[255,201],[313,198],[447,158],[612,205],[350,673],[635,695],[823,660]]) {
+                        if (!this.sites[y>400 ? 1 : 0].on) continue;
+                        const p=this.point(x,y);
+                        glow(p.x,p.y,35,'#f8bc444a');
+                        g.fillStyle='#ffda8f';
+                        for (let i=0;i<4;i++) g.fillRect(p.x+(portraitStage?0:i*9),p.y+(portraitStage?i*9:0),5,4);
+                    }
+                }
+                c.drawImage(this.shade,0,0);
+            }
+
+            drawTrain(c) {
+                const angle = Math.atan2(-83,1140);
+                const box = (x,y,w,h,fill) => { c.fillStyle=fill; c.fillRect(x,y,w,h); };
+                const dark = '#151d1f';
+                for (const car of [null,...this.cars]) {
+                    if (car?.escaped) continue;
+                    const p = car ? this.carPoint(car) : this.track(this.head);
+                    const broken = car && !car.hp;
+                    c.save(); c.translate(Math.round(p.x),Math.round(p.y));
+                    c.rotate(portraitStage ? Math.PI/2-angle : angle);
+                    box(-28,0,56,20,'#14171990'); box(-30,-2,60,5,dark);
+                    for (const x of [-21,12]) {
+                        box(x,-15,10,31,dark); box(x+1,-14,8,29,'#474e4c');
+                    }
+                    box(-26,-13,52,27,dark);
+                    if (car) {
+                        box(-24,-11,48,22,broken ? '#393432' : '#496963');
+                        for (let x=-22;x<22;x+=6) {
+                            box(x,-10,3,19,broken ? '#55423b' : '#739083');
+                            box(x,-10,4,3,broken ? '#302b28' : '#adc1a1');
+                        }
+                        box(-24,7,48,4,broken ? dark : '#2c4440');
+                        box(-9,-7,18,14,dark);
+                        c.fillStyle = broken ? '#ff9060' : '#ffebbd';
+                        c.font='bold 12px monospace'; c.textAlign='center';
+                        c.fillText(broken ? '×' : '0'+car.id,0,4);
+                        box(-22,17,44,5,dark);
+                        box(-21,18,Math.ceil(car.hp*.42),3,this.time-car.hit<.25 ? '#ff764c' : '#89e6bc');
+                        if (broken) { box(-17,-11,6,8,'#ed6e37'); box(-15,-14,3,9,'#ffd77c'); }
+                    } else {
+                        box(-24,-11,18,22,'#974d35'); box(-23,-10,16,5,'#c87c4b');
+                        box(-10,-8,3,14,'#ffe090'); box(-5,-10,26,19,'#384a49');
+                        box(-5,-8,25,5,'#788681'); box(-5,5,25,5,'#263232');
+                        for (const x of [-3,8,19]) box(x,-10,2,20,'#ce9e5e');
+                        box(10,-5,9,10,dark); box(11,-4,7,8,'#444a41');
+                        box(24,-6,5,12,'#ffc562'); box(25,-3,5,6,'#fff5b9');
+                        if (!this.b.effects.reduced) {
+                            for (let i=0;i<4;i++) {
+                                const f=(this.time*.77+i/4)%1;
+                                box(12-Math.round(38*f),-7-Math.round(17*f),5+9*f,5+8*f,'#dcd5c55c');
+                            }
+                        }
+                    }
+                    c.restore();
+                }
             }
         }
 
@@ -8309,7 +8948,8 @@ permalink: /sandbox_war_game.html
                     const p = this.center(foe);
                     const x = Math.floor(p.x/48)*48+24, y = Math.floor(p.y/48)*48+24;
                     sectors.set(x+','+y, {x,y});
-                    const seen = observers.find(u => u.getDistance(foe) <= (u.type === 'scout' ? 410 :
+                    const night = this.battle.mission?.sites && !this.battle.mission.illuminated(foe);
+                    const seen = observers.find(u => u.getDistance(foe) <= (night ? 105 : u.type === 'scout' ? 410 :
                         u.type === 'artillery' ? 310 : Math.max(230, u.attackRange+60)) && u.hasLineOfSight(foe));
                     if (seen) contacts.set(foe, seen);
                 }
@@ -8528,6 +9168,8 @@ permalink: /sandbox_war_game.html
                         this.distance(prev.goal,this.center(prev.target)) <= u.attackRange && this.free(u,prev.goal)) return prev;
                 }
                 const contact = this.choose(u,ctx);
+                const task = this.battle.mission?.order(u,contact);
+                if (task) return task;
                 if (!contact) return this.search(u,ctx);
                 const {t,d,los,ready,spotter} = contact;
                 const enemy = this.center(t);
@@ -8618,6 +9260,8 @@ permalink: /sandbox_war_game.html
                 this.currentScenario = null;
                 this.seed = 123;
                 this.autoStart = true;
+                this.worksMode = 'street';
+                this.mission = null;
                 this.isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
                 this.accumulator = 0;
                 this.elapsed = 0;
@@ -8654,6 +9298,7 @@ permalink: /sandbox_war_game.html
                 unit.navigation = this.navigation;
                 unit.bounds = {maxX: camera.w - unit.getSize(), maxY: camera.h - unit.getSize()};
                 unit.home = this.tactics.center(unit);
+                this.mission?.assign(unit);
                 unit.guard = !this.freeBattle && unit.team === 'ally' && this.currentScenario.playerRole === 'defender';
                 this.tactics.nextPlan = 0;
                 this.units.push(unit);
@@ -8670,14 +9315,18 @@ permalink: /sandbox_war_game.html
 
             addObstacle(obstacle) {
                 this.obstacles.push(obstacle);
+                this.refreshRoutes();
+                this.battlefield.appendChild(obstacle.element);
+                logBattle('掩体已放置', 'info');
+            }
+
+            refreshRoutes() {
                 if (this.navigation) {
                     this.navigation.graphs.clear();
                     this.tactics.coverSlots = null;
                     this.tactics.nextPlan = 0;
                     for (const u of this.units) if (u.isMoving) u.updatePathToTarget(true);
                 }
-                this.battlefield.appendChild(obstacle.element);
-                logBattle('掩体已放置', 'info');
             }
 
             // ── v3.0 加载想定: 渲染地形 + 部署 DOM 掩体 ──
@@ -8687,6 +9336,8 @@ permalink: /sandbox_war_game.html
                     console.warn('想定未找到:', scenarioId);
                     return;
                 }
+                const works = scenarioId==='machine_works';
+                ui('missionBar').hidden = !works;
                 camera.initStage();
                 const scenario = scenarioForCurrentOrientation(scenarioId);
                 this.currentScenario = scenario;
@@ -8702,6 +9353,16 @@ permalink: /sandbox_war_game.html
                     this.deployScenarioForces(scenario);
                     this.markFormations();
                 }
+                if (works) {
+                    const m = this.mission = new WorksMission(this,this.worksMode);
+                    ui('missionGoal').textContent = m.config.goal;
+                    for (const button of ui('missionBar').querySelectorAll('[data-mode]')) {
+                        button.setAttribute('aria-pressed',button.dataset.mode===this.worksMode);
+                    }
+                    this.effects.paint(0);
+                    m.status();
+                    if (m.cars) camera.move(m.convoy.x,m.convoy.y);
+                }
                 camera.mini.rebuild();
                 deployment.configure(scenario);
                 camera.mini.display();
@@ -8709,7 +9370,7 @@ permalink: /sandbox_war_game.html
                 const select = document.getElementById('scenarioSelect');
                 if (select) select.value = scenarioId;
                 logBattle('加载想定: ' + scenario.name + (scenario.year ? ' (' + scenario.year + ')' : ''), 'info');
-                logBattle(scenario.historicalBrief, 'info');
+                logBattle(this.mission?.config.rules || scenario.historicalBrief, 'info');
             }
 
             loadScenarioObstacles(scenario) {
@@ -8830,8 +9491,9 @@ permalink: /sandbox_war_game.html
             }
 
             refreshStatus() {
+                this.mission?.status();
                 this.describeFocus();
-                const t = Math.floor(this.elapsed);
+                const t = Math.floor(this.elapsed+1e-8);
                 const digits = n => String(n).padStart(2, '0');
                 ui('battleClock').textContent = digits(Math.floor(t / 60)) + ':' + digits(t % 60);
                 ui('unitCount').textContent = this.units.length;
@@ -8999,6 +9661,8 @@ permalink: /sandbox_war_game.html
             }
 
             resetField() {
+                this.mission = null;
+                ui('missionBar').hidden = true;
                 camera.resetGestures();
                 camera.mini.contacts.clear();
                 deployment.select(null);
@@ -9206,9 +9870,15 @@ permalink: /sandbox_war_game.html
             }
 
             clearAll() {
+                const leavingMission = !!this.mission;
                 this.resetField();
                 this.loadScenarioObstacles(this.currentScenario);
                 this.freeBattle = true;
+                // 退出任务时撤下专属兵种，自由布阵中清空则保留当前阵营和页码。
+                if (leavingMission) {
+                    deployment.configure(this.currentScenario);
+                    deployment.resize();
+                }
                 camera.mini.rebuild();
                 // 清空历史战役后允许手动补齐双方，重置战役恢复原编制。
                 ui('teamToggle').hidden = false;
@@ -9349,6 +10019,11 @@ permalink: /sandbox_war_game.html
                 const allyUnits = this.units.filter(unit => unit.team === 'ally' && !unit.isDead());
                 const enemyUnits = this.units.filter(unit => unit.team === 'enemy' && !unit.isDead());
                 
+                if (this.mission) {
+                    const result = this.mission.step(allyUnits,enemyUnits);
+                    if (result) this.endBattle(result);
+                    return;
+                }
                 const armed = u => !u.isSupport && u.ammo !== 0;
                 if (allyUnits.length === 0 || enemyUnits.length === 0 ||
                     (!this.projectiles.length && !allyUnits.some(armed) && !enemyUnits.some(armed))) {
@@ -9362,7 +10037,7 @@ permalink: /sandbox_war_game.html
                 this.isPaused = !this.isPaused;
                 this.battlefield.classList.toggle('paused', this.isPaused);
                 if (this.isPaused) this.effects.sound.silence();
-                this.describeFocus();
+                this.refreshStatus();
                 
                 if (this.isPaused) {
                     logBattle('战斗暂停', 'info');
@@ -9373,7 +10048,7 @@ permalink: /sandbox_war_game.html
             }
 
 
-            endBattle() {
+            endBattle(result) {
                 this.isBattleActive = false;
                 // 最后一发在单位更新后命中，结算前同步战场人数、小地图与损失点值。
                 this.removeCasualties();
@@ -9389,7 +10064,10 @@ permalink: /sandbox_war_game.html
                 const enemyUnits = this.units.filter(unit => unit.team === 'enemy' && !unit.isDead());
                 
                 const draw = Boolean(allyUnits.length) === Boolean(enemyUnits.length);
-                if (draw) {
+                if (result) {
+                    logBattle(this.mission.config.name+' · '+(result.won ? '任务完成' : '任务失败')+' · '+result.reason,'info');
+                    ui('battleBtn').textContent = '再战';
+                } else if (draw) {
                     logBattle('游戏结束：平局', 'info');
                 } else if (allyUnits.length === 0) {
                     logBattle('游戏结束：敌军获胜！', 'info');
@@ -9405,10 +10083,12 @@ permalink: /sandbox_war_game.html
                 }
                 this.effects.idle(true);
                 // v3.0 效率评分
-                this.computeEfficiency();
+                if (!result) this.computeEfficiency();
+                else deployment.help();
                 deployment.select(null);
                 const outcome = draw ? '平局' : allyUnits.length ? '友军获胜' : '敌军获胜';
-                deployment.hint(outcome + ' · 在右上角工具中查看战报');
+                deployment.hint(result ? (result.won ? '胜利' : '失败') + ' · ' + result.reason + ' · 点再战重置' :
+                    outcome + ' · 在右上角工具中查看战报');
                 this.refreshStatus();
             }
 
@@ -9518,7 +10198,7 @@ permalink: /sandbox_war_game.html
             cruise: '精确制导绕过掩体，专点高价值单个目标（指挥车、歼击车）。会被密集防空环境浪费，量力购买。',
             command: '给周围友军提供协同增益的移动光环。自己几乎没有战斗力，永远躲在战线后方。',
             supply: '主动靠近受损装甲和车辆，在维修半径内持续恢复生命。',
-            engineer: '靠近受损车辆执行维修。掩体可从战役工具中手动放置。',
+            engineer: '停电之夜按落点分区抢修，黄盔和工具箱便于辨认。其他战役中跟进受损车辆维修。',
             medic: '跟随步兵群持续恢复生命。被溅射一锅端是常见死法，注意与前排拉开距离。',
             scout: '能把视线内的敌情报给友军。野战炮接到远处报点后仍需寻找畅通的射界。',
             apc: '快速把步兵送到关键点。空的运兵车毫无威胁，卸载后可以当肉盾用。',
@@ -9589,7 +10269,7 @@ permalink: /sandbox_war_game.html
             // 放大立绘: 实例化取真实 markup, 与战场同源
             const fig = document.createElement('div');
             fig.className = 'codex-fig';
-            if (u && FIELD_TYPES.includes(type)) {
+            if (u && MODEL_TYPES.includes(type)) {
                 fig.appendChild(corePortrait(type, 'ally'));
             } else if (u) {
                 try {
@@ -9691,7 +10371,7 @@ permalink: /sandbox_war_game.html
             model.draw(90, 90, { spread: 1 });
             const icon = document.createElement('canvas');
             const [w, h, dx, dy] = {
-                soldier: [46, 34, 3, -2], antitank: [54, 38, 1, -3],
+                soldier: [46, 34, 3, -2], engineer: [46, 34, 0, -2], antitank: [54, 38, 1, -3],
                 tank: [64, 48, 6, -4], artillery: [74, 54, 4, 0]
             }[type];
             icon.width = w;
@@ -9723,6 +10403,12 @@ permalink: /sandbox_war_game.html
 
             help() {
                 const b = this.manager;
+                if (b.mission) {
+                    const where = b.mission.cars ? '在护送圈或前方铁路增援' : b.mission.sites ? '向断电站一侧投放工兵' : '闸门开启后抢占厂院';
+                    ui('statusHelp').textContent = (b.mission.result ? '点再战重置本局' : where) +
+                        (b.isBattleActive ? ' · 点任务栏定位' : b.autoStart ? ' · 投兵即战' : ' · 自由布阵');
+                    return;
+                }
                 const start = b.isBattleActive ? (b.isPaused ? '暂停补兵 · 继续后行动' : '随时增援 · S 查看协同') :
                     b.autoStart ? '投兵即战 · 工具中可关闭' : '自由布阵 · 点开战开始';
                 ui('statusHelp').textContent = (b.currentScenario.id === 'machine_works' ?
@@ -9750,6 +10436,7 @@ permalink: /sandbox_war_game.html
                 ui('enemyName').textContent = enemy ? ' · ' + enemy : '';
                 const available = scenario.availableUnits?.length ? scenario.availableUnits : Object.keys(UNIT_CLASSES);
                 this.types = [...new Set([...FIELD_TYPES.filter(t => available.includes(t)), ...available])];
+                if (this.manager.mission?.sites) this.types.unshift('engineer');
                 this.team = 'ally';
                 this.page = 0;
                 ui('teamToggle').hidden = scenario.mode !== 'pvp_custom';
@@ -9786,7 +10473,7 @@ permalink: /sandbox_war_game.html
                         '<small>生命 ' + UNIT_PRESETS[type].health + '</small></span>';
                     const key = this.team + type;
                     if (!this.portraits.has(key)) {
-                        if (FIELD_TYPES.includes(type)) {
+                        if (MODEL_TYPES.includes(type)) {
                             this.portraits.set(key, corePortrait(type, this.team));
                         } else {
                             const u = new UNIT_CLASSES[type](0, 0, this.team, UNIT_PRESETS[type].health);
@@ -9814,6 +10501,10 @@ permalink: /sandbox_war_game.html
             }
 
             select(type) {
+                if (type && this.manager.mission?.result) {
+                    this.hint('本局已结束 · 点再战重置');
+                    return;
+                }
                 this.manager.clearFocus();
                 this.type = type;
                 this.camera.port.classList.toggle('placing', !!type);
@@ -9833,16 +10524,7 @@ permalink: /sandbox_war_game.html
                     this.height = 46;
                     this.prompt = '点击空地放置掩体';
                 } else {
-                    this.zone = { ...this.manager.currentScenario.playerZone };
-                    const z = this.zone;
-                    if (this.team === 'enemy') {
-                        if (portraitStage) z.y = h - z.y - z.h;
-                        else z.x = w - z.x - z.w;
-                    }
-                    this.angle = portraitStage ? (z.y + z.h/2 < h/2 ? 180 : 0) : (z.x + z.w/2 < w/2 ? 90 : 270);
-                    Object.assign(zone.style, { left: z.x+'px', top: z.y+'px', width: z.w+'px', height: z.h+'px' });
-                    zone.classList.toggle('enemy', this.team === 'enemy');
-                    zone.hidden = false;
+                    this.refreshZone();
                     const u = new UNIT_CLASSES[type](0, 0, this.team, UNIT_PRESETS[type].health);
                     u.angle = this.angle;
                     this.width = this.height = u.getSize();
@@ -9859,6 +10541,22 @@ permalink: /sandbox_war_game.html
                 this.hint(this.prompt);
             }
 
+            refreshZone() {
+                const b = this.manager, zone = ui('deployZone');
+                const {w,h} = this.camera;
+                const base = b.currentScenario.playerZone;
+                const z = this.zone = b.mission ? b.mission.zone(base) : {...base};
+                if (this.team === 'enemy') {
+                    if (portraitStage) z.y = h-z.y-z.h;
+                    else z.x = w-z.x-z.w;
+                }
+                this.angle = b.mission ? (portraitStage ? 180 : 90) :
+                    portraitStage ? (z.y+z.h/2<h/2 ? 180 : 0) : (z.x+z.w/2<w/2 ? 90 : 270);
+                Object.assign(zone.style,{left:z.x+'px',top:z.y+'px',width:z.w+'px',height:z.h+'px'});
+                zone.classList.toggle('enemy',this.team==='enemy');
+                zone.hidden = false;
+            }
+
             preview(p) {
                 if (!this.type) return;
                 const z = this.zone, w = this.width, h = this.height;
@@ -9866,7 +10564,15 @@ permalink: /sandbox_war_game.html
                 let reason = '';
                 if (x < z.x || y < z.y || x+w > z.x+z.w || y+h > z.y+z.h) reason = '超出可投放区域';
                 else if (this.manager.collidesWithObstacle(x, y, w, h)) reason = '此处有掩体';
-                else if (this.manager.collidesWithUnit(x, y, w, h)) reason = '此处已有部队';
+                else if (this.type==='cover' && this.manager.mission) {
+                    const m = this.manager.mission;
+                    const sites = m.sites || (m.yard ? [m.yard] : []);
+                    if (sites.some(s => Math.hypot(s.x-p.x,s.y-p.y)<95) ||
+                        (m.cars && Math.abs((portraitStage ? p.x : p.y) - (578-((portraitStage ? p.y : p.x)+20)*83/1140))<65)) {
+                        reason = '请避开任务区';
+                    }
+                }
+                if (!reason && this.manager.collidesWithUnit(x,y,w,h)) reason = '此处已有部队';
                 const ghost = ui('landing');
                 ghost.hidden = false;
                 ghost.style.left = x + 'px';
@@ -9910,7 +10616,50 @@ permalink: /sandbox_war_game.html
         const camera = new BattleCamera(battlefieldManager);
         const deployment = new DeploymentBar(battlefieldManager, camera);
 
+        // 模式说明和切换共用一个对话框。阅读时冻结对局，取消后维持原来的暂停状态。
+        function bindMissions(b) {
+            const dialog = ui('missionDialog');
+            function locate() {
+                if (!b.mission) return;
+                const p = b.mission.focus;
+                if (camera.zoom<1.6) camera.zoomAt(1.6);
+                camera.move(p.x,p.y);
+            }
+            function choose(mode) {
+                const config = WORKS_MODES[mode];
+                const changing = b.worksMode!==mode;
+                const reset = () => {
+                    b.worksMode = mode;
+                    b.switchToScenario('machine_works');
+                };
+                if (changing && (!b.isBattleActive || b.mission?.result)) return reset();
+                const resume = b.isBattleActive && !b.isPaused;
+                if (resume) toggleBattle();
+                ui('missionTitle').textContent = config.name+' · '+config.limit+' 秒';
+                ui('missionRules').textContent = config.rules;
+                ui('missionTip').textContent = config.tip + (changing ? ' 切换后将结束当前对局。' : ' 蓝方兵力耗尽即失败。');
+                ui('missionAccept').textContent = changing ? '切换模式' : '定位目标';
+                ui('missionCancel').onclick = () => dialog.close();
+                ui('missionAccept').onclick = () => dialog.close('accept');
+                dialog.returnValue = '';
+                dialog.onclose = () => {
+                    if (dialog.returnValue==='accept') {
+                        if (changing) return reset();
+                        locate();
+                    }
+                    if (resume && b.isBattleActive && b.isPaused) toggleBattle();
+                };
+                dialog.showModal();
+            }
+            for (const button of ui('missionBar').querySelectorAll('[data-mode]')) {
+                button.onclick = () => choose(button.dataset.mode);
+            }
+            ui('missionBrief').onclick = () => choose(b.worksMode);
+            ui('missionFocus').onclick = locate;
+        }
+
         function toggleBattle() {
+            if (battlefieldManager.mission?.result) return switchScenario();
             if (battlefieldManager.isBattleActive) {
                 battlefieldManager.pauseBattle();
             } else {
@@ -9945,6 +10694,7 @@ permalink: /sandbox_war_game.html
 
         document.addEventListener('DOMContentLoaded', () => {
             const panel = ui('toolsPanel');
+            bindMissions(battlefieldManager);
             ui('moreTools').onclick = () => {
                 panel.showModal();
                 ui('battleLog').scrollTop = ui('battleLog').scrollHeight;
@@ -9960,7 +10710,7 @@ permalink: /sandbox_war_game.html
             };
             ui('reloadScenario').onclick = () => { panel.close(); switchScenario(); };
             document.addEventListener('keydown', e => {
-                if (e.ctrlKey || e.metaKey || e.altKey || panel.open || e.target.tagName === 'SELECT') return;
+                if (e.ctrlKey || e.metaKey || e.altKey || panel.open || ui('missionDialog').open || e.target.tagName === 'SELECT') return;
                 if (e.key === 'Escape') deployment.select(null);
                 if (e.key.toLowerCase() === 'd') battlefieldManager.toggleDebugPaths();
                 if (e.key.toLowerCase() === 's') battlefieldManager.toggleSynergy();
