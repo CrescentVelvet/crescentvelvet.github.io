@@ -168,7 +168,9 @@ permalink: /sandbox_war_game.html
         .picker-button small { display: block; font-size: 12px; font-weight: 400; color: var(--soft); margin-top: 5px; }
         .picker-button .unit { position: relative; pointer-events: none; transform: scale(var(--fig-scale)); }
         .unit-portrait { display: grid; place-items: center; width: 68px; height: 60px; flex: none; }
-        .unit-portrait canvas { width: 100%; image-rendering: pixelated; }
+        .unit-portrait canvas, .codex-fig canvas { image-rendering: pixelated; pointer-events: none; }
+        .unit-portrait canvas { width: 100%; }
+        .codex-fig canvas { width: 84px; }
         .unit-portrait .hp-bar, .unit-portrait .unit-ammo, #landing .hp-bar, #landing .unit-ammo { display: none; }
         .map-box { padding: 0 9px; height: 100%; justify-content: center; border-left: 1px solid var(--rim); }
         #miniMap {
@@ -403,11 +405,9 @@ permalink: /sandbox_war_game.html
             transform-origin: center;
         }
 
-        .unit.tank {
-            --unit-size: 22px;
-            --body-size: 36px;
-            --scale: 0.611;
-        }
+        .unit.tank { --unit-size: 22px; }
+        .unit.artillery { --unit-size: 20px; }
+        .unit.soldier, .unit.antitank { --unit-size: 14px; }
 
         .tank-track,
         .tank-body,
@@ -457,12 +457,6 @@ permalink: /sandbox_war_game.html
             box-shadow: inset 0 0 0 2px var(--color);
         }
 
-        .unit.soldier {
-            --unit-size: 14px;
-            --body-size: 22px;
-            --scale: 0.636;
-        }
-
         /* Soldier speaks the vehicle body language: chamfered hull, dark/core/light values, one breaking weapon. */
         .soldier-body {
             width: 12px;
@@ -503,105 +497,6 @@ permalink: /sandbox_war_game.html
 
         .unit.ally { --color: #3498db; --color-dark: #2980b9; --color-light: #5dade2; }
         .unit.enemy { --color: #e74c3c; --color-dark: #c0392b; --color-light: #ec7063; }
-
-        /* ---- 火炮 (32px) ---- */
-        .unit.artillery {
-            --unit-size: 20px;
-            --body-size: 32px;
-            --scale: 0.625;
-        }
-
-        .artillery-wheel {
-            position: absolute;
-            width: 7px;
-            height: 7px;
-            border-radius: 50%;
-            background: radial-gradient(circle at 35% 35%, #4a4a4a 0 30%, #1a1a1a 31%);
-            box-shadow: 0 0 0 1px #050707;
-            top: 21px;
-        }
-        .artillery-wheel.left  { left: 2px; }
-        .artillery-wheel.right { right: 2px; }
-
-        .artillery-chassis {
-            position: absolute;
-            width: 20px;
-            height: 8px;
-            left: 6px;
-            top: 20px;
-            clip-path: polygon(10% 0, 90% 0, 100% 50%, 90% 100%, 10% 100%, 0 50%);
-            background: var(--color-dark);
-            box-shadow: inset 2px 1px var(--color), inset -2px -1px rgba(0,0,0,.4);
-        }
-
-        .artillery-trail {
-            position: absolute;
-            width: 4px;
-            height: 9px;
-            left: 14px;
-            top: 25px;
-            clip-path: polygon(20% 0, 80% 0, 100% 100%, 0 100%);
-            background: var(--color-dark);
-            box-shadow: inset 1px 0 var(--color);
-        }
-
-        .artillery-barrel {
-            position: absolute;
-            width: 3px;
-            height: 22px;
-            left: 14px;
-            top: -2px;
-            background: linear-gradient(90deg, var(--color-dark) 0 30%, var(--color-light) 30% 70%, var(--color-dark) 70%);
-            box-shadow: inset 0 -1px rgba(0,0,0,.38);
-        }
-        .artillery-barrel::before { content: ''; position: absolute; width: 5px; height: 3px; left: -1px; top: -1px; background: #1b2225; box-shadow: inset 1px 1px #6d7a7e; }
-
-        .artillery-shield {
-            position: absolute;
-            width: 14px;
-            height: 5px;
-            left: 9px;
-            top: 17px;
-            clip-path: polygon(15% 0, 85% 0, 100% 50%, 85% 100%, 15% 100%, 0 50%);
-            background: var(--color);
-            box-shadow: inset 1px 1px var(--color-light), inset -1px -1px var(--color-dark);
-        }
-
-        .unit.artillery .artillery-stabilizer { display: none; }
-        .unit.artillery.deployed .artillery-stabilizer { display: block; }
-        .artillery-stabilizer {
-            position: absolute;
-            width: 5px;
-            height: 12px;
-            background: var(--color-dark);
-            box-shadow: inset 0 0 0 1px var(--color);
-            top: 18px;
-        }
-        .artillery-stabilizer.left  { left: -2px;  transform: rotate(-20deg); }
-        .artillery-stabilizer.right { right: -2px; transform: rotate(20deg); }
-
-        .unit.artillery .deploy-dot {
-            display: none;
-            position: absolute;
-            width: 5px;
-            height: 5px;
-            border-radius: 50%;
-            background: #f1c40f;
-            left: 50%;
-            margin-left: -2px;
-            bottom: -7px;
-            z-index: 2;
-        }
-        .unit.artillery.deployed .deploy-dot { display: block; }
-        .unit.artillery.deploying .deploy-dot {
-            display: block;
-            background: #e67e22;
-            animation: deployPulse 0.5s ease-in-out infinite alternate;
-        }
-        @keyframes deployPulse {
-            from { opacity: 0.3; }
-            to   { opacity: 1; }
-        }
 
         /* ---- 火箭炮 (32px) ---- */
         .unit.rocket {
@@ -735,19 +630,6 @@ permalink: /sandbox_war_game.html
             width: 3px; height: 3px;
             left: 6px; top: 10px;
             background: #e74c3c;
-        }
-
-        /* 反坦克步兵 (14px, body 阵营色 + 火箭筒) */
-        .unit.antitank {
-            --unit-size: 14px;
-            --body-size: 22px;
-            --scale: 0.636;
-        }
-        .antitank-tube {
-            position: absolute;
-            width: 3px; height: 8px;
-            left: 14px; top: 8px;
-            background: linear-gradient(90deg, #1b2225, #34495e, #1b2225);
         }
 
         /* 轻型坦克 (22px, body 阵营中色 + 细长炮管, 区分主战坦克深色粗管) */
@@ -1336,35 +1218,45 @@ permalink: /sandbox_war_game.html
             z-index: 100;
         }
 
-        /* 缩小时靠枪管、筒口与阵营色块区别步兵及反坦克兵。 */
-        .unit:is(.soldier, .antitank) { --scale: .8; }
-        .unit:is(.soldier, .antitank).ally { --color: var(--pixel-primary); }
-        .unit:is(.soldier, .antitank).enemy { --color: var(--pixel-secondary); }
-        .unit:is(.soldier, .antitank) .soldier-body {
-            width: 16px; height: 11px; left: 3px; top: 8px;
-            clip-path: none; background: var(--color); border: 2px solid #182321;
-            box-shadow: inset 0 -3px #34443d, inset 0 2px #ffffff50;
+        /* 像素模型内部各部件独立转向，外框只负责定位与选中。 */
+        .unit:is(.soldier, .antitank, .tank, .artillery) .unit-body {
+            transform: translate(-50%, -50%);
+            filter: none;
         }
-        .unit:is(.soldier, .antitank) .soldier-body::before {
-            content: ''; position: absolute; width: 4px; height: 3px; top: 8px;
-            background: #19211f; box-shadow: 8px 0 #19211f;
+        .field-piece {
+            position: absolute;
+            left: 50%;
+            top: 50%;
+            pointer-events: none;
         }
-        .unit:is(.soldier, .antitank) .soldier-head {
-            z-index: 1; width: 10px; height: 10px; left: 6px; top: 3px;
-            background: var(--color); border: 2px solid #19211f; clip-path: none;
-            box-shadow: inset 0 2px #ffffff80, inset 0 -2px var(--color-dark);
+        .field-piece canvas {
+            display: block;
+            transform: translate(-50%, -50%) scale(.5);
+            image-rendering: auto;
         }
-        .unit.soldier .soldier-rifle {
-            width: 3px; height: 17px; left: 16px; top: -4px; background: #151f1f;
-            box-shadow: inset 1px 0 #545e54;
+        .battlefield.close-view .field-piece canvas { image-rendering: pixelated; }
+        .unit:is(.antitank, .artillery) .hp-bar { bottom: -8px; }
+        .unit:is(.tank, .artillery).aim-down .hp-bar { bottom: -11px; }
+        .unit:is(.soldier, .antitank).aim-down .hp-bar { bottom: -10px; }
+        .field-lead.aim-up::before { left: -3px; }
+        .field-lead.aim-up.aim-left::before { left: calc(100% + 3px); }
+        .field-lead.antitank::before { top: -7px; }
+        .field-lead::before {
+            content: '';
+            position: absolute;
+            width: var(--flag-size, 5px);
+            height: var(--flag-size, 5px);
+            left: 50%;
+            top: -5px;
+            transform: translate(-50%, -100%);
+            border: 1px solid #142023;
+            background: var(--pixel-primary);
+            box-shadow: inset 0 1px #ffffff90;
+            pointer-events: none;
         }
-        .unit.antitank .antitank-tube {
-            width: 6px; height: 22px; left: 15px; top: -5px; background: #6f7257;
-            border: 2px solid #18201d; box-shadow: inset 0 3px #fbc14c;
-        }
-        .antitank-tube::after {
-            content: ''; position: absolute; width: 8px; height: 4px; top: -4px; left: -3px;
-            background: #27302f; border-top: 1px solid #b9bca5;
+        .field-lead.enemy::before {
+            background: var(--pixel-secondary);
+            transform: translate(-50%, -100%) rotate(45deg);
         }
         .unit.moving {
             filter: drop-shadow(1px 1px 0 #161e20);
@@ -2676,6 +2568,418 @@ permalink: /sandbox_war_game.html
          *     现有单位 CSS (.unit.tank --unit-size:36px) → 改为 22px
          */
 
+        // 同一套像素模型用于卡面、图鉴、落点和实战。2 个画布像素对应 1 个战场像素。
+        // 图像中心始终对齐原碰撞盒。人保持直立，车体、武器分别按各自朝向投影。
+        const FIELD_TYPES = ['soldier', 'tank', 'antitank', 'artillery'];
+        class FieldModel {
+            constructor(canvas, type, team) {
+                this.type = type;
+                this.crew = type === 'antitank';
+                this.foot = this.crew || type === 'soldier';
+                this.size = this.foot ? 80 : 128;
+                canvas.width = canvas.height = this.size;
+                this.ctx = canvas.getContext('2d');
+                this.ctx.translate(this.size/2, this.size/2);
+                this.ink = '#111b1d';
+                this.band = team === 'ally' ? '#47cfff' : '#ff714d';
+                this.glint = team === 'ally' ? '#b1f5ff' : '#ffd294';
+                this.coat = team === 'ally' ? '#587875' : '#97634b';
+                this.hi = team === 'ally' ? '#b1c69e' : '#ecb484';
+                this.dark = team === 'ally' ? '#304946' : '#623f34';
+                this.firedAt = -Infinity;
+                this.travel = 0;
+            }
+
+            // 开火由实际发弹驱动。取本帧武器端点给弹体绘制用，不改碰撞、伤害或飞行时间。
+            fire(unit, target) {
+                this.firedAt = battlefieldManager.elapsed;
+                this.gun = this.bearingTo(unit, target);
+                this.sync(unit, true);
+                return { x: this.tipX / 2, y: this.tipY / 2 };
+            }
+
+            bearingTo(unit, target) {
+                const d = (target.getSize() - unit.getSize()) / 2;
+                return unit.normalizeAngle(Math.atan2(target.y - unit.y + d, target.x - unit.x + d) * 180/Math.PI + 90);
+            }
+
+            sync(unit, firing = false) {
+                const t = battlefieldManager.elapsed;
+                const dt = t - (this.time ?? t);
+                const step = Math.hypot(unit.x - (this.x ?? unit.x), unit.y - (this.y ?? unit.y));
+                this.x = unit.x;
+                this.y = unit.y;
+                this.time = t;
+                this.travel += step;
+                const age = t - this.firedAt;
+                const target = unit.currentTarget;
+                const tracking = this.type === 'tank' && target && !target.isDead() && unit.state !== 'flee';
+                if (age > .12) {
+                    if (tracking) {
+                        this.gun ??= unit.angle;
+                        const turn = unit.shortestAngleDelta(this.gun, this.bearingTo(unit, target));
+                        this.gun = unit.normalizeAngle(this.gun + clamp(turn, -dt*215, dt*215));
+                    } else this.gun = unit.angle;
+                }
+                const now = Date.now();
+                const spread = unit.deployed ? 1 : unit.deploying ?
+                    clamp((now - unit.deployStartTime) / unit.deployDuration, 0, 1) : 0;
+                const reload = this.crew && unit.lastAttackTime ?
+                    clamp((now - unit.lastAttackTime) / unit.attackInterval(now), 0, 1) : 1;
+                const moving = unit.isMoving && unit.stuckTime < .2;
+                const hurt = unit.health / unit.maxHealth;
+                const brace = this.foot && !moving && (unit.state === 'hold' || unit.morale < 30 ||
+                    battlefieldManager.collidesWithObstacle(unit.x, unit.y, unit.getSize(), unit.getSize(), 5));
+                // 位移每帧仍由 DOM 更新。静止不重绘，步态和烟尘最多每秒刷新 25 次。
+                const frame = Math.floor(t * 25);
+                if (!firing && this.health === hurt && this.brace === brace && this.moving === moving &&
+                    this.spread === spread && this.reload === reload && this.heading === unit.angle &&
+                    this.bearing === this.gun && (this.frame === frame || (!moving && !this.animating))) return;
+                this.frame = frame;
+                this.health = hurt;
+                this.moving = moving;
+                this.brace = brace;
+                this.heading = unit.angle;
+                this.bearing = this.gun;
+                this.spread = spread;
+                this.reload = reload;
+                this.animating = age < .56 || (this.type === 'tank' && hurt < .5);
+                this.draw(unit.angle, this.gun, { t, age, moving, crouch: brace, spread, reload, health: hurt });
+                unit.element.classList.toggle('aim-left', this.tipX < 0);
+                unit.element.classList.toggle('aim-up', this.tipY < -17 && Math.abs(this.tipX) < 14);
+                unit.element.classList.toggle('aim-down', this.tipY > 13 && Math.abs(this.tipX) < 18);
+            }
+
+            rect(x, y, w, h, color) {
+                this.ctx.fillStyle = color;
+                this.ctx.fillRect(Math.round(x), Math.round(y), w, h);
+            }
+
+            plate(x, y, w, h, color) {
+                this.rect(x-1, y-1, w+2, h+2, this.ink);
+                this.rect(x, y, w, h, color);
+            }
+
+            polygon(points, color) {
+                const c = this.ctx;
+                c.beginPath();
+                for (let i = 0; i < points.length; i += 2) c.lineTo(points[i], points[i+1]);
+                c.closePath();
+                c.fillStyle = color;
+                c.fill();
+            }
+
+            line(x, y, endX, endY, width, color) {
+                const c = this.ctx;
+                c.beginPath();
+                c.moveTo(x, y);
+                c.lineTo(endX, endY);
+                c.lineWidth = width;
+                c.strokeStyle = color;
+                c.stroke();
+            }
+
+            // 履带、车轮和驻锄在地平面内转动，高度在屏幕纵向叠加。
+            layer(angle, height, paint) {
+                const c = this.ctx;
+                c.save();
+                c.translate(0, -height);
+                c.scale(1, .72);
+                c.rotate(angle);
+                paint();
+                c.restore();
+            }
+
+            shadow(x, y, radius) {
+                this.rect(x-radius, y, radius*2, 4, '#141d1cac');
+                this.rect(x-radius+3, y-2, radius*2-6, 2, '#141d1c70');
+            }
+
+            draw(heading, bearing, {
+                t = 0, age = Infinity, moving = false, crouch = false, spread = 0, reload = 1, health = 1
+            } = {}) {
+                const body = (heading-90) * Math.PI/180, gun = (bearing-90) * Math.PI/180;
+                const kick = Math.max(0, 1 - age/.24);
+                this.ctx.clearRect(-this.size/2, -this.size/2, this.size, this.size);
+                if (this.foot) {
+                    const stride = moving ? Math.sin(this.travel * .61 + (this.y ?? 0)*.05) : 0;
+                    this.infantry(gun, stride, !moving && (crouch || age < .45), reload, kick);
+                } else if (this.type === 'tank') {
+                    this.armor(body, gun, moving, kick, health, t);
+                } else {
+                    this.cannon(body, gun, spread, kick, moving);
+                }
+                if (age < .55) this.discharge(gun, age);
+            }
+
+            // 射手和装填手共享一个反坦克组。头盔与上臂保留阵营色，枪筒随目标转向。
+            infantry(a, stride, low, reload, kick) {
+                const {ink, coat, hi, dark, band, glint} = this;
+                const dx = Math.cos(a), dy = Math.sin(a);
+                const face = dx < -.01 ? -1 : 1;
+                const offset = this.crew ? 5 * face : 0;
+                const bend = low ? 4 : Math.round(Math.abs(stride));
+                const person = (x, y, loader, walk) => {
+                    const c = this.ctx;
+                    c.save();
+                    c.translate(x, y);
+                    c.scale(face, 1);
+                    this.shadow(0, 10, 9);
+                    for (const side of [-1, 1]) {
+                        const foot = side * (3 + Math.round(3*walk));
+                        const lift = Math.round(Math.max(0, side * walk * 3));
+                        this.rect(foot-2, 4, 5, 7-lift, ink);
+                        this.rect(foot-1, 5, 3, 3, dark);
+                        this.rect(foot-2, 9-lift, 6, 3, ink);
+                    }
+                    c.translate(0, bend);
+                    this.plate(-6,-6,11,10,coat);
+                    this.rect(-5,-6,4,8,dark);
+                    this.rect(-5,1,10,2,'#48382e');
+                    this.rect(-1,1,2,2,'#dfb368');
+                    this.plate(-8,-5,3,7,dark);
+                    this.rect(-8,-5,3,2,hi);
+                    this.plate(-4,-12,9,7,'#ad714a');
+                    this.rect(0,-11,6,6,'#efb578');
+                    this.rect(4,-9,2,2,ink);
+                    this.rect(-4,-9,2,5,dark);
+                    if (dy < -.63) this.rect(-4,-10,10,6,dark);
+                    this.rect(-5,-16,10,6,ink);
+                    this.rect(-7,-14,14,6,ink);
+                    this.rect(-7,-10,16,2,ink);
+                    this.rect(-4,-15,8,2,hi);
+                    this.rect(-6,-13,12,4,coat);
+                    this.rect(-6,-12,12,3,band);
+                    this.rect(-4,-12,5,1,glint);
+                    this.rect(-4,-4,5,5,band);
+                    this.rect(-4,-4,4,1,glint);
+                    if (low) {
+                        this.plate(3, 3, 5, 3, coat);
+                        this.rect(-9,6,9,2,ink);
+                    }
+                    if (loader) {
+                        this.plate(-8,-6,10,10,'#695539');
+                        this.rect(-8,-6,10,2,'#edc576');
+                        this.rect(-6,-6,2,10,dark);
+                        this.rect(-1,-6,2,10,dark);
+                        this.rect(2,-3,3,4,band);
+                        if (reload < 1) {
+                            this.plate(-7,-8,3,9,'#757751');
+                            this.rect(-7,-8,3,2,'#ffd16e');
+                            this.rect(-7,-3,3,3,'#e1ab76');
+                        }
+                    }
+                    c.restore();
+                };
+                if (this.crew) person(-11*face, -3, true, -stride);
+                const ready = reload >= 1 || kick > 0;
+                const x = offset + Math.round(5*Math.abs(dy)) * face;
+                const y = -2 + bend + (ready ? 0 : 4);
+                const angle = a + (ready ? 0 : face * .43);
+                const length = (this.crew ? 18 : 15) - Math.round(kick*2) + Math.round(7*Math.max(0,-dy));
+                const drawWeapon = () => {
+                    const c = this.ctx;
+                    c.save();
+                    c.translate(x, y);
+                    c.rotate(angle);
+                    c.scale(1, face);
+                    if (this.crew) {
+                        this.plate(-11,-3,length+11,6,dark);
+                        this.rect(-10,-3,length+9,2,hi);
+                        this.plate(length-4,-4,4,8,'#414840');
+                        this.rect(length-7,-3,2,6,ready ? '#f5bd48' : ink);
+                        this.rect(3,3,3,4,ink);
+                    } else {
+                        this.rect(-3,-2,length+3,3,ink);
+                        this.rect(-2,-1,9,1,'#a8754a');
+                        this.rect(6,-2,7,1,'#798988');
+                        this.rect(length-3,-3,2,3,ink);
+                        this.rect(4,0,3,4,ink);
+                    }
+                    this.rect(-4,-1,6,4,band);
+                    this.rect(-3,-1,4,1,glint);
+                    this.rect(2,0,3,3,'#ecad71');
+                    this.rect(8,0,3,2,'#e1ab76');
+                    c.restore();
+                };
+                if (dy < -.5) drawWeapon();
+                person(offset, 0, false, stride);
+                if (dy >= -.5) drawWeapon();
+                this.tipX = x + length*Math.cos(angle);
+                this.tipY = y + length*Math.sin(angle);
+                if (!ready) {
+                    this.plate(-9, 15, 18, 2, dark);
+                    this.rect(-9, 15, Math.round(18*reload), 2, '#ffd16e');
+                }
+            }
+
+            armor(a, gun, moving, kick, health, t) {
+                const {ink, dark, coat, hi, band, glint} = this;
+                this.layer(a, -6, () => {
+                    this.rect(-20,-14,42,29,'#18201d88');
+                    for (const side of [-1,1]) {
+                        if (moving) {
+                            for (let i = 0; i < 4; i++) {
+                                const d = (this.travel + 3*i) % 12;
+                                this.rect(-21-d, side*(10+d*.4), 5, 4, '#e1c39380');
+                            }
+                        }
+                        const y = side * 11;
+                        this.polygon([-21,y-5,20,y-5,20,y+1,16,y+6,-16,y+6,-21,y+2],ink);
+                        this.rect(-17,y-3,34,7,'#41483f');
+                        for (let x = -17; x < 17; x+=6) {
+                            this.plate(x,side*11-2,4,4,'#80856e');
+                            this.rect(x+1,side*11-1,2,2,ink);
+                        }
+                    }
+                });
+                this.layer(a, 0, () => {
+                    for (const side of [-1,1]) {
+                        this.plate(-20,side*11-4,40,8,dark);
+                        for (let x = -18+Math.floor(this.travel*2)%4; x < 19; x+=4) {
+                            this.rect(x,side*11-4,2,8,ink);
+                            this.rect(x,side*11-3,1,3,'#828875');
+                        }
+                    }
+                    this.polygon([-22,-10,13,-10,22,-6,22,6,13,10,-22,10],ink);
+                    this.rect(-18,-9,33,18,dark);
+                    this.rect(-18,-8,34,3,coat);
+                    this.rect(-17,6,33,2,hi);
+                    this.rect(-16,-9,5,18,band);
+                    this.rect(-15,-8,2,5,glint);
+                    this.rect(15,-7,4,14,coat);
+                    this.rect(18,-7,2,3,'#ffe095');
+                    this.rect(18,4,2,3,'#ffe095');
+                });
+                this.layer(a, 5, () => {
+                    this.polygon([-20,-11,14,-11,21,-6,21,6,14,11,-20,11],ink);
+                    this.polygon([-19,-9,13,-9,19,-5,19,5,13,9,-19,9],coat);
+                    this.rect(-18,-9,31,2,hi);
+                    this.rect(-18,6,31,3,dark);
+                    for (let x=-17; x<-10; x+=3) this.rect(x,-5,2,10,ink);
+                    this.rect(13,-6,3,12,band);
+                    if (health < .7) {
+                        this.rect(-19,-8,11,6,'#413931');
+                        this.rect(-18,-7,6,2,'#c4673c');
+                    }
+                });
+                this.layer(gun, 10, () => {
+                    this.polygon([-12,-6,-7,-12,6,-12,12,-5,12,6,7,10,-8,10,-12,5],ink);
+                    this.polygon([-11,-5,-6,-11,5,-11,11,-5,11,5,6,8,-8,8,-11,4],dark);
+                    this.polygon([-9,-5,-5,-9,4,-9,9,-5,9,4,5,6,-7,6,-9,3],coat);
+                    this.rect(-7,-6,13,2,hi);
+                    this.rect(-7,1,12,4,band);
+                    this.rect(-6,1,6,2,glint);
+                    this.plate(-6,-5,7,5,dark);
+                    this.rect(-5,-5,5,1,hi);
+                    this.rect(3,-5,3,3,band);
+                });
+                const aerialX = -8*Math.cos(gun)+4*Math.sin(gun);
+                const aerialY = (-8*Math.sin(gun)-4*Math.cos(gun))*.72-10;
+                this.rect(aerialX, aerialY-8, 1, 9, ink);
+                this.rect(aerialX-1, aerialY-9, 3, 2, hi);
+                const length = 35 - Math.round(5*kick);
+                this.barrel(gun, 11, length, 5, 7);
+                if (health < .5) {
+                    for (let i = 0; i < 3; i++) {
+                        const v = (t*1.3+i/3)%1;
+                        this.rect(-15*Math.cos(a)-v*9, -11*Math.sin(a)-10-v*17, 5+i, 5+i, '#342f2ac0');
+                    }
+                }
+            }
+
+            barrel(angle, height, length, width, root) {
+                const c = this.ctx;
+                c.save();
+                c.translate(0, -height);
+                c.rotate(angle);
+                this.plate(root, -Math.floor(width/2), length-root, width, this.dark);
+                this.rect(root, -Math.floor(width/2), length-root-1, 2, this.hi);
+                this.rect(length-9, -Math.floor(width/2), 3, width, this.band);
+                this.plate(length-5, -Math.floor(width/2)-1, 5, width+2, '#394542');
+                this.rect(length-5, -Math.floor(width/2)-1, 4, 2, '#c2c8a9');
+                c.restore();
+                this.tipX = length*Math.cos(angle);
+                this.tipY = length*Math.sin(angle) - height;
+            }
+
+            cannon(body, gun, spread, kick, moving) {
+                const {ink, coat, dark, hi, band} = this;
+                this.layer(body, -5, () => {
+                    this.rect(-11,-16,18,32,'#1b211b80');
+                    for (const side of [-1,1]) {
+                        const x = -28 + spread * 4, y = side*(4+spread*14);
+                        this.line(-1,side*5,x,y,6,ink);
+                        this.line(-1,side*5,x,y,3,coat);
+                        this.plate(x-2,y-3,5,6,dark);
+                        this.rect(x-2,y-3,5,2,hi);
+                    }
+                });
+                this.layer(body, 3, () => {
+                    this.plate(-10,-7,17,14,dark);
+                    this.plate(2,-11,6,22,coat);
+                    this.rect(3,-10,2,20,hi);
+                    for (const side of [-1,1]) {
+                        const y = 14*side;
+                        this.plate(-10,y-4,16,8,ink);
+                        this.rect(-9,y-3,14,6,'#697467');
+                        this.rect(-8,y-3,12,1,hi);
+                        this.plate(-5,y-2,6,4,dark);
+                        this.rect(-4,y-1,4,2,band);
+                        if (moving) this.rect(-9+Math.floor(this.travel)%11,y-3,2,6,ink);
+                    }
+                });
+                // 炮架展开时抬高炮口。炮管和焰心使用同一个投影角。
+                const elevation = (.07 + spread*.19)*Math.cos(gun);
+                this.barrel(gun-elevation, 7, 37-Math.round(7*kick), 6, -7);
+                this.layer(body, 10, () => {
+                    this.plate(-2,-10,7,20,coat);
+                    this.rect(-1,-9,2,19,hi);
+                    this.rect(1,-8,4,14,band);
+                    this.plate(-8,-3,5,6,spread===1 ? '#9fd46d' : spread ? '#ffba50' : dark);
+                });
+                // 从侧面能看到近侧轮的外圈和辐条，转为纵向时只露胎面。
+                if (Math.abs(Math.cos(body)) > .2) {
+                    const side = Math.sign(Math.cos(body));
+                    const x = -2*Math.cos(body)-side*14*Math.sin(body);
+                    const y = (-2*Math.sin(body)+side*14*Math.cos(body))*.72 - 3;
+                    const c = this.ctx;
+                    c.save();
+                    c.translate(Math.round(x), Math.round(y));
+                    c.scale(.55+.45*Math.abs(Math.cos(body)), 1);
+                    this.rect(-8,-5,16,10,ink);
+                    this.rect(-5,-8,10,16,ink);
+                    this.rect(-7,-6,14,12,ink);
+                    this.rect(-6,-4,12,8,'#647267');
+                    this.rect(-4,-6,8,12,'#647267');
+                    this.rect(-4,-6,8,1,hi);
+                    c.rotate(this.travel/3.5);
+                    this.rect(-5,-1,10,2,ink);
+                    this.rect(-1,-5,2,10,ink);
+                    this.plate(-2,-2,4,4,band);
+                    c.restore();
+                }
+            }
+
+            discharge(angle, age) {
+                const c = this.ctx;
+                c.save();
+                c.translate(this.tipX, this.tipY);
+                c.rotate(angle);
+                if (age < .095) {
+                    const w = this.type === 'soldier' ? 7 : 13;
+                    this.polygon([0,-2,w,-6,w-3,-1,w+3,2,w-1,3,w,6,0,2],'#ffb433');
+                    this.rect(0,-2,w-2,4,'#fff4bc');
+                } else if (this.type !== 'soldier') {
+                    c.globalAlpha = Math.max(0, .6-age);
+                    for (let i=0; i<3; i++) {
+                        this.rect(age*20 + i*2, (i-1)*age*18-3, 7, 6, '#ded5bb');
+                    }
+                }
+                c.restore();
+            }
+        }
+
         class GameObject {
             constructor(x, y, type, team, health) {
                 this.x = x;
@@ -2749,6 +3053,10 @@ permalink: /sandbox_war_game.html
 
                 this.element.innerHTML = this.getDisplayMarkup();
                 this.bodyElement = this.element.querySelector('.unit-body');
+                if (FIELD_TYPES.includes(this.type)) {
+                    this.model = new FieldModel(this.bodyElement.querySelector('canvas'), this.type, this.team);
+                    this.model.draw(this.angle, this.angle);
+                }
                 this.element.onmouseover = (e) => this.showInfo(e);
                 this.element.onmouseout = () => this.hideInfo();
 
@@ -2765,7 +3073,9 @@ permalink: /sandbox_war_game.html
 
             getDisplayMarkup() {
                 let body;
-                if (this.type === 'tank' || this.type === 'lightTank') {
+                if (FIELD_TYPES.includes(this.type)) {
+                    body = '<div class="field-piece"><canvas aria-hidden="true"></canvas></div>';
+                } else if (this.type === 'lightTank') {
                     body = '<div class="tank-shadow"></div><div class="tank-track left"></div><div class="tank-track right"></div><div class="tank-body"></div><div class="tank-turret"></div><div class="tank-barrel"></div><div class="tank-mark"></div>';
                 } else if (this.type === 'tankDestroyer') {
                     body = '<div class="tank-shadow"></div><div class="td-track left"></div><div class="td-track right"></div><div class="td-hull"></div><div class="td-barrel"></div><div class="td-mark"></div>';
@@ -2777,8 +3087,6 @@ permalink: /sandbox_war_game.html
                     body = '<div class="soldier-shadow"></div><div class="soldier-head"></div><div class="soldier-body"></div><div class="engineer-tool"></div>';
                 } else if (this.type === 'medic') {
                     body = '<div class="soldier-shadow"></div><div class="soldier-head"></div><div class="soldier-body"></div><div class="medic-cross"></div>';
-                } else if (this.type === 'antitank') {
-                    body = '<div class="soldier-shadow"></div><div class="soldier-head"></div><div class="soldier-body"></div><div class="antitank-tube"></div>';
                 } else if (this.type === 'scout') {
                     body = '<div class="vehicle-shadow"></div><div class="scout-body"></div><div class="scout-wheel left"></div><div class="scout-wheel right"></div><div class="scout-antenna"></div>';
                 } else if (this.type === 'apc') {
@@ -2887,6 +3195,7 @@ permalink: /sandbox_war_game.html
                     }
                 }
 
+                this.model?.sync(this);
                 this.element.classList.toggle('moving', this.isMoving);
             }
 
@@ -3250,15 +3559,17 @@ permalink: /sandbox_war_game.html
                 return 1.0;                            // 稳定
             }
 
+            // 反坦克组装填指示与实际开火共用士气、指挥车加成和冷却。
+            attackInterval(now) {
+                const factor = this.getMoraleAttackFactor();
+                if (factor === 0) return Infinity;
+                return this.attackCooldown * factor * (this.commandBuffUntil > now ? .85 : 1);
+            }
+
             tryAttack(target) {
-                // v3.0 士气: 溃退不开火, 动摇攻速降, 高昂攻速升
-                const moraleFactor = this.getMoraleAttackFactor();
-                if (moraleFactor === 0) return;
                 const now = Date.now();
-                // 指挥车光环: 攻速 +15%
-                const buffed = this.commandBuffUntil && this.commandBuffUntil > now;
-                const cooldown = this.attackCooldown * moraleFactor * (buffed ? 0.85 : 1);
-                if (now - this.lastAttackTime < cooldown) return;
+                if (now - this.lastAttackTime < this.attackInterval(now)) return;
+                const buffed = this.commandBuffUntil > now;
 
                 const distance = this.getDistance(target);
                 if (distance <= this.attackRange && target.team !== this.team && !target.isDead()) {
@@ -3893,11 +4204,6 @@ permalink: /sandbox_war_game.html
             }
 
             getSize() { return 20; }
-
-            getDisplayMarkup() {
-                const body = '<div class="artillery-wheel left"></div><div class="artillery-wheel right"></div><div class="artillery-chassis"></div><div class="artillery-trail"></div><div class="artillery-barrel"></div><div class="artillery-shield"></div><div class="artillery-stabilizer left"></div><div class="artillery-stabilizer right"></div><div class="deploy-dot"></div>';
-                return `<div class="unit-body">${body}</div><div class="hp-bar"><div class="hp-fill" style="width:${this.getHealthPercent()}%"></div></div>`;
-            }
 
             updateVisual() {
                 super.updateVisual();
@@ -5009,6 +5315,15 @@ permalink: /sandbox_war_game.html
 
                 this.x = source.x + source.getSize() / 2;
                 this.y = source.y + source.getSize() / 2;
+                // 逻辑弹道仍从单位中心检测。首帧从模型枪口绘制，飞行中插值至真实命中点。
+                if (source.model && target) {
+                    const dx = target.x + target.getSize()/2 - this.x;
+                    const dy = target.y + target.getSize()/2 - this.y;
+                    this.angle = Math.atan2(dy, dx) * 180/Math.PI + 90;
+                    this.muzzle = source.model.fire(source, target);
+                    this.muzzle.distance = Math.max(1, Math.hypot(dx, dy));
+                    this.muzzle.weight = 1;
+                }
                 this.element = document.createElement('div');
                 this.element.className = `projectile projectile-${this.visual} ${this.team}`;
                 // 弹体尺寸: 火箭弹/无人机使用专属比例, 其余按 size 方形
@@ -5130,6 +5445,9 @@ permalink: /sandbox_war_game.html
                 }
 
                 const step = Math.min(dist, this.speed * deltaTime);
+                if (this.muzzle) {
+                    this.muzzle.weight = Math.max(0, this.muzzle.weight - step/this.muzzle.distance);
+                }
                 this.angle = Math.atan2(dy, dx) * 180 / Math.PI + 90;
                 this.x += (dx / dist) * step;
                 this.y += (dy / dist) * step;
@@ -5158,8 +5476,10 @@ permalink: /sandbox_war_game.html
             }
 
             updateVisual() {
-                this.element.style.left = (this.x - this.boxW / 2) + 'px';
-                let top = this.y - this.boxH / 2;
+                const dx = this.muzzle ? this.muzzle.x * this.muzzle.weight : 0;
+                const dy = this.muzzle ? this.muzzle.y * this.muzzle.weight : 0;
+                this.element.style.left = (this.x + dx - this.boxW / 2) + 'px';
+                let top = this.y + dy - this.boxH / 2;
                 let lift = 0;   // 视觉抬升量 (抛物线弧高 / 巡航高度), 用于尾迹定位
                 let depth = 1;  // 抛物线顶点缩小比例, 强化"飞远后再砸下"的纵深
                 // 抛物线弹道 (弹道导弹): 视觉 y 加弧形偏移, 不影响实际碰撞位置
@@ -5197,8 +5517,8 @@ permalink: /sandbox_war_game.html
                 }
                 this.element.classList.toggle('boosting', !!this.boosting);
                 // 记录渲染中心与机头朝向, 供尾迹烟团定位
-                this.renderX = this.x;
-                this.renderY = this.y + lift;
+                this.renderX = this.x + dx;
+                this.renderY = this.y + lift + dy;
                 const rad = (this.angle - 90) * Math.PI / 180;
                 this.dirX = Math.cos(rad);
                 this.dirY = Math.sin(rad);
@@ -5985,6 +6305,8 @@ permalink: /sandbox_war_game.html
             move(x, y) {
                 const width = this.port.clientWidth, height = this.port.clientHeight;
                 this.scale = this.fit * this.zoom;
+                this.stage.classList.toggle('close-view', this.scale >= 1.8);
+                this.stage.style.setProperty('--flag-size', clamp(6 / this.scale, 4, 8) + 'px');
                 const w = Math.min(this.w, width / this.scale);
                 const h = Math.min(this.h, height / this.scale);
                 this.x = clamp(x, w / 2, this.w - w / 2);
@@ -6857,6 +7179,7 @@ permalink: /sandbox_war_game.html
                 const element = unit.createElement();
                 this.battlefield.appendChild(element);
                 unit.updateVisual();
+                if (unit.model && !unit.formationGroup) element.classList.add('field-lead');
                 // v3.0 累加部署点值
                 if (unit.team === 'ally') this.allyDeployedPoints += (unit.pointCost || 0);
                 else this.enemyDeployedPoints += (unit.pointCost || 0);
@@ -6890,6 +7213,7 @@ permalink: /sandbox_war_game.html
                 // PVE 模式: 自动部署双方兵力
                 if (scenario.mode === 'pve_historical') {
                     this.deployScenarioForces(scenario);
+                    this.markFormations();
                 }
                 camera.mini.rebuild();
                 deployment.configure(scenario);
@@ -6947,6 +7271,16 @@ permalink: /sandbox_war_game.html
                             zoneIdx++;
                         }
                     }
+                }
+            }
+
+            // 编队只给一名存活成员画阵营标，阵亡后顺延，不增减逻辑兵力。
+            markFormations() {
+                const marked = new Set();
+                for (const u of this.units) {
+                    if (!u.model || !u.formationGroup) continue;
+                    u.element.classList.toggle('field-lead', !marked.has(u.formationGroup));
+                    marked.add(u.formationGroup);
                 }
             }
 
@@ -7464,6 +7798,7 @@ permalink: /sandbox_war_game.html
                 }
 
                 // 移除死亡的单位
+                const count = this.units.length;
                 this.units = this.units.filter(unit => {
                     if (unit.isDead() && unit.element) {
                         // 阵亡大爆炸特效
@@ -7484,6 +7819,7 @@ permalink: /sandbox_war_game.html
                     }
                     return true;
                 });
+                if (count !== this.units.length) this.markFormations();
             }
 
             updateProjectiles() {
@@ -7725,7 +8061,9 @@ permalink: /sandbox_war_game.html
             // 放大立绘: 实例化取真实 markup, 与战场同源
             const fig = document.createElement('div');
             fig.className = 'codex-fig';
-            if (u) {
+            if (u && FIELD_TYPES.includes(type)) {
+                fig.appendChild(corePortrait(type, 'ally'));
+            } else if (u) {
                 try {
                     const el = document.createElement('div');
                     el.className = `unit ${type} ally`;
@@ -7818,87 +8156,20 @@ permalink: /sandbox_war_game.html
             if (ui('toolsPanel').open) logContent.scrollTop = logContent.scrollHeight;
         }
 
-        // 首组兵种在小尺寸卡面用侧影区别武器。落点预览始终使用战场实体的俯视造型。
+        // 卡面与图鉴从同一模型取侧面姿态，只裁切透明留白。
         function corePortrait(type, team) {
-            const blue = team === 'ally';
-            const ink = '#121c1d', band = blue ? '#55d5ff' : '#ff815e';
-            const coat = blue ? '#587573' : '#92624d', light = blue ? '#b0c7a2' : '#edbb8f';
-            const dark = blue ? '#344e4d' : '#643c2f';
+            const source = document.createElement('canvas');
+            const model = new FieldModel(source, type, team);
+            model.draw(90, 90, { spread: 1 });
             const icon = document.createElement('canvas');
-            icon.width = 36;
-            icon.height = 26;
+            const [w, h, dx, dy] = {
+                soldier: [46, 34, 3, -2], antitank: [54, 38, 1, -3],
+                tank: [64, 48, 6, -4], artillery: [74, 54, 4, 0]
+            }[type];
+            icon.width = w;
+            icon.height = h;
             icon.setAttribute('aria-hidden', 'true');
-            const ctx = icon.getContext('2d');
-            const rect = (x, y, w, h, color) => {
-                ctx.fillStyle = color;
-                ctx.fillRect(x, y, w, h);
-            };
-            const plate = (x, y, w, h, color) => {
-                rect(x-1, y-1, w+2, h+2, ink);
-                rect(x, y, w, h, color);
-            };
-            if (type === 'tank') {
-                rect(4, 17, 21, 5, ink);
-                for (let x = 5; x < 25; x += 4) {
-                    rect(x, 18, 3, 3, '#798679');
-                    rect(x+1, 19, 1, 1, ink);
-                }
-                plate(3, 14, 23, 3, dark);
-                plate(5, 12, 19, 2, coat);
-                rect(4, 14, 21, 1, light);
-                rect(5, 14, 3, 3, band);
-                rect(23, 14, 2, 2, band);
-                plate(14, 8, 19, 2, light);
-                rect(28, 8, 2, 2, band);
-                plate(31, 8, 3, 2, coat);
-                plate(9, 8, 10, 4, coat);
-                rect(10, 6, 9, 3, ink);
-                rect(11, 6, 7, 3, light);
-                rect(12, 5, 5, 2, dark);
-                rect(10, 9, 3, 3, band);
-                rect(14, 7, 4, 2, band);
-                rect(8, 3, 1, 6, ink);
-            } else if (type === 'artillery') {
-                for (let i = 0; i < 5; i++) {
-                    plate(2+i*3, 13+i, 4, 1, coat);
-                    plate(2+i*3, 21-i, 4, 1, coat);
-                }
-                for (let i = 0; i < 9; i++) plate(9+i*3, 13-i, 3, 2, light);
-                plate(31, 4, 3, 3, coat);
-                plate(17, 6, 4, 11, coat);
-                rect(18, 7, 3, 2, band);
-                rect(7, 16, 10, 6, ink);
-                plate(9, 15, 6, 8, dark);
-                rect(9, 16, 6, 1, light);
-                rect(10, 17, 4, 4, ink);
-                rect(11, 18, 2, 2, band);
-            } else {
-                for (const x of [12, 17]) {
-                    plate(x, 18, 3, 4, dark);
-                    rect(x-1, 22, 6, 2, ink);
-                }
-                plate(10, 11, 10, 7, coat);
-                rect(10, 16, 10, 2, '#6d4933');
-                plate(13, 6, 8, 5, '#ebbb82');
-                rect(20, 8, 1, 2, ink);
-                plate(12, 3, 8, 4, coat);
-                rect(13, 3, 5, 1, light);
-                plate(10, 6, 12, 1, band);
-                plate(8, 11, 3, 6, dark);
-                if (type === 'antitank') {
-                    plate(5, 11, 25, 3, coat);
-                    rect(6, 11, 24, 1, light);
-                    plate(29, 10, 2, 5, dark);
-                    rect(26, 11, 2, 3, '#fac160');
-                } else {
-                    plate(14, 13, 17, 1, '#865a37');
-                    rect(28, 11, 2, 3, ink);
-                    rect(21, 15, 2, 3, ink);
-                }
-                plate(12, 13, 5, 3, band);
-                rect(17, 14, 3, 2, '#f4c18c');
-                rect(24, 14, 2, 2, '#f4c18c');
-            }
+            icon.getContext('2d').drawImage(source, w/2 - dx - source.width/2, h/2 - dy - source.height/2);
             return icon;
         }
 
@@ -7911,7 +8182,6 @@ permalink: /sandbox_war_game.html
                 this.team = 'ally';
                 this.type = null;
                 this.types = [];
-                this.core = ['soldier', 'tank', 'antitank', 'artillery'];
                 this.portraits = new Map();
                 ui('prevUnits').onclick = () => this.turn(-1);
                 ui('nextUnits').onclick = () => this.turn(1);
@@ -7942,7 +8212,7 @@ permalink: /sandbox_war_game.html
                 ui('allyName').textContent = ally ? ' · ' + ally : '';
                 ui('enemyName').textContent = enemy ? ' · ' + enemy : '';
                 const available = scenario.availableUnits?.length ? scenario.availableUnits : Object.keys(UNIT_CLASSES);
-                this.types = [...new Set([...this.core.filter(t => available.includes(t)), ...available])];
+                this.types = [...new Set([...FIELD_TYPES.filter(t => available.includes(t)), ...available])];
                 this.team = 'ally';
                 this.page = 0;
                 ui('teamToggle').hidden = scenario.mode !== 'pvp_custom';
@@ -7979,7 +8249,7 @@ permalink: /sandbox_war_game.html
                         '<small>生命 ' + UNIT_PRESETS[type].health + '</small></span>';
                     const key = this.team + type;
                     if (!this.portraits.has(key)) {
-                        if (this.core.includes(type)) {
+                        if (FIELD_TYPES.includes(type)) {
                             this.portraits.set(key, corePortrait(type, this.team));
                         } else {
                             const u = new UNIT_CLASSES[type](0, 0, this.team, UNIT_PRESETS[type].health);
@@ -8015,6 +8285,7 @@ permalink: /sandbox_war_game.html
                 const zone = ui('deployZone'), ghost = ui('landing');
                 zone.hidden = ghost.hidden = true;
                 ghost.replaceChildren();
+                this.previewUnit = null;
                 this.hint();
                 if (!type) return;
                 const { w, h } = this.camera;
@@ -8035,10 +8306,12 @@ permalink: /sandbox_war_game.html
                     zone.classList.toggle('enemy', this.team === 'enemy');
                     zone.hidden = false;
                     const u = new UNIT_CLASSES[type](0, 0, this.team, UNIT_PRESETS[type].health);
+                    u.angle = this.angle;
                     this.width = this.height = u.getSize();
                     const el = u.createElement();
                     el.style.setProperty('--angle', (u.fixedHeading ? 0 : this.angle) + 'deg');
                     ghost.appendChild(el);
+                    this.previewUnit = u;
                     this.prompt = unitTypeName(type) + ' · 点击虚线区内的空地投放';
                 }
                 ghost.style.width = this.width + 'px';
@@ -8059,6 +8332,12 @@ permalink: /sandbox_war_game.html
                 ghost.style.left = x + 'px';
                 ghost.style.top = y + 'px';
                 ghost.classList.toggle('invalid', !!reason);
+                // 预览沿用同一靠墙姿势，虚影的 DOM 位置仍由外层落点框控制。
+                if (this.previewUnit?.model?.foot) {
+                    this.previewUnit.x = x;
+                    this.previewUnit.y = y;
+                    this.previewUnit.model.sync(this.previewUnit);
+                }
                 this.hint(reason || this.prompt, !!reason);
                 return { x, y, reason };
             }
