@@ -8,6 +8,7 @@
  *    叶子无空 b-meta、滚轮缩放时星场整层 transform + 星点 scale 反补偿
  *  - localStorage 主题持久化、390px 窄屏无横向溢出、选中节点打开编辑器、根节点折叠
  *  - 421 节点大树：连线 pathLength=1、入场动画结束 dashoffset=0、主题切换耗时记录
+ *  - 清单筛选、勾选、撤销重做、折叠添加、拖拽位移、加密草稿与导出回读
  *
  * 约定：屏蔽外部字体（fonts.googleapis/gstatic）；favicon 404 白名单；
  * 错误收集含 Runtime.exceptionThrown / Log.entryAdded / Runtime.consoleAPICalled。
@@ -57,11 +58,13 @@ function bigJson() {
 }
 const BIG_JSON = bigJson();
 let currentFixture = SMALL_JSON;
+let encryptedFixture = null;
 
 // ── 静态服务器：页面去 front matter；密文 404 强制走明文夹具 ──
 function pageHtml() {
     const raw = fs.readFileSync(path.join(REPO, '_pages', 'todo_list.html'), 'utf8');
-    return raw.replace(/^---[\s\S]*?---\r?\n/, '');
+    return raw.replace(/^---[\s\S]*?---\r?\n/, '')
+        .replace(/\{\{ '([^']+)' \| relative_url \}\}/g, '$1');
 }
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.json': 'application/json' };
 function startServer() {
@@ -76,6 +79,10 @@ function startServer() {
             return res.end(currentFixture);
         }
         if (u === '/assets/data/todo_list.enc' || u === '/assets/data/key.envelope') {
+            if (encryptedFixture) {
+                res.writeHead(200, {'Cache-Control':'no-store'});
+                return res.end(u.endsWith('.enc') ? encryptedFixture.data : encryptedFixture.env);
+            }
             res.writeHead(404); return res.end('404');   // 强制明文模式
         }
         if (u.startsWith('/assets/js/')) {
@@ -207,11 +214,61 @@ const VERTEX_EXPR = `(function (limit) {
         }
         throw new Error('waitFor 超时: ' + label);
     };
-    const clickTheme = (theme) => evalJs(`document.querySelector('[data-theme-choice="${theme}"]').click()`);
+    async function click(selector) {
+        const point = await evalJs(`(() => {
+            const el = document.querySelector(${JSON.stringify(selector)});
+            const r = el.getBoundingClientRect(), x = r.left+r.width/2, y = r.top+r.height/2;
+            return el.contains(document.elementFromPoint(x,y)) ? {x,y} : null;
+        })()`);
+        if (!point) throw Error('无法点击 ' + selector);
+        for (const type of ['mousePressed','mouseReleased']) {
+            await cdp.send('Input.dispatchMouseEvent', {type,...point,button:'left',clickCount:1});
+        }
+    }
+    async function clickTheme(theme) {
+        await click('#settings');
+        await click('[data-theme-choice="' + theme + '"]');
+        await click('#settings');
+    }
+    async function press(key, code) {
+        for (const type of ['keyDown','keyUp']) {
+            await cdp.send('Input.dispatchKeyEvent', {
+                type,key,code:key,windowsVirtualKeyCode:code,
+                text:key==='Enter' && type==='keyDown' ? '\r' : ''
+            });
+        }
+    }
+    const input = text => cdp.send('Input.insertText',{text});
+    async function reload() {
+        await evalJs('window.__leaving = true');
+        await cdp.send('Page.reload',{});
+        await waitFor('!window.__leaving && document.readyState !== "loading"', '新文档');
+    }
 
     try {
         // ── 小夹具：五方案切换 ──
         await cdp.send('Page.navigate', { url: `http://127.0.0.1:${port}/todo_list.html` });
+        await waitFor(`document.querySelectorAll('.task-row').length === 3`, '默认未完成列表');
+        check('清单按叶子汇总待办和已完成', await evalJs(`
+            document.querySelector('#progressText').textContent==='2 项未完成 · 1 项已完成' &&
+            !document.querySelector('.branch select') && document.querySelectorAll('.task-row:not(.branch)').length===2`));
+        await click('.task-row.doing .mark');
+        check('勾选后只剩生活',await evalJs("document.querySelectorAll('.task-row').length===1 && document.querySelector('.task-name').textContent==='生活'"));
+        await click('#undo');
+        check('撤销还原进行中',await evalJs("document.querySelector('.task-row.doing.chosen .task-name').textContent==='写周报'"));
+        await click('#redo');
+        check('重做后计数正确',await evalJs("document.querySelector('#progressText').textContent==='1 项未完成 · 2 项已完成'"));
+        await click('#undo');
+        await click('#search');
+        await input('周报');
+        check('搜索保留上级路径',await evalJs("Array.from(document.querySelectorAll('.task-name'),e=>e.textContent).join('/')==='工作/写周报'"));
+        await press('Escape',27);
+        await input('邮件');
+        check('全局搜索包含已完成任务',await evalJs("document.querySelector('.task-row.done .task-name').textContent==='回邮件'"));
+        await press('Escape',27);
+        check('清空搜索后恢复原筛选条件',await evalJs("document.querySelector('#filter').value==='open' && !document.querySelector('.task-row.done')"));
+        await click('.rail-item');
+        await click('#viewMap');
         await waitFor(`document.querySelectorAll('.bubble').length === 5`, '小夹具渲染');
         await waitFor(`document.querySelector('svg.mindmap').classList.contains('ready')`, 'ready');
 
@@ -313,12 +370,14 @@ const VERTEX_EXPR = `(function (limit) {
         // ── localStorage 持久化 ──
         await clickTheme('d');
         await sleep(200);
-        await cdp.send('Page.reload', {});
+        await reload();
         await waitFor(`document.body.dataset.theme === 'd' && document.querySelectorAll('.bubble').length === 5`, '主题持久化');
         check('reload 后主题持久化为 d', true);
 
         // ── 交互：选中打开编辑器、根节点折叠 ──
-        await evalJs(`document.querySelector('.bubble.root').dispatchEvent(new MouseEvent('click', { bubbles: true }))`);
+        await click('.bubble.root');
+        check('单击只选中根节点',await evalJs(`document.querySelector('.bubble.root').parentNode.matches('.selected:not(.collapsed)')`));
+        await click('.node.selected > .fold');
         await sleep(120);
         const it = await evalJs(`({
             selected: !!document.querySelector('.node.selected'),
@@ -326,7 +385,7 @@ const VERTEX_EXPR = `(function (limit) {
             editorShown: document.getElementById('editor').style.display !== 'none'
         })`);
         check('选中根节点：编辑器打开并折叠', it.selected && it.collapsed && it.editorShown, JSON.stringify(it));
-        await evalJs(`document.querySelector('.bubble.root').dispatchEvent(new MouseEvent('click', { bubbles: true }))`);
+        await click('.node.selected > .fold');
         await sleep(120);
         check('再次点击展开', await evalJs(`!document.querySelector('.bubble.root').closest('.node').classList.contains('collapsed')`));
 
@@ -344,11 +403,9 @@ const VERTEX_EXPR = `(function (limit) {
         currentFixture = BIG_JSON;
         await cdp.send('Page.navigate', { url: `http://127.0.0.1:${port}/todo_list.html` });
         await waitFor(`document.querySelectorAll('.bubble').length === 421`, '大夹具渲染', 20000);
-        const switchMs = await evalJs(`(() => {
-            const t0 = performance.now();
-            document.querySelector('[data-theme-choice="b"]').click();
-            return performance.now() - t0;
-        })()`);
+        const t0 = performance.now();
+        await clickTheme('b');
+        const switchMs = performance.now()-t0;
         await waitFor(`document.querySelectorAll('.link').length === 420 && document.querySelector('svg.mindmap').classList.contains('ready')`, '大树 ready', 20000);
         await sleep(900);   // dashoffset 过渡 .7s
         const big = await evalJs(`(() => {
@@ -369,8 +426,109 @@ const VERTEX_EXPR = `(function (limit) {
         check('大树星场 420 颗且有 transform', big.bgStars === 420 && /scale\(/.test(big.transform || ''), `stars=${big.bgStars}`);
         const vBig = await evalJs(VERTEX_EXPR + '(80)');
         check('大树折线顶点与连线星点一致（抽样 80 条）', vBig.bad === 0, JSON.stringify(vBig));
-        notes.push(`大树切到主题 b 同步耗时 ${switchMs.toFixed(0)}ms`);
+        notes.push(`大树打开设置、切到星图、关闭设置共 ${switchMs.toFixed(0)}ms`);
 
+        await click('#fit');
+        await sleep(250);
+        const rootX = () => evalJs("document.querySelector('.bubble.root').getBoundingClientRect().x");
+        const startX = await rootX();
+        for (const [type,x,buttons] of [['mousePressed',860,1],['mouseMoved',960,1],['mouseReleased',960,0]]) {
+            await cdp.send('Input.dispatchMouseEvent',{type,x,y:360,button:'left',buttons,clickCount:1});
+        }
+        const movement = await rootX()-startX;
+        check('大树全览横拖 100px，同步平移 100px',Math.abs(movement-100)<.5,String(movement));
+        notes.push('大树横向位移 '+movement.toFixed(2)+'px');
+
+        // 仅测试密钥和测试数据。真实密文和信封绝不由此服务器提供。
+        const context = {window:{}, crypto, TextEncoder, TextDecoder, btoa, atob};
+        require('node:vm').runInNewContext(fs.readFileSync(path.join(REPO,'assets/js/diary-crypto.js'),'utf8'), context);
+        const lib=context.window.DiaryCrypto, key=lib.generateDek(), password=crypto.randomUUID();
+        encryptedFixture={env:await lib.createEnvelope(key,password),data:await lib.encryptData(key,SMALL_JSON)};
+        async function reopen() {
+            await reload();
+            await waitFor("document.activeElement.id==='pw'",'口令输入');
+            check('解锁前未生成标题',await evalJs("!document.querySelector('.task-name,.bubble')"));
+            await input(password);
+            await press('Enter',13);
+            await waitFor("!document.body.classList.contains('locked')",'解锁');
+        }
+        await click('#viewList');
+        await reopen();
+        await cdp.send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
+        await cdp.send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:5});
+        await sleep(300);
+        const touchPoint=await evalJs(`(() => {
+            const el=document.querySelector('.task-row.doing .mark'),r=el.getBoundingClientRect();
+            const x=r.left+r.width/2,y=r.top+r.height/2;
+            return el.contains(document.elementFromPoint(x,y)) ? {x,y}:null;
+        })()`);
+        check('窄屏可直接触及任务',!!touchPoint);
+        await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[touchPoint]});
+        await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+        await waitFor("document.querySelectorAll('.task-row').length===1",'触屏完成');
+        await click('#undo');
+        await click('#quickTitle');
+        for (const title of ['测试任务甲','测试任务乙']) {
+            await input(title);
+            await press('Enter',13);
+        }
+        await waitFor("document.querySelector('#saveState').textContent.includes('已保存')",'加密草稿保存');
+        check('连续录入保持焦点',await evalJs("document.activeElement.id==='quickTitle' && document.querySelectorAll('.task-row').length===5"));
+        const draftKey='todo.draft.enc.v1';
+        await sleep(150);
+        const draft=await evalJs(`localStorage.getItem('${draftKey}')`);
+        const expected=JSON.parse(SMALL_JSON);
+        expected.children.push({title:'测试任务甲',status:'todo'},{title:'测试任务乙',status:'todo'});
+        check('本机只保存加密内容',draft.startsWith('DIARYENC1:') && await evalJs("!JSON.stringify(localStorage).includes('测试任务')"));
+        const recovered=JSON.parse(await lib.decryptData(key,draft));
+        check('草稿逐字回读',recovered.data===JSON.stringify(expected,null,2));
+        await reopen();
+        check('刷新解锁后恢复两项',await evalJs("document.querySelectorAll('.task-row').length===5 && document.querySelector('#rows').innerText.includes('测试任务乙')"));
+        await cdp.send('Emulation.clearDeviceMetricsOverride');
+        await cdp.send('Emulation.setTouchEmulationEnabled',{enabled:false});
+        await click('#viewMap');
+        await sleep(750);
+        await click('#btnTogglePanel');
+        await click('.node.parent:not(:has(> .bubble.root)) > .fold');
+        await click('.node.selected > .bubble');
+        await press('Tab',9);
+        check('收起编辑栏仍可直接命名',await evalJs("document.activeElement.id==='newTitle'"));
+        await input('新增子项');
+        await press('Enter',13);
+        await sleep(350);
+        check('新增后自动展开父项',await evalJs(`
+            document.querySelector('.node.selected').querySelector(':scope > .lbl').textContent==='新增子项' &&
+            !document.querySelector('.node.selected').closest('.collapsed')`));
+        expected.children[0].children.push({title:'新增子项',status:'todo'});
+        // 拦截测试下载，在内存中回读 Blob，避免污染下载目录。
+        await evalJs(`(() => {
+            const make=URL.createObjectURL;
+            URL.createObjectURL=blob=>{blob.text().then(t=>window.__download=t);return make.call(URL,blob)};
+            HTMLAnchorElement.prototype.click=function(){window.__name=this.download};
+        })()`);
+        await click('#btnExport');
+        await waitFor('!!window.__download','导出内容');
+        const exported=await evalJs("window.__download");
+        check('导出文件名和解密后 JSON 逐字一致',await evalJs("window.__name==='todo_list.enc'") &&
+            await lib.decryptData(key,exported)===JSON.stringify(expected,null,2));
+        await click('#btnTogglePanel');
+        await click('#selTitle');
+        await evalJs("window.__activeNode=document.querySelector('.node.selected')");
+        await input('补充');
+        check('标题输入期间保留节点',await evalJs("window.__activeNode===document.querySelector('.node.selected') && window.__activeNode.querySelector(':scope > .lbl').textContent==='新增子项'"));
+        await press('Enter',13);
+        check('确认后更新原节点',await evalJs("window.__activeNode===document.querySelector('.node.selected') && window.__activeNode.querySelector(':scope > .lbl').textContent===document.querySelector('#selTitle').value && document.querySelector('#selTitle').value.includes('补充')"));
+        await press('3',51);
+        check('状态键仅更新原节点',await evalJs("window.__activeNode===document.querySelector('.node.selected.done')"));
+        await click('#viewList');
+        await click('#newGroup');
+        await input('演示分组');
+        await click('#firstTask');
+        await input('组内任务');
+        await press('Enter',13);
+        check('新建分组并定位到首项',await evalJs("document.querySelector('#sectionTitle').textContent==='演示分组' && document.querySelector('.task-name').textContent==='组内任务'"));
+        await click('#undo');
+        check('建组与首项同一步撤销',await evalJs("!document.querySelector('#groups').textContent.includes('演示分组') && !document.querySelector('#rows').textContent.includes('组内任务')"));
         check('页面错误为 0', errors.length === 0, errors.slice(0, 3).join(' | '));
     } catch (e) {
         failures++;
