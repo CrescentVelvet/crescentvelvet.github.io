@@ -285,6 +285,75 @@ permalink: /sandbox_war_game.html
             .status-bar, .status-bar button { min-height: 28px; }
         }
 
+        /* 增援条沿用底部状态栏。观战时释放卡栏高度，镜头仍可手动控制。 */
+        #reserveBar, .reserve-points, .supply-line, #reserveMode, #watchBtn {
+            display: flex;
+            align-items: center;
+            white-space: nowrap;
+            gap: 7px;
+        }
+        #reserveBar { gap: 16px; color: var(--pixel-text); }
+        .reserve-points { color: var(--pixel-accent); font-weight: bold; }
+        #reservePoints { min-width: 1.4em; font: bold 17px/1 Consolas, monospace; }
+        .supply-line { color: var(--soft); font-variant-numeric: tabular-nums; min-width: 144px; }
+        #supplyTrack { display: flex; gap: 3px; }
+        #supplyTrack i { width: 10px; height: 6px; background: var(--rim); transform: skew(-18deg); }
+        #supplyTrack .due { background: var(--pixel-accent); }
+        #supplyTrack .done { background: var(--pixel-primary); }
+        #reserveBar button { min-height: 30px; padding: 0 7px; border-radius: 4px; font-weight: bold; }
+        #reserveMode::before {
+            content: ''; width: 22px; height: 12px; border-radius: 8px;
+            background: radial-gradient(circle at 6px 6px, var(--soft) 4px, transparent 4.5px), var(--rim);
+        }
+        #reserveMode[aria-pressed=true]::before {
+            background: radial-gradient(circle at 16px 6px, var(--shell) 4px, transparent 4.5px), var(--pixel-accent);
+        }
+        #watchBtn { color: var(--pixel-primary); }
+        #watchBtn[aria-pressed=true] { background: #61cff41a; }
+        .call-cost {
+            position: absolute; right: 7px; top: 6px; padding: 2px 6px;
+            color: var(--pixel-accent); background: #131d20c9;
+            border-radius: 3px; font: bold 14px/1.1 Consolas, monospace;
+        }
+        .picker-button:disabled { opacity: .48; }
+        .picker-button:disabled .call-cost { color: var(--soft); }
+        #reserveBar:not([hidden]) ~ #pageIndicator:empty { display: none; }
+        .game.watching #unitDock, .game.watching #pageIndicator { display: none; }
+        .game.watching .status-bar { grid-row: 4; }
+        .game.watching .unit:not(.selected) .hp-bar { visibility: hidden; }
+        .game.watching #mapToggle { display: none; }
+        .game.watching #statusHelp { color: var(--soft); }
+        .status-bar.supplied { gap: 14px; }
+        .status-bar.supplied #reserveBar { margin-left: auto; }
+        @media (max-width: 1160px) {
+            .status-bar.supplied #statusHelp { display: none; }
+            .status-bar.supplied #pageIndicator { margin-left: 0; }
+            .status-bar.supplied .side-name { display: none; }
+        }
+        @media (max-width: 850px) {
+            .status-bar.supplied .summary, .status-bar.supplied .legend { display: none; }
+            .status-bar.supplied { flex-wrap: nowrap; gap: 7px; }
+            .status-bar.supplied #reserveBar { flex: 1; justify-content: space-between; gap: 4px; }
+            .call-cost { top: 3px; right: 3px; padding: 1px 4px; font-size: 12px; }
+        }
+        @media (max-width: 560px), (max-height: 510px) and (orientation: landscape) {
+            #reserveBar button { min-height: 32px; padding-inline: 3px; gap: 4px; }
+            #supplyTrack { display: none; }
+            .supply-line { min-width: 0; }
+            .reserve-points { gap: 3px; }
+            #reservePoints { font-size: 15px; }
+            #watchBtn .icon { width: 15px; }
+            .status-bar.supplied:has(#cancelPlacement:not([hidden])) #pageIndicator { display: none; }
+        }
+        @media (max-width: 380px) {
+            #watchBtn .icon { display: none; }
+            .status-bar.supplied { padding-inline: 5px; gap: 4px; }
+            .status-bar.supplied #cancelPlacement { padding: 0; }
+        }
+        @media (max-height: 510px) and (orientation: landscape) {
+            #reserveBar button { min-height: 28px; }
+        }
+
         .battlefield {
             position: absolute;
             top: 0;
@@ -1247,26 +1316,6 @@ permalink: /sandbox_war_game.html
         .unit:is(.antitank, .artillery) .hp-bar { bottom: -8px; }
         .unit:is(.tank, .artillery).aim-down .hp-bar { bottom: -11px; }
         .unit:is(.soldier, .antitank).aim-down .hp-bar { bottom: -10px; }
-        .field-lead.aim-up::before { left: -3px; }
-        .field-lead.aim-up.aim-left::before { left: calc(100% + 3px); }
-        .field-lead.antitank::before { top: -7px; }
-        .field-lead::before {
-            content: '';
-            position: absolute;
-            width: var(--flag-size, 5px);
-            height: var(--flag-size, 5px);
-            left: 50%;
-            top: -5px;
-            transform: translate(-50%, -100%);
-            border: 1px solid #142023;
-            background: var(--pixel-primary);
-            box-shadow: inset 0 1px #ffffff90;
-            pointer-events: none;
-        }
-        .field-lead.enemy::before {
-            background: var(--pixel-secondary);
-            transform: translate(-50%, -100%) rotate(45deg);
-        }
         .unit.moving {
             filter: drop-shadow(1px 1px 0 #161e20);
         }
@@ -1810,6 +1859,18 @@ permalink: /sandbox_war_game.html
                 <i></i>交火
             </div>
             <span class="summary">场上 <b id="unitCount">0</b> 单位</span>
+            <div id="reserveBar" hidden>
+                <span class="reserve-points" title="可手动投放的兵力点">兵力 <b id="reservePoints">10</b></span>
+                <span class="supply-line">
+                    <span id="supplyTrack" aria-hidden="true"></span>
+                    <span id="supplyEta"></span>
+                </span>
+                <button id="reserveMode" aria-pressed="true" aria-label="自动增援">自动增援</button>
+                <button id="watchBtn" aria-pressed="false" title="收起兵种栏，俯瞰整个战场">
+                    <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3.5"/></svg>
+                    <span>观战</span>
+                </button>
+            </div>
             <span id="statusHelp">选择兵种后点地部署 · 拖动平移 · 滚轮缩放</span>
             <button id="cancelPlacement" hidden>取消投放</button>
             <span id="pageIndicator"></span>
@@ -1819,6 +1880,8 @@ permalink: /sandbox_war_game.html
         <h3 id="missionTitle"></h3>
         <p id="missionRules"></p>
         <p id="missionTip"></p>
+        <p>开局有 10 点兵力。第 6 秒起每 9 秒补给 6 点，共 5 批。自动增援只用新补给，没用完的点数留给你。切到手动可攒点自行投兵。</p>
+        <p>点「观战」收起兵种栏。可随时暂停、查看任务或返回部署。</p>
         <footer>
             <button id="missionCancel">返回</button>
             <button id="missionAccept">定位目标</button>
@@ -2727,8 +2790,6 @@ permalink: /sandbox_war_game.html
                 this.reload = reload;
                 this.animating = age < .56 || (this.type === 'tank' && hurt < .5);
                 this.draw(unit.angle, this.gun, { t, age, moving, crouch: brace, spread, reload, health: hurt });
-                unit.element.classList.toggle('aim-left', this.tipX < 0);
-                unit.element.classList.toggle('aim-up', this.tipY < -17 && Math.abs(this.tipX) < 14);
                 unit.element.classList.toggle('aim-down', this.tipY > 13 && Math.abs(this.tipX) < 18);
             }
 
@@ -6407,7 +6468,6 @@ permalink: /sandbox_war_game.html
                 const width = this.port.clientWidth, height = this.port.clientHeight;
                 this.scale = this.fit * this.zoom;
                 this.stage.classList.toggle('close-view', this.scale >= 1.8);
-                this.stage.style.setProperty('--flag-size', clamp(6 / this.scale, 4, 8) + 'px');
                 const w = Math.min(this.w, width / this.scale);
                 const h = Math.min(this.h, height / this.scale);
                 this.x = clamp(x, w / 2, this.w - w / 2);
@@ -8413,11 +8473,98 @@ permalink: /sandbox_war_game.html
             }
         };
 
+        // 任务兵力点只控制玩家增援，战报中的单位点值仍用于统计损失。
+        const CALL_COST = {soldier:2, engineer:2, antitank:3, tank:4, artillery:4};
+        const SUPPLY_TIMES = [6, 15, 24, 33, 42];
+        const SUPPLY_SIZE = 6;
+
+        class WorksReserves {
+            constructor(mission) {
+                this.m = mission;
+                this.points = 10;
+                this.wave = 0;
+                this.report = '';
+                this.reportUntil = 0;
+                this.arrivedAt = -Infinity;
+            }
+
+            get next() { return SUPPLY_TIMES[this.wave]; }
+
+            // 援军从集结区内接应。前线缺人时补步兵，敌方装甲集中时改派反坦克组。
+            plan(blue,red) {
+                const m = this.m;
+                let anchor, point, where, repair = false;
+                if (m.sites) {
+                    const priority = s => {
+                        const crew = blue.some(u => u.type==='engineer' && u.sector===s.index);
+                        const balance = red.filter(u => m.near(u,s,125)).length - blue.filter(u => m.near(u,s,125)).length;
+                        return (!s.on ? 10 : 0) + (!crew ? 6 : 0) + (s.sabotage ? 8 : 0) + balance;
+                    };
+                    const [a,b] = m.sites;
+                    anchor = priority(a)>priority(b) ? a : b;
+                    repair = !blue.some(u => u.type==='engineer' && u.sector===anchor.index);
+                    point = anchor.index ? m.point(388,510) : m.point(383,147);
+                    where = anchor.name+'站';
+                } else if (m.cars) {
+                    anchor = m.convoy;
+                    point = m.track(clamp(m.head+(m.raid || !m.rolling ? -45 : 18),160,999));
+                    where = '货列';
+                } else {
+                    anchor = m.yard;
+                    point = m.point(383,this.wave%2 ? 346 : 379);
+                    where = '主街';
+                }
+                const nearby = blue.filter(u => m.near(u,anchor,165));
+                const armor = red.filter(u => u.type==='tank' && m.near(u,anchor,230)).length;
+                let types;
+                if (repair) types = ['tank','engineer'];
+                else if (armor >= 2 && nearby.some(u=>u.type==='tank') && !nearby.some(u=>u.type==='antitank')) {
+                    types = ['antitank','antitank'];
+                }
+                else if (nearby.filter(u=>u.type==='tank').length>=2 && nearby.filter(u=>u.type==='soldier').length<3) {
+                    types = ['soldier','soldier','soldier'];
+                } else types = ['tank','soldier'];
+                return {point,types,where};
+            }
+
+            deliver(blue,red) {
+                const m = this.m;
+                while (this.next !== undefined && m.time+1e-8 >= this.next) {
+                    this.wave++;
+                    let left = SUPPLY_SIZE;
+                    this.arrivals = [];
+                    if (m.b.autoReinforce) {
+                        const {point,types,where} = this.plan(blue,red);
+                        const zone = m.zone(m.b.currentScenario.playerZone);
+                        const team = types.filter(type => {
+                            if (CALL_COST[type]>left) return false;
+                            left -= CALL_COST[type];
+                            return true;
+                        });
+                        const units = m.deploy(point,team,'ally',zone);
+                        left = SUPPLY_SIZE - units.reduce((total,u)=>total+CALL_COST[u.type],0);
+                        this.arrivals = units.map(u=>u.home);
+                        const names = units.map(u=>unitTypeName(u.type)).join('、');
+                        this.report = names ? where+'增援 '+units.length : '无空位 · 已转存';
+                        m.note('第 '+this.wave+' 批增援 · '+where+' · '+(names || '集结区拥挤')+(left ? ' · 转存 '+left+' 点' : ''),false);
+                    } else {
+                        this.report = '补给 +'+left+' 点';
+                        m.note(this.report,false);
+                    }
+                    // 自动调度只使用本批配额，落点被占用时原额返还给玩家。
+                    this.points += left;
+                    this.arrivedAt = m.time;
+                    this.reportUntil = m.time+2.6;
+                }
+            }
+        }
+
         class WorksMission {
             constructor(battle, mode) {
                 this.b = battle;
                 this.mode = mode;
                 this.config = WORKS_MODES[mode];
+                this.reserves = new WorksReserves(this);
                 this.held = 0;
                 this.dark = 0;
                 this.result = null;
@@ -8481,14 +8628,15 @@ permalink: /sandbox_war_game.html
                 u.sector = across < 360 ? 0 : 1;
             }
 
-            deploy(p,types,team = 'enemy') {
-                const b = this.b, group = {};
+            deploy(p,types,team = 'enemy',zone = null) {
+                const b = this.b, group = {}, arrived = [];
                 for (const type of types) {
                     const u = new UNIT_CLASSES[type](0,0,team,UNIT_PRESETS[type].health);
                     const s = u.getSize();
                     for (let k=0;k<81;k++) {
                         const a = k*2.4, r = Math.sqrt(k)*11;
                         const x = p.x-s/2+Math.cos(a)*r, y = p.y-s/2+Math.sin(a)*r;
+                        if (zone && (x<zone.x || y<zone.y || x+s>zone.x+zone.w || y+s>zone.y+zone.h)) continue;
                         if (x<0 || y<0 || x+s>camera.w || y+s>camera.h ||
                             b.collidesWithObstacle(x,y,s,s,4) || b.collidesWithUnit(x,y,s,s)) continue;
                         u.x = u.targetX = u.pathTargetX = x;
@@ -8496,15 +8644,17 @@ permalink: /sandbox_war_game.html
                         u.angle = u.desiredAngle = team === 'ally' ? (portraitStage ? 180 : 90) : (portraitStage ? 0 : 270);
                         u.formationGroup = group;
                         b.addUnit(u);
+                        arrived.push(u);
                         break;
                     }
                 }
-                b.markFormations();
+                return arrived;
             }
 
-            note(text) {
+            note(text,replan = true) {
                 logBattle('〔'+this.config.name+' · '+Math.floor(this.time+1e-8)+'秒〕'+text,'info');
-                this.b.tactics.nextPlan = 0;
+                // 仅补给到账时维持原决策节奏。实际增援由 addUnit 通知小队。
+                if (replan) this.b.tactics.nextPlan = 0;
             }
 
             trigger(e) {
@@ -8537,6 +8687,7 @@ permalink: /sandbox_war_game.html
                 if (!this.result && this.time+1e-8 >= this.config.limit) {
                     this.finish(false,this.yard ? '守军守住厂院' : this.cars ? '未按时送出两节车厢' : '未按时恢复连续供电');
                 }
+                if (!this.result) this.reserves.deliver(blue,red);
                 return this.result;
             }
 
@@ -8797,6 +8948,14 @@ permalink: /sandbox_war_game.html
                         c.fillStyle=color; c.fillRect(s.x-9,s.y-10,18,3);
                         c.fillRect(s.x-6,s.y-4,5,8); c.fillRect(s.x-2,s.y,6,3); c.fillRect(s.x+2,s.y+2,3,7);
                     }
+                }
+                const age = this.time - this.reserves.arrivedAt;
+                if (!this.result && age<1.4) {
+                    c.save();
+                    c.globalAlpha = 1-age/1.4;
+                    const size = this.b.effects.reduced ? 23 : 15+age*18;
+                    for (const p of this.reserves.arrivals) ring(p,mini ? 27 : size,blue);
+                    c.restore();
                 }
                 if (!this.result && this.event && this.event.at-this.time<=5) {
                     const e = this.event;
@@ -9261,6 +9420,7 @@ permalink: /sandbox_war_game.html
                 this.seed = 123;
                 this.autoStart = true;
                 this.worksMode = 'street';
+                this.autoReinforce = true;
                 this.mission = null;
                 this.isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
                 this.accumulator = 0;
@@ -9305,7 +9465,6 @@ permalink: /sandbox_war_game.html
                 const element = unit.createElement();
                 this.battlefield.appendChild(element);
                 unit.updateVisual();
-                if (unit.model && !unit.formationGroup) element.classList.add('field-lead');
                 // v3.0 累加部署点值
                 if (unit.team === 'ally') this.allyDeployedPoints += (unit.pointCost || 0);
                 else this.enemyDeployedPoints += (unit.pointCost || 0);
@@ -9338,6 +9497,7 @@ permalink: /sandbox_war_game.html
                 }
                 const works = scenarioId==='machine_works';
                 ui('missionBar').hidden = !works;
+                deployment.showSupply(works);
                 camera.initStage();
                 const scenario = scenarioForCurrentOrientation(scenarioId);
                 this.currentScenario = scenario;
@@ -9351,7 +9511,6 @@ permalink: /sandbox_war_game.html
                 // PVE 模式: 自动部署双方兵力
                 if (scenario.mode === 'pve_historical') {
                     this.deployScenarioForces(scenario);
-                    this.markFormations();
                 }
                 if (works) {
                     const m = this.mission = new WorksMission(this,this.worksMode);
@@ -9431,16 +9590,6 @@ permalink: /sandbox_war_game.html
                 }
             }
 
-            // 编队只给一名存活成员画阵营标，阵亡后顺延，不增减逻辑兵力。
-            markFormations() {
-                const marked = new Set();
-                for (const u of this.units) {
-                    if (!u.model || !u.formationGroup) continue;
-                    u.element.classList.toggle('field-lead', !marked.has(u.formationGroup));
-                    marked.add(u.formationGroup);
-                }
-            }
-
             spawnScenarioUnit(team, type, x, y, angle, group) {
                 const health = UNIT_PRESETS[type].health;
                 const unit = new (UNIT_CLASSES[type] || Soldier)(x, y, team, health);
@@ -9492,6 +9641,7 @@ permalink: /sandbox_war_game.html
 
             refreshStatus() {
                 this.mission?.status();
+                deployment.supply();
                 this.describeFocus();
                 const t = Math.floor(this.elapsed+1e-8);
                 const digits = n => String(n).padStart(2, '0');
@@ -9661,7 +9811,9 @@ permalink: /sandbox_war_game.html
             }
 
             resetField() {
+                deployment.watch(false);
                 this.mission = null;
+                deployment.showSupply(false);
                 ui('missionBar').hidden = true;
                 camera.resetGestures();
                 camera.mini.contacts.clear();
@@ -9999,10 +10151,7 @@ permalink: /sandbox_war_game.html
                     }
                     return true;
                 });
-                if (count !== this.units.length) {
-                    this.markFormations();
-                    this.updatePointsDisplay();
-                }
+                if (count !== this.units.length) this.updatePointsDisplay();
             }
 
             updateProjectiles() {
@@ -10401,12 +10550,79 @@ permalink: /sandbox_war_game.html
                 };
             }
 
+            showSupply(visible) {
+                ui('reserveBar').hidden = !visible;
+                ui('reserveBar').parentElement.classList.toggle('supplied',visible);
+            }
+
+            // 观战只切换镜头和工具栏，不改变推演速度或接管玩家的兵力点。
+            watch(enabled) {
+                const b = this.manager, c = this.camera;
+                if (enabled === !!this.savedView) return;
+                this.select(null);
+                document.querySelector('.game').classList.toggle('watching',enabled);
+                ui('watchBtn').setAttribute('aria-pressed',enabled);
+                ui('watchBtn').lastElementChild.textContent = enabled ? '返回部署' : '观战';
+                ui('watchBtn').title = enabled ? '恢复兵种栏和原镜头' : '收起兵种栏，俯瞰整个战场';
+                if (enabled) {
+                    this.savedView = {x:c.x,y:c.y,zoom:c.zoom};
+                    c.zoom = 1;
+                    c.resize();
+                    if (!b.isBattleActive && !b.mission.result) toggleBattle();
+                } else {
+                    Object.assign(c,this.savedView);
+                    this.savedView = null;
+                    c.resize();
+                    this.resize();
+                }
+                this.help();
+            }
+
+            supply() {
+                const b = this.manager, m = b.mission;
+                if (!m) return;
+                const r = m.reserves;
+                const mode = ui('reserveMode');
+                const auto = b.autoReinforce;
+                const waiting = r.next !== undefined;
+                const eta = waiting ? Math.max(0,Math.ceil(r.next-m.time-1e-8)) : 0;
+                const text = m.result ? '战斗结束' : m.time<r.reportUntil ? r.report :
+                    waiting ? (auto ? '援军 ' : '+'+SUPPLY_SIZE+' 点 ')+eta+'s' : '补给结束';
+                if (ui('supplyEta').textContent!==text) ui('supplyEta').textContent = text;
+                const key = [auto,r.wave,r.points,!!m.result].join('/');
+                if (this.supplyKey===key) return;
+                this.supplyKey = key;
+                ui('reservePoints').textContent = r.points;
+                ui('supplyTrack').innerHTML = SUPPLY_TIMES.map((_,i) =>
+                    '<i class="'+(i<r.wave ? 'done' : i===r.wave && !m.result ? 'due' : '')+'"></i>').join('');
+                mode.setAttribute('aria-pressed',auto);
+                mode.textContent = auto ? '自动增援' : '手动增援';
+                mode.title = auto ? '每批援军自动出发，保留你的兵力点。点击改为手动领取补给。' :
+                    '每批补给转入你的兵力点。点击让后续援军自动出发。';
+                mode.disabled = !waiting || !!m.result;
+                this.afford();
+            }
+
+            afford() {
+                const m = this.manager.mission;
+                if (!m) return;
+                for (const card of ui('unitCards').children) {
+                    const cost = CALL_COST[card.dataset.type];
+                    const unavailable = cost>m.reserves.points;
+                    card.disabled = unavailable || !!m.result;
+                    card.title = m.result ? '本局已结束' : (unavailable ? '兵力不足 · ' : '') +
+                        unitTypeName(card.dataset.type)+' · '+cost+' 点';
+                }
+            }
+
             help() {
                 const b = this.manager;
                 if (b.mission) {
-                    const where = b.mission.cars ? '在护送圈或前方铁路增援' : b.mission.sites ? '向断电站一侧投放工兵' : '闸门开启后抢占厂院';
-                    ui('statusHelp').textContent = (b.mission.result ? '点再战重置本局' : where) +
-                        (b.isBattleActive ? ' · 点任务栏定位' : b.autoStart ? ' · 投兵即战' : ' · 自由布阵');
+                    ui('statusHelp').textContent = b.mission.result ? '点再战重置本局' :
+                        this.savedView ? '拖动或缩放看战场 · 点任务栏定位' :
+                        b.isPaused ? '暂停补兵 · 继续后行动' :
+                        !b.isBattleActive && !b.autoStart ? '自由布阵 · 点开战或观战开始' :
+                        b.autoReinforce ? '投兵后可观战 · 援军只用新补给' : '补给存入兵力 · 自行投放增援';
                     return;
                 }
                 const start = b.isBattleActive ? (b.isPaused ? '暂停补兵 · 继续后行动' : '随时增援 · S 查看协同') :
@@ -10416,6 +10632,8 @@ permalink: /sandbox_war_game.html
             }
 
             configure(scenario) {
+                this.supplyKey = null;
+                this.supply();
                 // 阵营名跟随固定图例，近景不会裁掉角落里的字。
                 const sideMap = {
                     'ussr_vs_germany': ['苏军', '德军'],
@@ -10483,13 +10701,21 @@ permalink: /sandbox_war_game.html
                             this.portraits.set(key, portrait);
                         }
                     }
+                    if (this.manager.mission) {
+                        const cost = document.createElement('span');
+                        cost.className = 'call-cost';
+                        cost.textContent = CALL_COST[type];
+                        cost.setAttribute('aria-label',cost.textContent+' 点兵力');
+                        button.appendChild(cost);
+                    }
                     button.firstChild.appendChild(this.portraits.get(key));
                     button.onclick = () => this.select(this.type === type ? null : type);
                     cards.appendChild(button);
                 }
                 ui('teamToggle').dataset.team = this.team;
                 ui('teamToggle').textContent = this.team === 'ally' ? '友军 ⇄' : '敌军 ⇄';
-                ui('pageIndicator').textContent = (this.page + 1) + ' / ' + this.pages;
+                this.afford();
+                ui('pageIndicator').textContent = this.manager.mission && this.pages<2 ? '' : (this.page + 1) + ' / ' + this.pages;
                 ui('nextUnits').disabled = ui('prevUnits').disabled = this.pages < 2;
             }
 
@@ -10505,6 +10731,7 @@ permalink: /sandbox_war_game.html
                     this.hint('本局已结束 · 点再战重置');
                     return;
                 }
+                if (type && this.savedView) this.watch(false);
                 this.manager.clearFocus();
                 this.type = type;
                 this.camera.port.classList.toggle('placing', !!type);
@@ -10534,7 +10761,8 @@ permalink: /sandbox_war_game.html
                     this.previewUnit = u;
                     const action = this.manager.isPaused ? '继续后行动' : this.manager.isBattleActive ? '立即增援' :
                         this.manager.autoStart ? '双方到齐即战' : '自由布阵';
-                    this.prompt = unitTypeName(type) + ' · 点击虚线区内的空地投放 · ' + action;
+                    this.prompt = this.manager.mission ? unitTypeName(type)+' · '+CALL_COST[type]+' 点 · 点虚线区内的空地' :
+                        unitTypeName(type) + ' · 点击虚线区内的空地投放 · ' + action;
                 }
                 ghost.style.width = this.width + 'px';
                 ghost.style.height = this.height + 'px';
@@ -10562,7 +10790,9 @@ permalink: /sandbox_war_game.html
                 const z = this.zone, w = this.width, h = this.height;
                 const x = p.x - w/2, y = p.y - h/2;
                 let reason = '';
-                if (x < z.x || y < z.y || x+w > z.x+z.w || y+h > z.y+z.h) reason = '超出可投放区域';
+                const reserves = this.manager.mission?.reserves;
+                if (reserves && CALL_COST[this.type]>reserves.points) reason = '兵力不足';
+                else if (x < z.x || y < z.y || x+w > z.x+z.w || y+h > z.y+z.h) reason = '超出可投放区域';
                 else if (this.manager.collidesWithObstacle(x, y, w, h)) reason = '此处有掩体';
                 else if (this.type==='cover' && this.manager.mission) {
                     const m = this.manager.mission;
@@ -10601,6 +10831,14 @@ permalink: /sandbox_war_game.html
                 const unit = new UNIT_CLASSES[this.type](x, y, this.team, UNIT_PRESETS[this.type].health);
                 unit.angle = unit.desiredAngle = this.angle;
                 this.manager.addUnit(unit);
+                const r = this.manager.mission?.reserves;
+                if (r) {
+                    r.points -= CALL_COST[this.type];
+                    this.supply();
+                    if (r.points<CALL_COST[this.type] || (this.manager.autoReinforce && this.manager.isBattleActive && !this.manager.isPaused)) {
+                        this.select(null);
+                    }
+                }
                 this.camera.mini.paint();
                 if (this.manager.autoStart && !this.manager.isBattleActive && this.manager.units.some(u => u.team !== unit.team && !u.isDead())) {
                     toggleBattle();
@@ -10656,6 +10894,12 @@ permalink: /sandbox_war_game.html
             }
             ui('missionBrief').onclick = () => choose(b.worksMode);
             ui('missionFocus').onclick = locate;
+            ui('watchBtn').onclick = () => deployment.watch(!deployment.savedView);
+            ui('reserveMode').onclick = () => {
+                b.autoReinforce = !b.autoReinforce;
+                deployment.supply();
+                deployment.help();
+            };
         }
 
         function toggleBattle() {
