@@ -310,7 +310,8 @@ permalink: /sandbox_war_game.html
         }
 
         .terrain-canvas,
-        .decor-canvas {
+        .decor-canvas,
+        .effect-canvas {
             position: absolute;
             top: 0;
             left: 0;
@@ -321,6 +322,14 @@ permalink: /sandbox_war_game.html
         }
         .terrain-canvas { z-index: 0; }
         .decor-canvas   { z-index: 1; }
+        #scarCanvas { z-index: 2; }
+        #hazeCanvas { z-index: 8; }
+        #lightCanvas { z-index: 16; }
+        .battlefield:is(.paused,.low-motion) :is(.projectile,.projectile *,.drone-lock),
+        .battlefield:is(.paused,.low-motion) .projectile::after { animation-play-state: paused; }
+        .battlefield.low-motion .arrival { animation: none; }
+        .effect-option::after { content: '关'; margin-left: 8px; color: var(--soft); }
+        .effect-option[aria-pressed=true]::after { content: '开'; color: var(--pixel-accent); }
 
         #debugPathLayer {
             position: absolute;
@@ -1315,10 +1324,17 @@ permalink: /sandbox_war_game.html
 
         .projectile.ally { --shot-core: #d7f4ff; --shot-edge: #4fb8ef; }
         .projectile.enemy { --shot-core: #ffe0ba; --shot-edge: #ef6b4f; }
-        .projectile-bullet { border-radius: 1px; }
-        .projectile-bullet::after { content: ''; position: absolute; width: 2px; height: 7px; left: 50%; top: 100%; margin-left: -1px; background: color-mix(in srgb, var(--shot-edge) 72%, transparent); }
-        .projectile-shell { border-radius: 50%; box-shadow: 0 0 0 1px #342719, 0 0 8px var(--shot-edge); }
-        .projectile-shell::before { content: ''; position: absolute; width: 2px; height: 2px; left: 1px; top: 1px; background: #fff3c4; }
+        .projectile-bullet, .projectile-shell {
+            background: #fffac9;
+            border: 0;
+            border-radius: 35%;
+            box-shadow: 0 0 3px #f9972b, 0 0 6px #ffbd47;
+        }
+        .projectile-shell { border: 1px solid #ffbc58; border-radius: 50%; }
+        .projectile-bullet::after, .projectile-shell::after {
+            content: ''; position: absolute; width: 2px; height: 4px; left: 50%; top: 100%;
+            margin-left: -1px; background: var(--shot-edge);
+        }
         .projectile-rocket { border-radius: 2px 2px 0 0; box-shadow: 0 0 0 1px #352018, 0 0 9px var(--shot-edge); }
         .projectile-rocket::before { content: ''; position: absolute; width: 6px; height: 6px; left: 50%; top: 100%; transform: translateX(-50%); background: #ffb33a; clip-path: polygon(50% 100%, 0 0, 33% 17%, 50% 0, 67% 17%, 100% 0); }
         .projectile-arrow { width: 2px !important; border: 0; border-radius: 0; box-shadow: 0 0 2px #2f1d10; }
@@ -1435,41 +1451,6 @@ permalink: /sandbox_war_game.html
         .drone-lock::after { bottom: -6px; }
         @keyframes lockPulse { from { transform: scale(.8); opacity: .6; } to { transform: scale(1.14); opacity: 1; } }
 
-        /* 子弹命中: 小特效 (子弹多了不混乱) */
-        .impact {
-            position: absolute;
-            width: 8px; height: 8px;
-            margin-left: -4px; margin-top: -4px;
-            border: 2px solid #ffd166;
-            background: #e85b36;
-            box-shadow: 0 0 5px #ff9f43;
-            animation: impactFlash 0.22s steps(3, end) forwards;
-            pointer-events: none;
-            z-index: 20;
-        }
-        .impact::before, .impact::after { content: ''; position: absolute; background: #fff3b0; display: none; }
-        .impact .impact-spark { position: absolute; width: 4px; height: 4px; background: #ffd166; display: none; }
-        .impact .s1 { left: -8px; top: -4px; } .impact .s2 { right: -8px; top: 1px; }
-        .impact .s3 { left: 1px; bottom: -8px; } .impact .s4 { right: -4px; top: -8px; }
-        /* 大爆炸: 仅导弹击中(弹道/巡航) + 单位阵亡 使用 (18px + 十字 + 火星) */
-        .impact.impact-missile, .impact.impact-drone, .impact.impact-big {
-            width: 18px; height: 18px;
-            margin-left: -9px; margin-top: -9px;
-            border-width: 3px;
-            box-shadow: 0 0 0 3px rgba(91, 48, 24, .48), 0 0 12px #ff9f43;
-            animation: impactFlash 0.3s steps(3, end) forwards;
-        }
-        .impact.impact-missile::before, .impact.impact-missile::after,
-        .impact.impact-drone::before, .impact.impact-drone::after,
-        .impact.impact-big::before, .impact.impact-big::after { display: block; }
-        .impact.impact-missile::before, .impact.impact-drone::before, .impact.impact-big::before { width: 6px; height: 18px; left: 3px; top: -3px; }
-        .impact.impact-missile::after, .impact.impact-drone::after, .impact.impact-big::after { width: 18px; height: 6px; left: -3px; top: 3px; }
-        .impact.impact-missile .impact-spark, .impact.impact-drone .impact-spark, .impact.impact-big .impact-spark { display: block; }
-        .impact.impact-arrow { width: 10px; height: 10px; margin-left: -5px; margin-top: -5px; border-width: 2px; background: #d8d0b7; box-shadow: 0 0 0 2px rgba(74, 47, 27, .45); }
-        .impact.impact-arrow::before, .impact.impact-arrow::after { display: none; }
-        .impact.impact-melee { width: 9px; height: 9px; margin-left: -5px; margin-top: -5px; background: #dceff0; border-color: #8bb4b7; box-shadow: 0 0 5px #e6ffff; }
-        .impact.impact-stone { background: #786f61; border-color: #c3b394; box-shadow: 0 0 0 2px rgba(65, 54, 42, .4); }
-
         .obstacle {
             box-sizing: border-box;
             position: absolute;
@@ -1501,12 +1482,6 @@ permalink: /sandbox_war_game.html
             right: 10%;
             bottom: 24%;
         }
-
-        @keyframes impactFlash {
-            from { transform: scale(0.55); opacity: 1; }
-            to { transform: scale(1.8); opacity: 0; }
-        }
-
 
         /* ---------- 单位图鉴抽屉 ---------- */
         #codexDrawer {
@@ -1717,6 +1692,9 @@ permalink: /sandbox_war_game.html
             <div class="battlefield" id="battlefield">
                 <canvas class="terrain-canvas" id="terrainCanvas"></canvas>
                 <canvas class="decor-canvas" id="decorCanvas"></canvas>
+                <canvas class="effect-canvas" id="scarCanvas" aria-hidden="true"></canvas>
+                <canvas class="effect-canvas" id="hazeCanvas" aria-hidden="true"></canvas>
+                <canvas class="effect-canvas" id="lightCanvas" aria-hidden="true"></canvas>
                 <svg id="debugPathLayer" xmlns="http://www.w3.org/2000/svg"></svg>
                 <svg id="synergyLayer" xmlns="http://www.w3.org/2000/svg"></svg>
                 <div id="deployZone" hidden></div>
@@ -1756,6 +1734,8 @@ permalink: /sandbox_war_game.html
             <button class="danger" id="clearUnits">清空兵力</button>
             <button id="pathsBtn" onclick="battlefieldManager.toggleDebugPaths()" aria-pressed="false">调试路线 (D)</button>
             <button id="linksBtn" onclick="battlefieldManager.toggleSynergy()" aria-pressed="false">协同链 (S)</button>
+            <button id="motionBtn" class="effect-option" aria-pressed="false">减少动效</button>
+            <button id="soundBtn" class="effect-option" aria-pressed="false">战场音效</button>
         </div>
         <div class="diagnostics">
             友军点值 <span id="allyPoints">0</span> · 敌军点值 <span id="enemyPoints">0</span> · <span id="fpsValue">0</span> FPS
@@ -2710,7 +2690,7 @@ permalink: /sandbox_war_game.html
                 } else {
                     this.cannon(body, gun, spread, kick, moving);
                 }
-                if (age < .55) this.discharge(gun, age);
+                if (age < .55 && !battlefieldManager.effects.reduced) this.discharge(gun, age);
             }
 
             // 射手和装填手共享一个反坦克组。头盔与上臂保留阵营色，枪筒随目标转向。
@@ -2881,7 +2861,7 @@ permalink: /sandbox_war_game.html
                 this.rect(aerialX-1, aerialY-9, 3, 2, hi);
                 const length = 35 - Math.round(5*kick);
                 this.barrel(gun, 11, length, 5, 7);
-                if (health < .5) {
+                if (health < .5 && !battlefieldManager.effects.reduced) {
                     for (let i = 0; i < 3; i++) {
                         const v = (t*1.3+i/3)%1;
                         this.rect(-15*Math.cos(a)-v*9, -11*Math.sin(a)-10-v*17, 5+i, 5+i, '#342f2ac0');
@@ -3054,6 +3034,8 @@ permalink: /sandbox_war_game.html
 
                 this.element.innerHTML = this.getDisplayMarkup();
                 this.bodyElement = this.element.querySelector('.unit-body');
+                this.hpFill = this.element.querySelector('.hp-fill');
+                this.shownHealth = this.shownAngle = undefined;
                 if (FIELD_TYPES.includes(this.type)) {
                     this.model = new FieldModel(this.bodyElement.querySelector('canvas'), this.type, this.team);
                     this.model.draw(this.angle, this.angle);
@@ -3162,11 +3144,15 @@ permalink: /sandbox_war_game.html
                 if (this.bodyElement) {
                     // 无朝向载具恒定朝上：甲板导弹永远竖直, 发射特效也恒向上
                     const bodyAngle = this.fixedHeading ? 0 : this.angle;
-                    this.bodyElement.style.setProperty('--angle', `${bodyAngle}deg`);
+                    if (bodyAngle !== this.shownAngle) {
+                        this.bodyElement.style.setProperty('--angle', bodyAngle + 'deg');
+                        this.shownAngle = bodyAngle;
+                    }
                 }
 
-                const hpFill = this.element.querySelector('.hp-fill');
-                if (hpFill) {
+                const hpFill = this.hpFill;
+                if (hpFill && this.shownHealth !== this.health) {
+                    this.shownHealth = this.health;
                     this.element.classList.toggle('wounded', this.health < this.maxHealth);
                     hpFill.style.width = this.getHealthPercent() + '%';
                     hpFill.style.background = this.getHealthPercent() < 35 ? '#e74c3c' : '#2ecc71';
@@ -3593,10 +3579,17 @@ permalink: /sandbox_war_game.html
                 this.setDesiredAngle(this.getAngleTo(target));
             }
 
+            // 战场尺寸固定到换图，缩放和转屏只改镜头。避免每个单位在同帧反复强制 DOM 布局。
+            get movementLimits() {
+                if (!this.bounds) {
+                    const stage = document.getElementById('battlefield'), size = this.getSize();
+                    this.bounds = {maxX: stage.offsetWidth - size, maxY: stage.offsetHeight - size};
+                }
+                return this.bounds;
+            }
+
             clampTarget() {
-                const battlefield = document.getElementById('battlefield');
-                const maxX = battlefield.offsetWidth - this.getSize();
-                const maxY = battlefield.offsetHeight - this.getSize();
+                const {maxX, maxY} = this.movementLimits;
 
                 this.targetX = Math.max(0, Math.min(maxX, this.targetX));
                 this.targetY = Math.max(0, Math.min(maxY, this.targetY));
@@ -3724,9 +3717,7 @@ permalink: /sandbox_war_game.html
                 const perpY = dx / dist;
 
                 const now = Date.now();
-                const bf = document.getElementById('battlefield');
-                const maxX = bf.offsetWidth - this.getSize();
-                const maxY = bf.offsetHeight - this.getSize();
+                const {maxX, maxY} = this.movementLimits;
                 const nearEdge = this.x < 30 || this.x > maxX - 30 ||
                     this.y < 30 || this.y > maxY - 30;
                 if (now > this.flankBlockedUntil && (nearEdge || Math.random() < 0.02)) {
@@ -3810,9 +3801,7 @@ permalink: /sandbox_war_game.html
                     const rangeCorrection = (dist - range * 0.7) * 0.2;
                     const strafeDist = 32 + Math.random() * 22;
 
-                    const bf = document.getElementById('battlefield');
-                    const maxX = bf.offsetWidth - this.getSize();
-                    const maxY = bf.offsetHeight - this.getSize();
+                    const {maxX, maxY} = this.movementLimits;
                     let sX = Math.max(0, Math.min(maxX,
                         this.x + perpX * this.strafeDirection * strafeDist + (dx / dist) * rangeCorrection));
                     let sY = Math.max(0, Math.min(maxY,
@@ -3849,9 +3838,7 @@ permalink: /sandbox_war_game.html
                     const dx = this.x - target.x;
                     const dy = this.y - target.y;
                     const dist = Math.sqrt(dx * dx + dy * dy) || 1;
-                    const bf = document.getElementById('battlefield');
-                    const maxX = bf.offsetWidth - this.getSize();
-                    const maxY = bf.offsetHeight - this.getSize();
+                    const {maxX, maxY} = this.movementLimits;
                     // 撤退到尽可能远的位置
                     this.targetX = Math.max(0, Math.min(maxX, this.x + (dx / dist) * 220));
                     this.targetY = Math.max(0, Math.min(maxY, this.y + (dy / dist) * 220));
@@ -3866,9 +3853,7 @@ permalink: /sandbox_war_game.html
                 const now = Date.now();
                 if (this.lastMoveTime > 0 && now - this.lastMoveTime < this.moveCooldown) return;
 
-                const battlefield = document.getElementById('battlefield');
-                const maxX = battlefield.offsetWidth - this.getSize();
-                const maxY = battlefield.offsetHeight - this.getSize();
+                const {maxX, maxY} = this.movementLimits;
 
                 const angle = Math.random() * Math.PI * 2;
                 const moveDistance = 55 + Math.random() * 65;
@@ -4101,9 +4086,9 @@ permalink: /sandbox_war_game.html
                         this.y = ny;
                     }
                     // 边界检查
-                    const battlefield = document.getElementById('battlefield');
-                    this.x = Math.max(0, Math.min(battlefield.offsetWidth - mySize, this.x));
-                    this.y = Math.max(0, Math.min(battlefield.offsetHeight - mySize, this.y));
+                    const {maxX, maxY} = this.movementLimits;
+                    this.x = Math.max(0, Math.min(maxX, this.x));
+                    this.y = Math.max(0, Math.min(maxY, this.y));
                 }
             }
 
@@ -5353,13 +5338,19 @@ permalink: /sandbox_war_game.html
                     this.element.innerHTML = '<i class="missile-plume"></i>';
                 }
                 this.updateVisual();
+                this.originX = this.renderX;
+                this.originY = this.renderY;
             }
 
             hitsCover(fromX, fromY, toX = this.x, toY = this.y) {
                 const nav = battlefieldManager.navigation;
-                if (!nav) return battlefieldManager.collidesWithObstacle(this.x, this.y, 8, 8);
+                if (!nav) {
+                    this.struckCover = battlefieldManager.collidesWithObstacle(this.x, this.y, 8, 8);
+                    return this.struckCover;
+                }
                 const hit = nav.shotHit(fromX, fromY, toX, toY);
                 if (hit === Infinity) return false;
+                this.struckCover = true;
                 // 弹着点停在最先撞到的墙面，避免一步越过掩体后才计算溅射。
                 this.x = fromX + (toX - fromX) * hit;
                 this.y = fromY + (toY - fromY) * hit;
@@ -5559,6 +5550,7 @@ permalink: /sandbox_war_game.html
 
             // 尾迹: 弹道导弹冒浓密烟团(火箭), 巡航导弹拖细长冷凝尾迹(喷气)
             emitTrail(deltaTime) {
+                if (battlefieldManager.effects.reduced) return;
                 if (this.visual !== 'missile' && this.visual !== 'drone') return;
                 const isDrone = this.visual === 'drone';
                 // 加速段喷得更密, 尾迹更连贯
@@ -5615,13 +5607,7 @@ permalink: /sandbox_war_game.html
 
             createImpact(x, y) {
                 camera.mini.impact(x, y);
-                const impact = document.createElement('div');
-                impact.className = `impact impact-${this.visual} ${this.team}`;
-                impact.innerHTML = '<i class="impact-spark s1"></i><i class="impact-spark s2"></i><i class="impact-spark s3"></i><i class="impact-spark s4"></i>';
-                impact.style.left = x + 'px';
-                impact.style.top = y + 'px';
-                document.getElementById('battlefield').appendChild(impact);
-                setTimeout(() => impact.remove(), 260);
+                battlefieldManager.effects.impact(this, x, y, this.struckCover);
             }
 
             remove() {
@@ -5691,7 +5677,7 @@ permalink: /sandbox_war_game.html
                     block('ruin', 924, 45, 99, 77, 'ruin'),
                     block('ruin', 61, 164, 94, 86, 'ruin'), block('plant', 248, 154, 132, 112),
                     block('mill', 442, 126, 92, 82), block('shed', 442, 232, 92, 78),
-                    block('mill', 612, 139, 145, 86), block('ruin', 618, 270, 141, 46, 'ruin'),
+                    block('mill', 612, 139, 145, 86), { ...block('ruin', 618, 270, 141, 46, 'ruin'), smolder: true },
                     block('shed', 806, 169, 50, 93), block('mill', 940, 177, 115, 77),
                     block('gate', 255, 292, 44, 12, 'wall'), block('gate', 682, 247, 39, 10, 'wall'),
                     // 集结点、主街和路障。路心留直射线，车体残骸挡住南侧街沿。
@@ -5699,7 +5685,7 @@ permalink: /sandbox_war_game.html
                     block('bags', 152, 422, 46, 13, 'wall'), block('bags', 896, 296, 50, 13, 'wall'),
                     block('bags', 343, 415, 54, 14, 'wall'), block('bags', 706, 406, 48, 14, 'wall'),
                     block('wreck', 523, 389, 44, 21, 'ruin'),
-                    block('ruin', 61, 465, 92, 47, 'ruin'), block('stores', 267, 428, 47, 36),
+                    { ...block('ruin', 61, 465, 92, 47, 'ruin'), smolder: true }, block('stores', 267, 428, 47, 36),
                     block('gate', 452, 448, 79, 14, 'wall'), block('stores', 609, 419, 46, 36),
                     block('gate', 782, 436, 56, 14, 'wall'), block('ruin', 940, 422, 78, 35, 'ruin'),
                     // 货场。双轨沿斜线穿过全图，停放车厢占用下方支线。
@@ -7178,6 +7164,22 @@ permalink: /sandbox_war_game.html
                 panel(x-3,y-31,7,6,'#b14d2c');
                 panel(x-3,y-24,7,5,'#293632');
             }
+            // 厂区薄雾与边缘阴影只画在地表，保留单位和阵营标记的对比度。
+            const {w,h} = renderer;
+            const wash = ctx.createLinearGradient(0,0,w,h);
+            wash.addColorStop(0,'#ffd18228');
+            wash.addColorStop(.52,'#85533604');
+            wash.addColorStop(1,'#24343940');
+            ctx.fillStyle = wash;
+            ctx.fillRect(0,0,w,h);
+            ctx.save();
+            ctx.scale(w,h);
+            const shadeEdge = ctx.createRadialGradient(.5,.5,.26,.5,.5,.72);
+            shadeEdge.addColorStop(0,'#28242100');
+            shadeEdge.addColorStop(1,'#28242161');
+            ctx.fillStyle = shadeEdge;
+            ctx.fillRect(0,0,1,1);
+            ctx.restore();
         }
 
         // ── v3.0 战场地图绘制器 ──
@@ -7770,6 +7772,579 @@ permalink: /sandbox_war_game.html
             }
         }
 
+        // 音效由发弹、命中和击毁事件触发。用户主动开启后才创建音频上下文。
+        class BattleSound {
+            constructor(button) {
+                this.enabled = false;
+                this.voices = new Set();
+                this.last = new Map();
+                button.disabled = !window.AudioContext;
+                button.onclick = async () => {
+                    try {
+                        if (!this.audio) this.init();
+                        this.enabled = !this.enabled;
+                        if (this.enabled) await this.audio.resume();
+                        else this.silence();
+                    } catch {
+                        this.enabled = false;
+                        button.disabled = true;
+                        button.textContent = '音效不可用';
+                    }
+                    button.setAttribute('aria-pressed', this.enabled);
+                };
+            }
+
+            init() {
+                const c = this.audio = new AudioContext();
+                this.output = c.createGain();
+                this.output.gain.value = .21;
+                this.output.connect(c.destination);
+                this.sounds = {};
+                // 各合成一次。短噪声模拟破空，低频扫音和延迟衰减模拟炮声的尾音。
+                for (const [kind, seconds, hz, noise, tone] of [
+                    ['rifle', .21, 182, .74, .24], ['gun', .78, 93, .53, .68],
+                    ['strike', .14, 760, .45, .26], ['boom', 1.12, 72, .64, .62]
+                ]) {
+                    const b = c.createBuffer(1, Math.ceil(c.sampleRate * seconds), c.sampleRate);
+                    const channel = b.getChannelData(0);
+                    let seed = 937, low = 0, phase = 0;
+                    for (let i = 0; i < channel.length; i++) {
+                        const t = i / c.sampleRate, age = t / seconds;
+                        seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+                        const white = seed / 2147483648 - 1;
+                        low += (white - low) * (hz < 100 ? .11 : .48);
+                        phase += 2 * Math.PI * hz * (.65 + 1.8 * Math.exp(-t*51)) / c.sampleRate;
+                        const attack = white * Math.exp(-t*130) + 2.4 * low * Math.exp(-age*5);
+                        const echo = i - Math.round(c.sampleRate * .091);
+                        channel[i] = noise * attack + tone * Math.sin(phase) * Math.exp(-age*8)
+                            + (echo >= 0 ? channel[echo] * .18 : 0);
+                    }
+                    this.sounds[kind] = b;
+                }
+            }
+
+            play(kind, x, y) {
+                if (!this.enabled || document.hidden || this.voices.size >= 12) return;
+                const c = this.audio, now = c.currentTime;
+                if (now - (this.last.get(kind) ?? -1) < (kind === 'rifle' ? .06 : .085)) return;
+                this.last.set(kind, now);
+                const s = c.createBufferSource(), gain = c.createGain(), pan = c.createStereoPanner();
+                s.buffer = this.sounds[kind];
+                const view = camera.visible;
+                pan.pan.value = clamp((x-camera.x) / view.w * 1.7, -.9, .9);
+                gain.gain.value = 1 / (1 + Math.hypot((x-camera.x)/view.w, (y-camera.y)/view.h)*2);
+                s.playbackRate.value = .94 + (Math.floor(x+y) % 7) * .02;
+                s.connect(gain).connect(pan).connect(this.output);
+                this.voices.add(s);
+                s.onended = () => this.voices.delete(s);
+                s.start();
+            }
+
+            silence() {
+                for (const s of this.voices) s.stop();
+                this.voices.clear();
+                this.last.clear();
+            }
+        }
+
+        // 地表永久痕迹、单位下方的烟尘、上方的瞬时火光各占一层。全部使用战场坐标。
+        class BattleEffects {
+            constructor(manager) {
+                this.manager = manager;
+                this.scars = ui('scarCanvas').getContext('2d');
+                this.haze = ui('hazeCanvas').getContext('2d');
+                this.light = ui('lightCanvas').getContext('2d');
+                this.sound = new BattleSound(ui('soundBtn'));
+                this.halo = this.sprite(64, c => {
+                    const g = c.createRadialGradient(0,0,0,0,0,32);
+                    g.addColorStop(0, '#fff3a7');
+                    g.addColorStop(.24, '#ffb333ae');
+                    g.addColorStop(.55, '#ff801546');
+                    g.addColorStop(1, '#ff681000');
+                    c.fillStyle = g;
+                    c.fillRect(-32,-32,64,64);
+                });
+                this.clouds = [
+                    ['#2a2524','#403935','#61564b'], ['#514b43','#796e60','#a49680'],
+                    ['#8c7254','#ba9e77','#e8d0a2'], ['#aaa69b','#c9c5b3','#e9e3cd']
+                ].map(palette => this.sprite(24, c => {
+                    // 层叠的硬边烟团随风上升，缩放时保留像素轮廓。
+                    for (const [x,y,w,h,k] of [[-8,-4,16,12,0],[-10,-2,5,7,0],[-6,5,10,5,0],
+                        [-6,-8,12,10,1],[3,-4,7,8,1],[-9,-5,9,10,1],[-5,1,7,5,1],
+                        [-4,-10,7,4,2],[-8,-7,7,4,2],[5,-5,3,2,2]]) {
+                        c.fillStyle = palette[k];
+                        c.fillRect(x,y,w,h);
+                    }
+                }));
+                const preference = matchMedia('(prefers-reduced-motion: reduce)');
+                this.reduced = preference.matches;
+                const toggle = ui('motionBtn');
+                toggle.setAttribute('aria-pressed', this.reduced);
+                manager.battlefield.classList.toggle('low-motion', this.reduced);
+                toggle.onclick = () => {
+                    this.reduced = !this.reduced;
+                    toggle.setAttribute('aria-pressed', this.reduced);
+                    manager.battlefield.classList.toggle('low-motion', this.reduced);
+                    if (this.reduced) manager.battlefield.querySelectorAll('.smoke-puff,.contrail').forEach(el => el.remove());
+                    if (manager.isBattleActive) this.paint(manager.elapsed);
+                    else this.idle(this.finished);
+                };
+            }
+
+            sprite(size, draw) {
+                const canvas = document.createElement('canvas');
+                canvas.width = canvas.height = size;
+                const c = canvas.getContext('2d');
+                c.translate(size/2,size/2);
+                draw(c);
+                return canvas;
+            }
+
+            reset(scenario) {
+                this.stop();
+                this.hasLight = false;
+                this.sound.silence();
+                this.manager.battlefield.classList.remove('paused');
+                this.bursts = [];
+                this.tracks = [];
+                this.fires = [];
+                this.seed = 12345;
+                this.breeze = 0;
+                this.tail = 0;
+                this.finished = false;
+                this.w = camera.w;
+                this.h = camera.h;
+                for (const c of [this.scars, this.haze, this.light]) {
+                    c.canvas.width = this.w;
+                    c.canvas.height = this.h;
+                    c.imageSmoothingEnabled = false;
+                }
+                this.plant = scenario.obstacles.find(o => o.art === 'plant');
+                this.wreck = scenario.obstacles.find(o => o.art === 'wreck');
+                this.ruins = scenario.obstacles.filter(o => o.smolder);
+                this.river = scenario.terrain.type === 'river';
+                this.idle(false);
+            }
+
+            // 与对局随机数隔离，改粒子数量不会改变选敌、散布或伤害。
+            random() {
+                this.seed = (Math.imul(this.seed,1664525) + 1013904223) >>> 0;
+                return this.seed / 4294967296;
+            }
+
+            stop() {
+                cancelAnimationFrame(this.raf);
+                this.raf = 0;
+            }
+
+            // 布阵时只有烟囱和旧车火苗。停火后让最后一发、余火和车辙自然消退。
+            idle(finished) {
+                this.stop();
+                this.finished = finished;
+                const start = performance.now(), base = this.breeze, tail = this.tail;
+                let last = -Infinity;
+                const frame = now => {
+                    const dt = (now - start) / 1000;
+                    const settling = finished && tail+dt < 18 && !this.reduced;
+                    if (now - last >= (settling ? 40 : 100)) {
+                        last = now;
+                        if (finished) {
+                            this.tail = this.reduced ? 18 : Math.min(18, tail+dt);
+                            if (this.tail >= 1.2 && camera.mini.contacts.size) {
+                                camera.mini.contacts.clear();
+                                camera.mini.paint();
+                            }
+                        } else this.breeze = base + dt;
+                        this.paint(this.manager.elapsed + this.tail);
+                    }
+                    if (!this.reduced && (this.plant || settling)) this.raf = requestAnimationFrame(frame);
+                };
+                frame(start);
+            }
+
+            add(kind, x, y, angle, size, life) {
+                if (this.bursts.length >= 128) this.bursts.shift();
+                this.bursts.push({kind, x, y, angle, size, life, at: this.manager.elapsed, seed: this.random()*6.28});
+            }
+
+            launch(p) {
+                if (!['bullet','shell','rocket'].includes(p.visual)) return;
+                const small = p.visual === 'bullet', rocket = p.visual === 'rocket';
+                const size = small ? 6 : rocket ? 12 : p.source.type === 'artillery' ? 21 : 17;
+                const angle = p.muzzle || !p.target ? Math.atan2(p.dirY,p.dirX) :
+                    Math.atan2(p.target.y+p.target.getSize()/2-p.y, p.target.x+p.target.getSize()/2-p.x);
+                this.add('flash',p.renderX,p.renderY,angle,size,small ? .18 : .58);
+                this.sound.play(small ? 'rifle' : 'gun',p.renderX,p.renderY);
+            }
+
+            impact(p, x, y, cover) {
+                const heavy = ['shell','rocket','missile','drone'].includes(p.visual);
+                const size = heavy ? (p.visual === 'missile' || p.visual === 'drone' ? 33 :
+                    p.source.type === 'artillery' ? 22 : 15) : p.visual === 'stone' ? 11 : 6;
+                const steel = !cover && ['tank','vehicle'].includes(p.target?.armorType);
+                const cold = ['arrow','melee','stone'].includes(p.visual);
+                const kind = this.river ? 'spray' : cold ? 'dust' : heavy ? 'blast' : steel ? 'spark' : 'hit';
+                this.add(kind,x,y,Math.atan2(p.dirY,p.dirX),size,heavy ? 1.25 : .42);
+                if (!cold) this.sound.play(heavy ? 'boom' : 'strike',x,y);
+                if (!this.river && (heavy || cover)) this.mark(x,y,size*(steel ? .24 : .42),cover);
+            }
+
+            loss(unit) {
+                const x = unit.x + unit.getSize()/2, y = unit.y + unit.getSize()/2;
+                const angle = (unit.angle-90)*Math.PI/180;
+                if (this.river) {
+                    this.add('spray',x,y,angle,19,1.1);
+                    return;
+                }
+                const vehicle = unit.armorType === 'tank' || unit.armorType === 'vehicle';
+                if (!vehicle) {
+                    this.add('dust',x,y,angle,8,.55);
+                    this.debris(x,y,angle);
+                    return;
+                }
+                this.mark(x,y,11,false);
+                this.hulk(unit,x,y,angle);
+                this.add('blast',x,y,angle,26,1.4);
+                this.sound.play('boom',x,y);
+                if (this.fires.length >= 18) this.fires.shift();
+                this.fires.push({x,y,at:this.manager.elapsed,life:unit.armorType === 'tank' ? 14 : 9,seed:this.random()*6});
+            }
+
+            move(unit) {
+                if (this.river) return;
+                const x = unit.x + unit.getSize()/2, y = unit.y + unit.getSize()/2;
+                const prev = unit.trackPoint;
+                if (prev && Math.hypot(x-prev.x,y-prev.y) < 4) return;
+                unit.trackPoint = {x,y};
+                if (!prev || Math.hypot(x-prev.x,y-prev.y) > 10) return;
+                const angle = Math.atan2(y-prev.y,x-prev.x);
+                const tx = x - 8*Math.cos(angle), ty = y - 8*Math.sin(angle);
+                if (this.tracks.length >= 640) this.tracks.shift();
+                this.tracks.push({x:tx,y:ty,angle,at:this.manager.elapsed});
+                if (!this.reduced && this.random() < .47) this.add('tail',tx,ty,angle,7,.68);
+            }
+
+            // 弹坑、砖屑和烧毁的器材直接印到一张底图上，终局保留，重置清空。
+            mark(x,y,r,cover) {
+                const c = this.scars;
+                c.save();
+                c.translate(Math.round(x),Math.round(y));
+                c.scale(1,.67);
+                // 新弹坑落在已有的残骸和焦痕下，密集齐射也能看清车体。
+                c.globalCompositeOperation = 'destination-over';
+                c.rotate((this.random()-.5)*.8);
+                r *= .82 + this.random()*.32;
+                for (const [k,dy,color] of [[.45,-1,'#27211dda'],[.76,-.8,'#392c24db'],
+                    [.95,-.5,'#694831d1'],[1,1,'#c89d6da8']]) {
+                    c.fillStyle = color;
+                    const w = Math.max(1,Math.round(r*k));
+                    c.fillRect(-w,dy-w*.5,w*2,w);
+                    c.fillRect(-w*.68,dy-w*.83,w*1.36,w*1.66);
+                }
+                for (let i=0; i<14; i++) {
+                    const a = i*2.4, d = r*(.78+this.random()*1.34);
+                    const u = Math.round(d*Math.cos(a)), v = Math.round(d*Math.sin(a));
+                    const w = 1+Math.floor(this.random()*(cover ? 5 : 3));
+                    c.fillStyle = cover ? (i%2 ? '#915d42' : '#c29c72') : '#c7a6769c';
+                    c.fillRect(u,v-1,w,1);
+                    c.fillStyle = '#322b24a3';
+                    c.fillRect(u,v,w+1,2);
+                }
+                c.fillStyle = '#281f1958';
+                c.beginPath();
+                c.arc(0,0,r*1.32,0,Math.PI*2);
+                c.fill();
+                c.restore();
+            }
+
+            debris(x,y,a) {
+                const c = this.scars;
+                c.save();
+                c.translate(Math.round(x),Math.round(y));
+                c.rotate(a);
+                c.fillStyle = '#342a2077';
+                c.fillRect(-6,-2,13,6);
+                c.fillStyle = '#282824';
+                c.fillRect(-6,0,11,2);
+                c.fillRect(-3,-4,6,5);
+                c.fillStyle = '#827253';
+                c.fillRect(-2,-4,4,3);
+                c.fillRect(2,0,2,1);
+                c.restore();
+            }
+
+            hulk(unit,x,y,a) {
+                const c = this.scars;
+                const plate = (u,v,w,h,body,edge) => {
+                    c.fillStyle = '#201e1c';
+                    c.fillRect(u-1,v-1,w+2,h+2);
+                    c.fillStyle = body;
+                    c.fillRect(u,v,w,h);
+                    c.fillStyle = edge;
+                    c.fillRect(u,v,w,1);
+                };
+                c.save();
+                c.translate(Math.round(x),Math.round(y));
+                c.scale(1,.79);
+                c.rotate(a);
+                if (unit.armorType === 'tank') {
+                    for (const v of [-10,6]) {
+                        plate(-12,v,23,4,'#352f2a','#605749');
+                        c.fillStyle = '#151917';
+                        for (let i=-10; i<10; i+=4) c.fillRect(i,v+1,2,3);
+                    }
+                    plate(-10,-6,20,12,'#774630','#c68751');
+                    c.fillStyle = '#d37f39';
+                    c.fillRect(-8,4,7,1);
+                    plate(-8,-5,9,7,'#322b26','#725040');
+                    c.translate(3,-3);
+                    c.rotate(.45 + this.random()*.95);
+                    plate(3,-1,12,2,'#40352d','#976345');
+                    plate(-5,-5,10,9,'#603b28','#bf8351');
+                    plate(-3,-3,5,4,'#241f1d','#a05a34');
+                } else {
+                    c.rotate(-.27);
+                    plate(-9,-3,16,6,'#604536','#866954');
+                    plate(-2,-8,5,15,'#413832','#8f6849');
+                    plate(1,0,12,2,'#3a3430','#876047');
+                    plate(-5,7,9,3,'#312a25','#614e43');
+                }
+                c.restore();
+            }
+
+            glow(c,x,y,r,opacity) {
+                c.globalAlpha = opacity;
+                c.drawImage(this.halo,Math.round(x-r),Math.round(y-r),r*2,r*2);
+                c.globalAlpha = 1;
+            }
+
+            puff(x,y,r,color,opacity) {
+                const c = this.haze;
+                c.globalAlpha = opacity;
+                c.drawImage(this.clouds[color],Math.round(x-r),Math.round(y-r),Math.round(2*r),Math.round(2*r));
+                c.globalAlpha = 1;
+            }
+
+            // 烟柱沿同一风向弯曲，底部浓、顶部散。火舌以低帧率改变高度，保持像素形状。
+            plume(x,y,t,k,chimney = false) {
+                const clock = this.reduced ? 1.2 : t;
+                const n = this.reduced ? 4 : chimney ? 8 : 13;
+                const height = this.reduced ? 32 : chimney ? 64 : 79;
+                for (let i=0; i<n; i++) {
+                    const p = (i/n + clock*(chimney ? .34 : .39))%1;
+                    const u = x + (p*p*31 + Math.sin(i*1.7 + clock)*p*8)*k;
+                    const v = y - (height*p+5)*k;
+                    const alpha = (1-p)*k*(chimney ? .39 : .7);
+                    this.puff(u,v,(6+p*15)*k,chimney || p>.71 ? 1 : 0,alpha);
+                }
+            }
+
+            flame(x,y,t,k) {
+                const c = this.haze;
+                const tick = this.reduced ? 0 : Math.floor(t*10);
+                this.glow(c,x,y-5,31*k,this.reduced ? .36 : .82);
+                for (let i=0; i<7; i++) {
+                    const h = Math.round(k*(10 + 5*Math.sin(i*9.3+tick*1.4) + (3-Math.abs(i-3))*2.8));
+                    const u = Math.round(x+(i-3)*2.5*k), v = Math.round(y);
+                    c.fillStyle = '#be4117';
+                    c.fillRect(u,v-h*.72,4,h*.72+1);
+                    c.fillStyle = '#f7791d';
+                    c.fillRect(u+1,v-h*.82,3,h*.82);
+                    c.fillRect(u+2,v-h,2,h*.22);
+                    c.fillStyle = i%2 ? '#ffe25a' : '#ffa933';
+                    c.fillRect(u+1,v-h*.54,3,h*.56);
+                    if (i%3 === 1) {
+                        c.fillStyle = '#fff6b4';
+                        c.fillRect(u,v-h*.33,3,h*.33);
+                        c.fillStyle = '#ffc04e';
+                        c.fillRect(u+3,v-h-4,2,3);
+                    }
+                }
+                if (this.reduced) return;
+                for (let i=0; i<5; i++) {
+                    const p = (i*.39+t*(1+i*.054))%1;
+                    c.fillStyle = p<.45 ? '#ffe994' : '#ff9948';
+                    c.fillRect(Math.round(x+(Math.sin(i*7+p*3)*8+15*p*p)*k),Math.round(y-(12+p*29)*k),1,2);
+                }
+            }
+
+            burn(x,y,t,k,age) {
+                if (age < 1) this.plume(x,y-6*k,t,k*Math.min(1,(1-age)*3));
+                if (age < .64) this.flame(x,y,t,k*Math.min(1,(.66-age)*4));
+            }
+
+            drawTracks(t) {
+                const c = this.haze;
+                c.fillStyle = '#382b21';
+                for (const p of this.tracks) {
+                    const dx = Math.cos(p.angle), dy = Math.sin(p.angle);
+                    c.globalAlpha = .32*(1-(t-p.at)/16);
+                    for (const n of [-7,7]) {
+                        for (const m of [-1,1]) {
+                            c.fillRect(Math.round(p.x+n*dy+m*dx)-1,Math.round(p.y-n*dx+m*dy)-1,3,2);
+                        }
+                    }
+                }
+                c.globalAlpha = 1;
+            }
+
+            trail(p) {
+                const small = p.visual === 'bullet', rocket = p.visual === 'rocket';
+                if (!small && !rocket && p.visual !== 'shell') return;
+                const length = Math.min(small ? 16 : rocket ? 43 : 32, Math.hypot(p.renderX-p.originX,p.renderY-p.originY));
+                if (length < 2) return;
+                const c = this.light;
+                const a = Math.atan2(p.dirY,p.dirX);
+                c.save();
+                c.translate(p.renderX,p.renderY);
+                c.rotate(a);
+                if (rocket && !this.reduced) for (let i=1; i<=4; i++) {
+                    const d = length*i/4;
+                    this.puff(p.renderX-d*p.dirX,p.renderY-d*p.dirY,i+2,3,.54-i*.09);
+                }
+                c.fillStyle = '#f99c3285';
+                c.fillRect(-length,-1.5,length,3);
+                c.fillStyle = '#ffe197bd';
+                c.fillRect(-length*.8,-1,length*.8,2);
+                c.fillStyle = '#fffccf';
+                c.fillRect(-length*.48,-.5,length*.48,1);
+                c.restore();
+            }
+
+            flash(e,age) {
+                const c = this.light, s = e.size;
+                const f = age / (s < 9 ? .08 : .135);
+                if (f < 1) {
+                    const k = (1-f*.62)*s;
+                    c.save();
+                    c.translate(e.x,e.y);
+                    c.rotate(e.angle);
+                    this.glow(c,k*.36,0,k*2,.92);
+                    c.fillStyle = '#ffbd39';
+                    c.beginPath();
+                    for (const [x,y] of [[0,-.08],[.56,-.44],[.48,-.17],[1.23,0],[.5,.16],[.73,.47],[0,.13]]) {
+                        c.lineTo(k*x,k*y);
+                    }
+                    c.fill();
+                    c.fillStyle = '#fffed1';
+                    c.fillRect(0,-k*.105,k*.78,k*.21);
+                    c.restore();
+                }
+                if (s >= 9 && age > .07) {
+                    const p = age / e.life;
+                    this.puff(e.x+Math.cos(e.angle)*17*p,e.y+Math.sin(e.angle)*17*p-p*8,4+p*10,3,.51*(1-p));
+                }
+            }
+
+            burst(e,t) {
+                const {kind,x,y,size,angle,seed} = e;
+                const age = t-e.at, p = age/e.life, c = this.light;
+                const blast = kind === 'blast', spray = kind === 'spray';
+                if (this.reduced) {
+                    // 减少动效保留命中位置、弹迹与火源，去掉扩散、跳火和高亮闪烁。
+                    if (age < .2 && kind !== 'tail') {
+                        this.glow(c,x,y,size*1.25,.36);
+                        c.fillStyle = '#ffdb8cde';
+                        c.fillRect(x-2,y-2,5,4);
+                    }
+                    if (blast) this.puff(x,y-4,11,1,.62*(1-p));
+                    return;
+                }
+                if (kind === 'flash') return this.flash(e,age);
+                if (kind === 'tail') {
+                    this.puff(x-p*5*Math.cos(angle)+p*4,y-p*5*Math.sin(angle)-p*4,4+7*p,2,.4*(1-p));
+                    return;
+                }
+                // 短闪后抛出碎片，尘土向外扩散。轻武器与金属碰撞不生成大火球。
+                if (kind !== 'spark' && (age > .045 || kind === 'dust')) {
+                    const count = blast ? 8 : 3;
+                    for (let i=0; i<count; i++) {
+                        const a = i*2.4+seed, d = size*(.2+.92*Math.sqrt(p));
+                        this.puff(x+Math.cos(a)*d+9*p,y+Math.sin(a)*d*.56-p*size*.8,
+                            size*(.28+.59*p),spray ? 3 : blast && i%3 === 0 ? 1 : 2,(1-p)*.67);
+                    }
+                }
+                const f = age/(blast ? .32 : .15);
+                if (blast && f < 1) {
+                    const r = size*(.42+.74*Math.sqrt(f));
+                    // 冲击波先于悬尘掠过地面。
+                    const wave = this.haze;
+                    wave.strokeStyle = 'rgba(255,224,164,' + (1-f)*.52 + ')';
+                    wave.lineWidth = 2;
+                    wave.beginPath();
+                    wave.ellipse(x,y,r*1.46,r*.79,0,0,Math.PI*2);
+                    wave.stroke();
+                    this.glow(c,x,y-3,r*2.15,1-f*.77);
+                    for (let i=0; i<10; i++) {
+                        const a = i*2.4+seed, d = r*(.24+i*.055);
+                        const u = Math.round(x+Math.cos(a)*d), v = Math.round(y+Math.sin(a)*d*.82-r*.27);
+                        const w = Math.max(2,Math.round((1-f)*size*(.32+i%3*.09)));
+                        c.fillStyle = i%2 ? '#f68020' : '#f05421';
+                        c.fillRect(u-w/2,v-w/2,w,w);
+                        c.fillStyle = '#ffc334';
+                        c.fillRect(u-w/2+1,v-w/2+1,w*.6,w*.6);
+                    }
+                    this.glow(c,x,y-r*.22,r*.89,1-f);
+                }
+                if (f < .63 && !spray && kind !== 'dust') {
+                    this.glow(c,x,y,size*1.35,.8);
+                    c.fillStyle = '#fff7b2';
+                    const core = (1-f)*size;
+                    c.fillRect(x-core*.42,y-core*.39,core*.78,core*.6);
+                    c.fillRect(x-core*.15,y-core*.63,core*.4,core*.85);
+                    c.fillStyle = '#fffef0';
+                    c.fillRect(x-core*.18,y-core*.28,core*.36,core*.32);
+                }
+                const span = blast ? .62 : .27;
+                if (age >= span) return;
+                const q = age/span;
+                const n = blast ? 15 : kind === 'spark' ? 8 : 5;
+                for (let i=0; i<n; i++) {
+                    const a = kind === 'spark' ? angle+Math.PI+Math.sin(seed+i*4)*1.25 : seed+2.4*i;
+                    const d = size*(1.9+(i%4)*.5);
+                    const dx = Math.cos(a)*d, dy = Math.sin(a)*d*.63;
+                    const h = size*(.6+i%3*.36);
+                    const u = x+dx*q, v = y+dy*q-4*h*q*(1-q);
+                    c.strokeStyle = spray ? '#ddf7ff' : kind === 'dust' || q>.63 ? '#694834' :
+                        i%2 ? '#ffb440' : '#fff5a2';
+                    c.lineWidth = blast && i%3 === 1 ? 2 : 1.25;
+                    c.beginPath();
+                    c.moveTo(u,v);
+                    c.lineTo(u-dx*.09,v-(dy-4*h*(1-2*q))*.09);
+                    c.stroke();
+                }
+            }
+
+            paint(t) {
+                this.haze.clearRect(0,0,this.w,this.h);
+                if (this.hasLight) this.light.clearRect(0,0,this.w,this.h);
+                this.hasLight = !!(this.bursts.length || this.manager.projectiles.length);
+                while (this.tracks.length && t-this.tracks[0].at >= 16) this.tracks.shift();
+                this.drawTracks(t);
+                const wind = t + this.breeze;
+                if (this.plant) {
+                    const {x,y} = this.plant;
+                    this.plume(x+27,y-29,wind,.87,true);
+                    this.plume(x+65,y-29,wind+.48,.74,true);
+                }
+                if (this.wreck) {
+                    const {x,y,w,h} = this.wreck;
+                    this.burn(x+w*.6,y+h*.54,wind,.89,0);
+                }
+                for (const o of this.ruins) {
+                    const x = o.x + o.w*.72, y = o.y + o.h*.66;
+                    this.plume(x,y,wind+o.x,.73);
+                    this.glow(this.haze,x,y,18,.54);
+                    this.flame(x,y,wind+o.x,.48);
+                }
+                this.fires = this.fires.filter(e => t-e.at < e.life);
+                for (const e of this.fires) this.burn(e.x,e.y,wind+e.seed,1.08,(t-e.at)/e.life);
+                this.bursts = this.bursts.filter(e => t-e.at < e.life);
+                for (const e of this.bursts) this.burst(e,t);
+                for (const p of this.manager.projectiles) this.trail(p);
+            }
+        }
+
         // 战场管理器（组合模式的核心）
         class BattlefieldManager {
             constructor() {
@@ -7777,6 +8352,7 @@ permalink: /sandbox_war_game.html
                 this.projectiles = [];
                 this.obstacles = [];
                 this.battlefield = document.getElementById('battlefield');
+                this.effects = new BattleEffects(this);
                 this.terrainRenderer = null;
                 this.currentScenario = null;
                 this.elapsed = 0;
@@ -7814,6 +8390,7 @@ permalink: /sandbox_war_game.html
 
             addUnit(unit) {
                 unit.navigation = this.navigation;
+                unit.bounds = {maxX: camera.w - unit.getSize(), maxY: camera.h - unit.getSize()};
                 this.units.push(unit);
                 const element = unit.createElement();
                 this.battlefield.appendChild(element);
@@ -7869,6 +8446,7 @@ permalink: /sandbox_war_game.html
             }
 
             loadScenarioObstacles(scenario) {
+                this.effects.reset(scenario);
                 this.navigation = scenario.terrain.type === 'works' ? new WorksNavigation(this) : null;
                 for (const o of scenario.obstacles) {
                     if (DOM_OBSTACLE_TYPES.has(o.type)) {
@@ -8143,7 +8721,8 @@ permalink: /sandbox_war_game.html
                 deployment.select(null);
                 ui('debugPathLayer').replaceChildren();
                 ui('synergyLayer').replaceChildren();
-                this.battlefield.querySelectorAll('.impact, .arrival').forEach(el => el.remove());
+                this.effects.stop();
+                this.battlefield.querySelectorAll('.arrival, .contrail, .smoke-puff').forEach(el => el.remove());
                 this.elapsed = this.lastMapUpdate = 0;
                 ui('battleClock').textContent = '00:00';
                 ui('fpsValue').textContent = '0';
@@ -8355,6 +8934,7 @@ permalink: /sandbox_war_game.html
                 const projectile = new Projectile(source, target, damage);
                 this.projectiles.push(projectile);
                 this.battlefield.appendChild(projectile.element);
+                this.effects.launch(projectile);
             }
 
             spawnScatterProjectile(source, target, scatterX, scatterY, damage) {
@@ -8364,17 +8944,7 @@ permalink: /sandbox_war_game.html
                 projectile.splashRadius = 24;
                 this.projectiles.push(projectile);
                 this.battlefield.appendChild(projectile.element);
-            }
-
-            // 大爆炸特效: 仅单位阵亡时使用 (普通子弹命中用小特效, 见 .impact 基类)
-            spawnExplosion(x, y) {
-                const e = document.createElement('div');
-                e.className = 'impact impact-big';
-                e.innerHTML = '<i class="impact-spark s1"></i><i class="impact-spark s2"></i><i class="impact-spark s3"></i><i class="impact-spark s4"></i>';
-                e.style.left = x + 'px';
-                e.style.top = y + 'px';
-                this.battlefield.appendChild(e);
-                setTimeout(() => e.remove(), 320);
+                this.effects.launch(projectile);
             }
 
             startBattle() {
@@ -8383,6 +8953,10 @@ permalink: /sandbox_war_game.html
                     return;
                 }
 
+                this.effects.stop();
+                this.effects.breeze += this.effects.tail;
+                this.effects.tail = 0;
+                this.effects.finished = false;
                 this.isBattleActive = true;
                 this.isPaused = false;
                 this.lastUpdateTime = performance.now();
@@ -8428,6 +9002,7 @@ permalink: /sandbox_war_game.html
                     this.updateAllUnits();
                     this.updateProjectiles();
                     this.checkBattleEnd();
+                    if (this.isBattleActive) this.effects.paint(this.elapsed);
                     if (this.elapsed - this.lastMapUpdate >= .1) {
                         this.lastMapUpdate = this.elapsed;
                         this.refreshStatus();
@@ -8444,6 +9019,7 @@ permalink: /sandbox_war_game.html
                 for (const unit of this.units) {
                     if (!unit.isDead()) {
                         unit.update(this.deltaTime, this.units);
+                        if (unit.armorType === 'tank') this.effects.move(unit);
                     }
                 }
 
@@ -8454,8 +9030,7 @@ permalink: /sandbox_war_game.html
                 const count = this.units.length;
                 this.units = this.units.filter(unit => {
                     if (unit.isDead() && unit.element) {
-                        // 阵亡大爆炸特效
-                        this.spawnExplosion(unit.x + unit.getSize() / 2, unit.y + unit.getSize() / 2);
+                        this.effects.loss(unit);
                         unit.element.remove();
                         // v3.0 累加损失点值
                         if (unit.team === 'ally') this.allyLostPoints += (unit.pointCost || 0);
@@ -8500,6 +9075,8 @@ permalink: /sandbox_war_game.html
                 if (!this.isBattleActive) return;
                 
                 this.isPaused = !this.isPaused;
+                this.battlefield.classList.toggle('paused', this.isPaused);
+                if (this.isPaused) this.effects.sound.silence();
                 
                 if (this.isPaused) {
                     logBattle('战斗暂停', 'info');
@@ -8533,6 +9110,12 @@ permalink: /sandbox_war_game.html
                 } else {
                     logBattle('战斗中止', 'info');
                 }
+                // 战后收起模型上最后一帧的枪焰，地面痕迹独立保留。
+                for (const u of this.units) if (u.model) {
+                    u.model.firedAt = -Infinity;
+                    u.model.sync(u, true);
+                }
+                this.effects.idle(true);
                 // v3.0 效率评分
                 this.computeEfficiency();
                 deployment.select(null);
