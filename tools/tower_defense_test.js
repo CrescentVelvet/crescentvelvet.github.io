@@ -11,9 +11,9 @@ new Function(script);
 const boundary = script.indexOf('// 画布基于固定世界单位');
 assert.ok(boundary > 0, '找不到纯战斗逻辑边界');
 const api = new Function(script.slice(0, boundary) +
-    ';return {FAMILIES,MAPS,FOES,STEP,plan,fresh,tower,stats,makeMob,begin,shoot,sweep,tick,orderSkill,transact,wound,advanceFlights,curve,growthCost,waveGroups,practice,archerResult};')();
+    ';return {FAMILIES,MAPS,FOES,STEP,plan,fresh,tower,stats,makeMob,begin,shoot,sweep,tick,orderSkill,transact,wound,advanceFlights,curve,growthCost,waveGroups,practice,archerResult,compareTrial,trialSteps};')();
 const {FAMILIES, MAPS, FOES, STEP, plan, fresh, tower, stats, makeMob, begin, shoot, sweep, tick,
-    orderSkill, transact, wound, advanceFlights, curve, growthCost, waveGroups, practice, archerResult} = api;
+    orderSkill, transact, wound, advanceFlights, curve, growthCost, waveGroups, practice, archerResult, compareTrial, trialSteps} = api;
 let checks = 0;
 function eq(actual, expected, message) {
     assert.deepEqual(actual, expected, message);
@@ -188,10 +188,77 @@ for (const d of FAMILIES) {
     eq(growthCost(t), 0);
     for (let b = 0; b < 4; b++) for (let form = 0; form < 3; form++) {
         const sample = practice(d.i, b, form);
-        eq(sample.mobs.length, [1, 3, 5][form]);
+        eq(sample.mobs.length, d.i === 10 ? 5 : d.i === 7 ? [1, 5, 5][form] : [1, 3, 5][form]);
         for (let j = 0; j < 210; j++) tick(sample);
         eq([sample.hp, sample.breaches], [12, []]);
         if (d.i === 0) eq([sample.pads[0].t.shots, sample.flights.length, sample.mobs.length], [6, 0, [1, 3, 5][form]]);
+    }
+}
+// 导弹试射仅开火一次。按 60 步每秒记录每一枚子弹头到达的时刻，包含离开发射架的第一步。
+const impactSteps = [[57], [56, 59, 61, 63, 66], [76], [42]];
+const missileDamage = [
+    // 每组为实际扣血、辐射、主靶扣血、溢出和击杀。精准导弹追加目标生命上限的 14%。
+    [[92,0,92,0,0], [600,0,600,0,0], [1272,440,1272,0,0], [1518,0,1518,0,0]],
+    [[92,0,92,0,0], [600,0,120,0,5], [240,120,120,757,2], [120,0,120,574,1]],
+    [[92,0,92,0,0], [600,0,120,0,0], [3872,440,1272,728,4], [1042,0,1042,0,0]]
+];
+for (let form = 0; form < 3; form++) for (let b = 0; b < 4; b++) {
+    const s = practice(7, b, form), t = s.pads[0].t, main = s.mobs[0];
+    const hp = s.mobs.reduce((sum, e) => sum + e.hp, 0), landed = [];
+    let fired;
+    s.cues = [];
+    const end = b === 2 ? 360 : 144;
+    eq(trialSteps(7, b), end);
+    for (let i = 1; i <= end; i++) {
+        tick(s);
+        if (!fired && t.shots) {
+            fired = i;
+            eq([i, s.flights.length, s.trial.total], [29, 1, 0]);
+        }
+        if (s.trial.landed === landed.length) continue;
+        landed.push(i - fired + 1);
+        if (b === 2) {
+            const z = s.zones[0], explosion = s.fx.find(fx => fx.type === 'mushroom');
+            eq([z.x, z.y, explosion.x, explosion.y], [main.x, main.y, main.x, main.y]);
+            eq([Math.round(main.x - s.trial.aim.x), Math.round(s.trial.travel)], form === 1 ? [10,10] : [20,20]);
+            eq([s.trial.total - s.trial.field, s.trial.field], [[832,55],[120,0],[3432,55]][form]);
+        }
+    }
+    const a = s.trial;
+    eq(landed, impactSteps[b]);
+    eq([t.shots, s.flights.length, s.zones.length], [1,0,0]);
+    eq([a.total, a.field, a.primary, a.excess, s.kills], missileDamage[form][b]);
+    eq(a.total, hp - s.mobs.reduce((sum, e) => sum + e.hp, 0));
+    eq(compareTrial(7, b, form, true), a.total);
+    if (b === 2) eq(s.cues, ['liftoff', 'detonate']);
+    if (b === 1) eq(s.cues, ['launch', 'split', ...Array(5).fill('hit')]);
+}
+// 5 只移动靶，同一笔投入切换沿路或跨路。每座邻塔主动出手，射击和传播共用实战代码。
+const bellDamage = [
+    [[168,658,846,658],[846,2824,2239,1940],[1324,5668,3448,2418],[1757,7757,3835,2851]],
+    [[168,658,846,658],[846,2692,2239,2092],[1324,5536,3448,2570],[1710,7371,3816,2956]]
+];
+for (const across of [false, true]) for (let n = 0; n <= 3; n++) for (let b = 0; b < 4; b++) {
+    const s = practice(10, b, n, across);
+    eq(s.pads.map(p => p.t.lv), [b ? 3 : 1, ...Array(n).fill(1)]);
+    eq(s.trial.cost, (b ? 530 : 120) + 120*n);
+    const total = bellDamage[Number(across)][n][b];
+    let slowed = 0;
+    for (let i = 1; i <= 270; i++) {
+        tick(s);
+        slowed += s.mobs.filter(e => e.slow === .55 && e.slowTime > 0).length;
+        if (i === 29 && n === 3 && b === 1) {
+            eq(s.fx.filter(a => a.type === 'echo').map(a => [a.x, a.u]), [[28,85],[28,142],[85,199]]);
+            eq(s.fx.filter(a => a.type === 'resonance_ramp').map(a => Math.round(1000*(a.life-a.max))), [0,140,245,350]);
+        }
+    }
+    eq(s.pads.map(p => p.t.shots), Array(n+1).fill(3));
+    eq([s.trial.total, compareTrial(10, b, n, across), s.mobs.reduce((sum, e) => sum + 3000-e.hp, 0)],
+        [total, total, total]);
+    eq(Math.round(s.trial.slow*60), slowed);
+    eq(s.trial.field, b === 3 && across && n ? 216 : 0);
+    if (n === 2 && across) {
+        eq([s.trial.echo, slowed], [[456,0],[4178,0],[1930,1210],[996,0]][b]);
     }
 }
 // 同位置换成铁甲兽，验证穿透无视物理减伤，普通箭矢逐次取整。
