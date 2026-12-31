@@ -349,8 +349,16 @@ permalink: /sandbox_war_game.html
             width: 100%;
             height: 100%;
             pointer-events: none;
-            z-index: 6;
+            z-index: 19;
             display: none;
+        }
+        #synergyLayer text {
+            text-anchor: middle;
+            font-weight: bold;
+            paint-order: stroke;
+            stroke: #162025;
+            stroke-width: .27em;
+            stroke-linejoin: round;
         }
 
         /* 掩体类型变体 (DOM 层, 可碰撞) */
@@ -1734,6 +1742,7 @@ permalink: /sandbox_war_game.html
             <button class="danger" id="clearUnits">清空兵力</button>
             <button id="pathsBtn" onclick="battlefieldManager.toggleDebugPaths()" aria-pressed="false">调试路线 (D)</button>
             <button id="linksBtn" onclick="battlefieldManager.toggleSynergy()" aria-pressed="false">协同链 (S)</button>
+            <button id="autoBtn" class="effect-option" aria-pressed="true" title="关闭后可自由布阵，点击开战再行动">投兵即战</button>
             <button id="motionBtn" class="effect-option" aria-pressed="false">减少动效</button>
             <button id="soundBtn" class="effect-option" aria-pressed="false">战场音效</button>
         </div>
@@ -1742,7 +1751,7 @@ permalink: /sandbox_war_game.html
         </div>
         <h3>战况记录</h3>
         <div class="battle-log" id="battleLog"></div>
-        <div class="diagnostics">拖动战场平移，滚轮或双指缩放。点击倍率看全景。选兵后点地投放，再点同一兵种或按 Esc 取消。<br>最后修改时间 <span id="lastModified"></span></div>
+        <div class="diagnostics">关闭「投兵即战」可自由布阵，点「开战」再行动。暂停时可补兵，继续后行动。「协同链」显示分工与支援。<br>拖动平移，滚轮或双指缩放。再次点选兵种或按 Esc 取消投放。<br>最后修改时间 <span id="lastModified"></span></div>
     </dialog>
     <div class="unit-info" id="unitInfo" data-page-node-id="ATS5rdqaPSKQu8G7xMCFGl"></div>
 
@@ -2602,7 +2611,7 @@ permalink: /sandbox_war_game.html
                         this.gun = unit.normalizeAngle(this.gun + clamp(turn, -dt*215, dt*215));
                     } else this.gun = unit.angle;
                 }
-                const now = Date.now();
+                const now = unit.now;
                 const spread = unit.deployed ? 1 : unit.deploying ?
                     clamp((now - unit.deployStartTime) / unit.deployDuration, 0, 1) : 0;
                 const reload = this.crew && unit.lastAttackTime ?
@@ -2999,8 +3008,8 @@ permalink: /sandbox_war_game.html
                 this.moveCooldown = 2000; // 2秒移动冷却
                 this.velocity = { x: 0, y: 0 };
                 this.maxSpeed = 22; // 像素/秒
-                this.strafeDirection = Math.random() > 0.5 ? 1 : -1;
-                this.lastStrafeSwitch = Date.now();
+                this.strafeDirection = 1;
+                this.lastStrafeSwitch = this.now;
 
                 // 履带车辆（坦克/火炮）：只能沿车体朝向前进/后退，
                 // 改变方向需先原地旋转对准再行驶；步兵可自由平移
@@ -3010,7 +3019,7 @@ permalink: /sandbox_war_game.html
                 this.fixedHeading = false;
                 this.alignTolerance = 12;
                 // 侧向绕行：视线被障碍物遮挡时，沿垂直方向移动寻找清晰射线
-                this.flankDir = Math.random() > 0.5 ? 1 : -1;
+                this.flankDir = 1;
                 this.flankBlockedUntil = 0;
 
                 // ---- 反复移动循环修复：状态滞回与目标稳定 ----
@@ -3022,6 +3031,10 @@ permalink: /sandbox_war_game.html
                 this.strafeAnchorX = NaN;
                 this.strafeAnchorY = NaN;
             }
+
+            // 留出首发冷却余量，未上场的图鉴与模型预览不参与对局。
+            get now() { return this.battle ? 60000 + this.battle.elapsed * 1000 : Date.now(); }
+            random() { return this.battle ? this.battle.random() : Math.random(); }
 
             // 模板方法
             createElement() {
@@ -3239,6 +3252,11 @@ permalink: /sandbox_war_game.html
                     unit.classList.remove('selected');
                 });
                 
+                if (this.battle) {
+                    if (this.battle.focusUnit) this.battle.focusUnit.selected = false;
+                    this.battle.focusUnit = this;
+                    this.battle.describeFocus();
+                }
                 this.selected = true;
                 this.element.classList.add('selected');
                 // 图鉴开着时, 顺带跳到该单位条目
@@ -3256,7 +3274,7 @@ permalink: /sandbox_war_game.html
                 info.innerHTML = `
                     <strong>${typeName}</strong><br>
                     阵营: ${this.team === 'ally' ? '友军' : '敌军'}<br>
-                    生命值: ${this.health}/${this.maxHealth}${extra}<br>
+                    生命值: ${Math.ceil(this.health)}/${this.maxHealth}${extra}<br>
                     士气: ${Math.round(this.morale)}${this.ammo !== undefined ? `<br>弹药: ${this.ammo}/${this.maxAmmo}` : ''}<br>
                     状态: ${this.getStateText()}
                 `;
@@ -3269,6 +3287,9 @@ permalink: /sandbox_war_game.html
             getStateText() {
                 if (this.morale < 15 || this.state === 'flee') return '溃退';
                 if (this.state === 'retreat') return '撤退';
+                if (this.order) return this.order.label;
+                if (this.isSupport) return this.supportTarget ?
+                    (this.isMoving ? '赶往支援' : this.type === 'command' ? '指挥' : this.type === 'medic' ? '随队救护' : '随队维修') : '待命';
                 // 火炮特殊状态
                 if (this.state === 'standby') return '瞄准';      // 滞回盲区原地待命朝敌旋转
                 if (this.state === 'deploying') return '部署中';
@@ -3283,7 +3304,7 @@ permalink: /sandbox_war_game.html
                     return '移动';
                 }
                 if (this.state === 'hold') {
-                    const now = Date.now();
+                    const now = this.now;
                     if (now - this.lastAttackTime < 2000) return '射击';
                     return '作战';  // hold 状态攻击冷却中也是作战 (非待命)
                 }
@@ -3297,7 +3318,7 @@ permalink: /sandbox_war_game.html
 
             // v3.0 伤害类型: baseDamage × damageTable[target.armorType]
             getAttackDamage(target) {
-                let dmg = this.attackPower + Math.floor(Math.random() * 10);
+                let dmg = this.attackPower + Math.floor(this.random() * 10);
                 if (target && this.damageTable && target.armorType) {
                     dmg = Math.round(dmg * (this.damageTable[target.armorType] || 1));
                 }
@@ -3356,8 +3377,12 @@ permalink: /sandbox_war_game.html
             update(deltaTime, allUnits) {
                 if (this.isDead()) return;
 
-                // v3.0 士气更新
                 this.updateMorale(deltaTime, allUnits);
+                if (this.order) {
+                    this.battle.tactics.act(this);
+                    this.updatePosition(deltaTime, allUnits);
+                    return;
+                }
 
                 const nearestEnemy = this.acquireTarget(allUnits);
 
@@ -3407,8 +3432,8 @@ permalink: /sandbox_war_game.html
                         // 视线被掩体挡: 接近敌人位置寻路绕过掩体, path 用完且 1.5s 后重规划 (避免中途反复变 path 扭头)
                         this.state = 'chase';
                         this.moveTowards(nearestEnemy, 0.0);
-                        if (this.path.length === 0 && (!this.lastRepathTime || Date.now() - this.lastRepathTime > 1500)) {
-                            this.lastRepathTime = Date.now();
+                        if (this.path.length === 0 && (!this.lastRepathTime || this.now - this.lastRepathTime > 1500)) {
+                            this.lastRepathTime = this.now;
                             this.updatePathToTarget(true);
                         }
                         this.tryAttack(nearestEnemy);
@@ -3446,7 +3471,7 @@ permalink: /sandbox_war_game.html
             }
 
             acquireTarget(allUnits) {
-                const now = Date.now();
+                const now = this.now;
                 if (
                     this.currentTarget &&
                     !this.currentTarget.isDead() &&
@@ -3518,7 +3543,7 @@ permalink: /sandbox_war_game.html
                         if (u.morale !== undefined && u.morale < 20 && d < 120) panicNearby = true;
                     } else {
                         if (d < 300) hasEnemyNear = true;
-                        if (u.currentTarget === this) attackerCount++;
+                        if (u.currentTarget === this && (!u.order || u.order.kind === 'fire')) attackerCount++;
                     }
                 }
                 // 负面因素 (降低强度避免双方快速崩溃)
@@ -3534,6 +3559,8 @@ permalink: /sandbox_war_game.html
                 // 士气上限: 血量奖励 (满血 +30, 血量低降, 满血不易溃退)
                 const moraleCap = this.baseMorale + 30 * healthFactor + (hasCommander ? 15 : 0);
 
+                // 短暂脱离后重整，避免最后两名孤兵同时溃退到墙角而永远无法恢复。
+                if (this.order?.kind === 'flee') delta = Math.max(8,delta);
                 this.morale += delta * deltaTime;
                 if (this.morale > moraleCap) this.morale = moraleCap;
                 if (this.morale < 0) this.morale = 0;
@@ -3555,7 +3582,7 @@ permalink: /sandbox_war_game.html
             }
 
             tryAttack(target) {
-                const now = Date.now();
+                const now = this.now;
                 if (now - this.lastAttackTime < this.attackInterval(now)) return;
                 const buffed = this.commandBuffUntil > now;
 
@@ -3603,7 +3630,7 @@ permalink: /sandbox_war_game.html
                     return;
                 }
 
-                const now = Date.now();
+                const now = this.now;
                 const targetMoved = Math.abs(this.targetX - this.pathTargetX) > 24 || Math.abs(this.targetY - this.pathTargetY) > 24;
                 const lineBlocked = battlefieldManager.pathBlockedByObstacle(this.x, this.y, this.targetX, this.targetY, this.getSize());
 
@@ -3661,8 +3688,8 @@ permalink: /sandbox_war_game.html
                 const dist = Math.sqrt(dx * dx + dy * dy);
 
                 if (dist > 0) {
-                    // 厂区追击需进入 0.82 的开火带；隔墙时把目标放在墙后，让寻路接管。
-                    const approach = this.navigation ? (this.hasLineOfSight(target) ? 0.8 : 0) : 0.88;
+                    // 停距必须小于 0.82 的开火阈值。隔墙时寻路到对侧。
+                    const approach = this.hasLineOfSight(target) ? 0.8 : 0;
                     const stopDist = this.attackRange * (stopFactor ?? approach);
                     const ratio = Math.max(0, dist - stopDist) / dist;
 
@@ -3716,16 +3743,16 @@ permalink: /sandbox_war_game.html
                 const perpX = -dy / dist;
                 const perpY = dx / dist;
 
-                const now = Date.now();
+                const now = this.now;
                 const {maxX, maxY} = this.movementLimits;
                 const nearEdge = this.x < 30 || this.x > maxX - 30 ||
                     this.y < 30 || this.y > maxY - 30;
-                if (now > this.flankBlockedUntil && (nearEdge || Math.random() < 0.02)) {
+                if (now > this.flankBlockedUntil && (nearEdge || this.random() < 0.02)) {
                     this.flankDir *= -1;
                     this.flankBlockedUntil = now + 1200;
                 }
 
-                const flankDist = 55 + Math.random() * 15;
+                const flankDist = 55 + this.random() * 15;
                 const rangeCorrection = (dist - this.attackRange * 0.7) * 0.15;
                 let fX = Math.max(0, Math.min(maxX,
                     this.x + perpX * this.flankDir * flankDist + (dx / dist) * rangeCorrection));
@@ -3756,7 +3783,7 @@ permalink: /sandbox_war_game.html
             // 关键修复：strafe 目标点只在周期到期或目标大幅移动时重算，
             // 不再每帧随单位位置漂移（这是导致永续轨道运动的根因）
             holdAndAttack(target, distance, range) {
-                const now = Date.now();
+                const now = this.now;
 
                 // 履带车辆: 进入最佳射程带后停车转向敌人开火
                 // 轻坦(canMoveFire)行进间开火, 不停车
@@ -3788,7 +3815,7 @@ permalink: /sandbox_war_game.html
                     if (this.element) this.element.classList.remove('moving');
                 }
 
-                const strafeInterval = 2200 + Math.random() * 1800;
+                const strafeInterval = 2200 + this.random() * 1800;
                 if (now - this.lastStrafeSwitch > strafeInterval) {
                     this.lastStrafeSwitch = now;
                     this.strafeDirection *= -1;
@@ -3799,7 +3826,7 @@ permalink: /sandbox_war_game.html
                     const perpX = -dy / dist;
                     const perpY = dx / dist;
                     const rangeCorrection = (dist - range * 0.7) * 0.2;
-                    const strafeDist = 32 + Math.random() * 22;
+                    const strafeDist = 32 + this.random() * 22;
 
                     const {maxX, maxY} = this.movementLimits;
                     let sX = Math.max(0, Math.min(maxX,
@@ -3850,13 +3877,13 @@ permalink: /sandbox_war_game.html
             }
 
             randomMove(deltaTime) {
-                const now = Date.now();
+                const now = this.now;
                 if (this.lastMoveTime > 0 && now - this.lastMoveTime < this.moveCooldown) return;
 
                 const {maxX, maxY} = this.movementLimits;
 
-                const angle = Math.random() * Math.PI * 2;
-                const moveDistance = 55 + Math.random() * 65;
+                const angle = this.random() * Math.PI * 2;
+                const moveDistance = 55 + this.random() * 65;
                 
                 this.targetX = Math.max(0, Math.min(maxX, this.x + Math.cos(angle) * moveDistance));
                 this.targetY = Math.max(0, Math.min(maxY, this.y + Math.sin(angle) * moveDistance));
@@ -4017,7 +4044,7 @@ permalink: /sandbox_war_game.html
                             battlefieldManager.collidesWithObstacle(this.x, this.y, this.getSize(), this.getSize(), 0);
                         let escaped = false;
                         for (let a = 0; a < Math.PI * 2 && !escaped; a += Math.PI / 4) {
-                            const esc = inObstacle ? 20 : (14 + Math.random() * 16);
+                            const esc = inObstacle ? 20 : (14 + this.random() * 16);
                             const nx = this.x + Math.cos(a) * esc * deltaTime * 20;
                             const ny = this.y + Math.sin(a) * esc * deltaTime * 20;
                             if (!this.checkCollision(nx, ny, allUnits)) {
@@ -4129,6 +4156,7 @@ permalink: /sandbox_war_game.html
                         }
                     }
                 }
+                if (this.order) this.hitAt = this.battle.elapsed;
                 this.health = Math.max(0, this.health - damage);
                 this.updateVisual();
                 return this.health <= 0;
@@ -4210,82 +4238,6 @@ permalink: /sandbox_war_game.html
                 this.element.classList.toggle('deploying', this.deploying && !this.deployed);
             }
 
-            update(deltaTime, allUnits) {
-                if (this.isDead()) return;
-                const nearestEnemy = this.acquireTarget(allUnits);
-
-                if (nearestEnemy) {
-                    const distance = this.getDistance(nearestEnemy);
-                    const minR = this.minRange;
-                    const maxR = this.attackRange;
-
-                    if (this.deploying) {
-                        const elapsed = Date.now() - this.deployStartTime;
-                        if (elapsed >= this.deployDuration) {
-                            this.deployed = true;
-                            this.deploying = false;
-                            this.state = 'firing';
-                        } else if (this.isMoving || distance < minR * 1.1) {
-                            // 部署中被打断：仅当真正开始移动或敌人极其靠近才取消
-                            this.deploying = false;
-                            this.state = 'fallback';
-                            if (distance < minR * 1.1) this.moveAwayFrom(nearestEnemy, 200);
-                        }
-                    } else if (this.deployed) {
-                        // 已部署：使用更宽松的滞回带，避免距离小幅波动导致反复收起
-                        if (distance < minR * 1.05) {
-                            this.deployed = false;
-                            this.state = 'fallback';
-                            this.moveAwayFrom(nearestEnemy, 220);
-                        } else if (distance <= maxR && distance >= minR) {
-                            if (this.hasLineOfSight(nearestEnemy)) {
-                                this.state = 'firing';
-                                this.turnToward(nearestEnemy);
-                                if (this.isFacing(nearestEnemy)) this.tryAttack(nearestEnemy);
-                            } else {
-                                // 视线被障碍物遮挡：收起部署，机动到有清晰射线的位置
-                                this.deployed = false;
-                                this.state = 'maneuver';
-                                this.moveTowards(nearestEnemy, 0.4);
-                            }
-                        } else if (distance > maxR) {
-                            this.deployed = false;
-                            this.state = 'maneuver';
-                            this.moveTowards(nearestEnemy);
-                        }
-                    } else {
-                        // 未部署：使用与已部署不同的阈值，形成滞回
-                        // 部署要求距离更远离 minRange（留足安全余量），
-                        // 这样已部署时的小幅靠近不会立刻触发收起→重新部署循环
-                        if (distance < minR * 1.7) {
-                            this.state = 'fallback';
-                            this.moveAwayFrom(nearestEnemy, 220);
-                        } else if (distance >= minR * 1.9 && distance <= maxR * 0.85) {
-                            this.isMoving = false;
-                            this.deploying = true;
-                            this.deployStartTime = Date.now();
-                            this.state = 'deploying';
-                            this.turnToward(nearestEnemy);
-                        } else if (distance > maxR * 0.85) {
-                            this.state = 'maneuver';
-                            this.moveTowards(nearestEnemy);
-                        } else {
-                            // minR*1.7 ≤ distance < minR*1.9 滞回盲区：保持原地待命
-                            this.state = 'standby';
-                            this.isMoving = false;
-                            this.turnToward(nearestEnemy);
-                        }
-                    }
-                } else {
-                    this.state = 'patrol';
-                    this.deployed = false;
-                    this.deploying = false;
-                    this.randomMove(deltaTime);
-                }
-
-                this.updatePosition(deltaTime, allUnits);
-            }
-
             tryAttack(target) {
                 if (!this.deployed) return;
                 const distance = this.getDistance(target);
@@ -4354,7 +4306,7 @@ permalink: /sandbox_war_game.html
                         this.fireOneRocket(this.currentTarget);
                         this.volleyCount--;
                         if (this.volleyCount === 0) {
-                            this.lastAttackTime = Date.now();
+                            this.lastAttackTime = this.now;
                         }
                     }
                     this.state = 'firing';
@@ -4398,7 +4350,7 @@ permalink: /sandbox_war_game.html
 
             startVolley(target) {
                 if (this.volleyCount > 0) return;
-                const now = Date.now();
+                const now = this.now;
                 // 士气 + 指挥车光环影响攻速
                 const moraleFactor = this.getMoraleAttackFactor();
                 if (moraleFactor === 0) return;
@@ -4417,9 +4369,9 @@ permalink: /sandbox_war_game.html
                 }
                 let damage = this.getAttackDamage(target);
                 // 指挥车光环: 攻击 +10%
-                if (this.commandBuffUntil && this.commandBuffUntil > Date.now()) damage = Math.round(damage * 1.1);
-                const scatterX = (Math.random() - 0.5) * 40;
-                const scatterY = (Math.random() - 0.5) * 40;
+                if (this.commandBuffUntil && this.commandBuffUntil > this.now) damage = Math.round(damage * 1.1);
+                const scatterX = (this.random() - 0.5) * 40;
+                const scatterY = (this.random() - 0.5) * 40;
                 const targetX = target.x + target.getSize() / 2 + scatterX;
                 const targetY = target.y + target.getSize() / 2 + scatterY;
                 battlefieldManager.spawnScatterProjectile(this, target, targetX, targetY, damage);
@@ -4444,45 +4396,48 @@ permalink: /sandbox_war_game.html
                 if (this.isDead()) return;
                 this.updateMorale(deltaTime, allUnits);
                 this.applySupport(deltaTime, allUnits);
-
-                // 跟随最近高价值友军 (坦克/车辆)
                 const target = this.findSupportTarget(allUnits);
-                if (target) {
-                    const dist = this.getDistance(target);
-                    if (dist > 130) {
-                        this.state = 'follow';
-                        this.moveTowards(target, 0.65);
-                    } else if (dist < 60) {
-                        this.moveAwayFrom(target, 50);
-                    } else {
-                        if (this.isMoving) {
-                            this.isMoving = false;
-                            this.path = [];
-                            if (this.element) this.element.classList.remove('moving');
-                        }
-                        this.state = 'hold';
-                    }
+                this.supportTarget = target;
+                if (target && this.getDistance(target) > this.supportRange * .85) {
+                    this.state = 'follow';
+                    this.moveTowards(target, this.hasLineOfSight(target) ? this.supportRange*.58/this.attackRange : 0);
                 } else {
-                    this.state = 'patrol';
-                    this.randomMove(deltaTime);
+                    this.isMoving = false;
+                    this.path.length = 0;
+                    this.state = 'hold';
                 }
                 this.updatePosition(deltaTime, allUnits);
             }
 
+            canHelp(u) {
+                if (u === this || u.team !== this.team || u.isDead()) return false;
+                if (this.type === 'command') return true;
+                return this.type === 'medic' ? u.armorType === 'infantry' :
+                    u.armorType === 'vehicle' || u.armorType === 'tank';
+            }
+
             findSupportTarget(allUnits) {
-                let best = null, bestDist = Infinity;
+                let best = null, score = Infinity;
                 for (const u of allUnits) {
-                    if (u === this || u.isDead() || u.team !== this.team) continue;
-                    // 只跟战斗单位 (坦克/火炮/火箭炮), 排除其他支援单位避免互相跟随静止
-                    if (u.type === 'tank' || u.type === 'artillery' || u.type === 'rocket') {
-                        const d = this.getDistance(u);
-                        if (d < bestDist) { bestDist = d; best = u; }
-                    }
+                    if (!this.canHelp(u)) continue;
+                    const wounded = this.supportRate && u.health < u.maxHealth;
+                    if (!wounded && u.isSupport) continue;
+                    const cost = this.getDistance(u) - (wounded ? 240 + 120*(1-u.health/u.maxHealth) : 0)
+                        - (u === this.supportTarget ? 25 : 0);
+                    if (cost < score) { best = u; score = cost; }
                 }
                 return best;
             }
 
-            applySupport(deltaTime, allUnits) { /* 子类实现 */ }
+            applySupport(deltaTime, allUnits) {
+                for (const u of allUnits) {
+                    if (!this.canHelp(u) || this.getDistance(u) >= this.supportRange) continue;
+                    if (this.type === 'command') u.commandBuffUntil = this.now + 200;
+                    else if (u.health < u.maxHealth) {
+                        u.health = Math.min(u.maxHealth, u.health + this.supportRate*deltaTime);
+                    }
+                }
+            }
 
             tryAttack(target) { /* 支援单位无攻击 */ }
         }
@@ -4496,16 +4451,6 @@ permalink: /sandbox_war_game.html
                 this.supportRange = 150;
                 this.armorType = 'vehicle';
             }
-
-            applySupport(deltaTime, allUnits) {
-                const now = Date.now();
-                for (const u of allUnits) {
-                    if (u === this || u.isDead() || u.team !== this.team) continue;
-                    if (this.getDistance(u) < this.supportRange) {
-                        u.commandBuffUntil = now + 200;
-                    }
-                }
-            }
         }
 
         // 补给车: 120px 内友军车辆 +10 HP/s 维修
@@ -4518,18 +4463,6 @@ permalink: /sandbox_war_game.html
                 this.supportRate = 10;
                 this.armorType = 'vehicle';
             }
-
-            applySupport(deltaTime, allUnits) {
-                for (const u of allUnits) {
-                    if (u === this || u.isDead() || u.team !== this.team) continue;
-                    if (u.type === 'tank' || u.type === 'artillery' || u.type === 'rocket' ||
-                        u.type === 'command' || u.type === 'supply') {
-                        if (this.getDistance(u) < this.supportRange && u.health < u.maxHealth) {
-                            u.health = Math.min(u.maxHealth, u.health + this.supportRate * deltaTime);
-                        }
-                    }
-                }
-            }
         }
 
         // 工程兵: 80px 内友军车辆 +8 HP/s 维修
@@ -4541,18 +4474,6 @@ permalink: /sandbox_war_game.html
                 this.supportRange = 80;
                 this.supportRate = 8;
             }
-
-            applySupport(deltaTime, allUnits) {
-                for (const u of allUnits) {
-                    if (u === this || u.isDead() || u.team !== this.team) continue;
-                    if (u.type === 'tank' || u.type === 'artillery' || u.type === 'rocket' ||
-                        u.type === 'command' || u.type === 'supply') {
-                        if (this.getDistance(u) < this.supportRange && u.health < u.maxHealth) {
-                            u.health = Math.min(u.maxHealth, u.health + this.supportRate * deltaTime);
-                        }
-                    }
-                }
-            }
         }
 
         // 医疗兵: 80px 内友军步兵 +6 HP/s 治疗
@@ -4563,17 +4484,6 @@ permalink: /sandbox_war_game.html
                 this.maxTurnSpeed = 210;
                 this.supportRange = 80;
                 this.supportRate = 6;
-            }
-
-            applySupport(deltaTime, allUnits) {
-                for (const u of allUnits) {
-                    if (u === this || u.isDead() || u.team !== this.team) continue;
-                    if (u.type === 'soldier' || u.type === 'engineer' || u.type === 'medic') {
-                        if (this.getDistance(u) < this.supportRange && u.health < u.maxHealth) {
-                            u.health = Math.min(u.maxHealth, u.health + this.supportRate * deltaTime);
-                        }
-                    }
-                }
             }
         }
 
@@ -4768,7 +4678,7 @@ permalink: /sandbox_war_game.html
             tryAttack(target) {
                 const moraleFactor = this.getMoraleAttackFactor();
                 if (moraleFactor === 0) return;
-                const now = Date.now();
+                const now = this.now;
                 const buffed = this.commandBuffUntil && this.commandBuffUntil > now;
                 const cooldown = this.attackCooldown * moraleFactor * (buffed ? 0.85 : 1);
                 if (now - this.lastAttackTime < cooldown) return;
@@ -4785,8 +4695,8 @@ permalink: /sandbox_war_game.html
                     let damage = this.getAttackDamage(target);
                     if (buffed) damage = Math.round(damage * 1.1);
                     // 迫击炮: 散布 + 60px 溅射
-                    const scatterX = (Math.random() - 0.5) * 30;
-                    const scatterY = (Math.random() - 0.5) * 30;
+                    const scatterX = (this.random() - 0.5) * 30;
+                    const scatterY = (this.random() - 0.5) * 30;
                     const targetX = target.x + target.getSize() / 2 + scatterX;
                     const targetY = target.y + target.getSize() / 2 + scatterY;
                     battlefieldManager.spawnScatterProjectile(this, target, targetX, targetY, damage);
@@ -4845,7 +4755,7 @@ permalink: /sandbox_war_game.html
                 if (this.isDead()) return;
                 this.updateMorale(deltaTime, allUnits);
                 const nearestEnemy = this.acquireTarget(allUnits);
-                const now = Date.now();
+                const now = this.now;
 
                 if (this.morale < 15 && nearestEnemy) {
                     this.maxSpeed = this.origMaxSpeed;
@@ -4955,7 +4865,7 @@ permalink: /sandbox_war_game.html
             tryAttack(target) {
                 const moraleFactor = this.getMoraleAttackFactor();
                 if (moraleFactor === 0) return;
-                const now = Date.now();
+                const now = this.now;
                 const buffed = this.commandBuffUntil && this.commandBuffUntil > now;
                 const cooldown = this.attackCooldown * moraleFactor * (buffed ? 0.85 : 1);
                 if (now - this.lastAttackTime < cooldown) return;
@@ -4969,8 +4879,8 @@ permalink: /sandbox_war_game.html
                     this.lastAttackTime = now;
                     let damage = this.getAttackDamage(target);
                     if (buffed) damage = Math.round(damage * 1.1);
-                    const scatterX = (Math.random() - 0.5) * 20;
-                    const scatterY = (Math.random() - 0.5) * 20;
+                    const scatterX = (this.random() - 0.5) * 20;
+                    const scatterY = (this.random() - 0.5) * 20;
                     const targetX = target.x + target.getSize() / 2 + scatterX;
                     const targetY = target.y + target.getSize() / 2 + scatterY;
                     battlefieldManager.spawnScatterProjectile(this, target, targetX, targetY, damage);
@@ -5047,7 +4957,7 @@ permalink: /sandbox_war_game.html
             tryAttack(target) {
                 const moraleFactor = this.getMoraleAttackFactor();
                 if (moraleFactor === 0) return;
-                const now = Date.now();
+                const now = this.now;
                 const buffed = this.commandBuffUntil && this.commandBuffUntil > now;
                 const cooldown = this.attackCooldown * moraleFactor * (buffed ? 0.85 : 1);
                 if (now - this.lastAttackTime < cooldown) return;
@@ -5061,8 +4971,8 @@ permalink: /sandbox_war_game.html
                     this.lastAttackTime = now;
                     let damage = this.getAttackDamage(target);
                     if (buffed) damage = Math.round(damage * 1.1);
-                    const scatterX = (Math.random() - 0.5) * 15;
-                    const scatterY = (Math.random() - 0.5) * 15;
+                    const scatterX = (this.random() - 0.5) * 15;
+                    const scatterY = (this.random() - 0.5) * 15;
                     const targetX = target.x + target.getSize() / 2 + scatterX;
                     const targetY = target.y + target.getSize() / 2 + scatterY;
                     battlefieldManager.spawnScatterProjectile(this, target, targetX, targetY, damage);
@@ -5095,7 +5005,7 @@ permalink: /sandbox_war_game.html
                 if (this.ammo <= 0) return;  // 弹药耗尽
                 const moraleFactor = this.getMoraleAttackFactor();
                 if (moraleFactor === 0) return;
-                const now = Date.now();
+                const now = this.now;
                 const buffed = this.commandBuffUntil && this.commandBuffUntil > now;
                 const cooldown = this.attackCooldown * moraleFactor * (buffed ? 0.85 : 1);
                 if (now - this.lastAttackTime < cooldown) return;
@@ -5110,8 +5020,8 @@ permalink: /sandbox_war_game.html
                     this.ammo--;  // 消耗弹药
                     let damage = this.getAttackDamage(target);
                     if (buffed) damage = Math.round(damage * 1.1);
-                    const scatterX = (Math.random() - 0.5) * 20;
-                    const scatterY = (Math.random() - 0.5) * 20;
+                    const scatterX = (this.random() - 0.5) * 20;
+                    const scatterY = (this.random() - 0.5) * 20;
                     const targetX = target.x + target.getSize() / 2 + scatterX;
                     const targetY = target.y + target.getSize() / 2 + scatterY;
                     battlefieldManager.spawnScatterProjectile(this, target, targetX, targetY, damage);
@@ -5172,7 +5082,7 @@ permalink: /sandbox_war_game.html
                 if (this.ammo <= 0) return;  // 弹药耗尽
                 const moraleFactor = this.getMoraleAttackFactor();
                 if (moraleFactor === 0) return;
-                const now = Date.now();
+                const now = this.now;
                 const buffed = this.commandBuffUntil && this.commandBuffUntil > now;
                 const cooldown = this.attackCooldown * moraleFactor * (buffed ? 0.85 : 1);
                 if (now - this.lastAttackTime < cooldown) return;
@@ -5190,12 +5100,12 @@ permalink: /sandbox_war_game.html
                     // 航路点: 起点 -> 贝塞尔(0.4) -> 贝塞尔(0.75) -> 目标点, 垂直方向随机偏移形成贴地巡航曲线
                     const sx = this.x + this.getSize() / 2;
                     const sy = this.y + this.getSize() / 2;
-                    const tx = target.x + target.getSize() / 2 + (Math.random() - 0.5) * 20;
-                    const ty = target.y + target.getSize() / 2 + (Math.random() - 0.5) * 20;
+                    const tx = target.x + target.getSize() / 2 + (this.random() - 0.5) * 20;
+                    const ty = target.y + target.getSize() / 2 + (this.random() - 0.5) * 20;
                     const ddx = tx - sx, ddy = ty - sy;
                     const dlen = Math.hypot(ddx, ddy) || 1;
                     const perpX = -ddy / dlen, perpY = ddx / dlen;
-                    const curve = (Math.random() < 0.5 ? -1 : 1) * (50 + Math.random() * 70);
+                    const curve = (this.random() < 0.5 ? -1 : 1) * (50 + this.random() * 70);
                     const cx = (sx + tx) / 2 + perpX * curve;
                     const cy = (sy + ty) / 2 + perpY * curve;
                     const bz = (t, a, b, c) => (1 - t) * (1 - t) * a + 2 * (1 - t) * t * b + t * t * c;
@@ -6493,7 +6403,10 @@ permalink: /sandbox_war_game.html
                         if (unit) {
                             unit.select();
                             if (e.pointerType === 'touch') unit.showInfo(e);
-                        } else ui('unitInfo').style.display = 'none';
+                        } else {
+                            this.manager.clearFocus();
+                            ui('unitInfo').style.display = 'none';
+                        }
                     }
                 });
                 const cancel = e => { if (fingers.has(e.pointerId)) this.resetGestures(); };
@@ -6666,7 +6579,7 @@ permalink: /sandbox_war_game.html
         // 阵型布局: 按朝向在锚点周围排兵 (block/line/column/wedge/arc/random)
         // ============================================================
         // 返回相对锚点的 [forward, right] 偏移列表 (forward=朝向方向, right=右侧)
-        function formationOffsets(count, formation, spacing) {
+        function formationOffsets(count, formation, spacing, random = Math.random) {
             spacing = Math.max(20, spacing || 32);
             const pts = [];
             const N = Math.max(1, count);
@@ -6697,7 +6610,7 @@ permalink: /sandbox_war_game.html
                     mk(radius * (1 - Math.cos(ang)) * 0.5, Math.sin(ang) * radius);
                 }
             } else if (formation === 'random') {
-                for (let i = 0; i < N; i++) mk((Math.random() - 0.5) * spacing * 3, (Math.random() - 0.5) * spacing * 3);
+                for (let i = 0; i < N; i++) mk((random() - 0.5) * spacing * 3, (random() - 0.5) * spacing * 3);
             } else {
                 // block 默认: 方阵, 居中网格 (主战线/密集步兵)
                 const cols = Math.ceil(Math.sqrt(N));
@@ -6711,8 +6624,8 @@ permalink: /sandbox_war_game.html
         }
 
         // 将阵型偏移按朝向 angleDeg 旋转到世界坐标, 返回 [{x,y}] 列表
-        function placeFormation(ax, ay, angleDeg, count, formation, spacing) {
-            const offs = formationOffsets(count, formation, spacing);
+        function placeFormation(ax, ay, angleDeg, count, formation, spacing, random) {
+            const offs = formationOffsets(count, formation, spacing, random);
             const a = angleDeg * Math.PI / 180;
             const Fx = Math.sin(a), Fy = -Math.cos(a); // forward
             const Rx = Math.cos(a), Ry = Math.sin(a);  // right
@@ -8345,6 +8258,354 @@ permalink: /sandbox_war_game.html
             }
         }
 
+        // 小队层每 1/4 秒决定任务，逐步移动、转向、装填和弹道仍由单位执行。
+        // 战术位置一律用中心点，交给寻路时才换算成占地盒左上角。
+        class SquadTactics {
+            constructor(battle) {
+                this.battle = battle;
+                this.nextPlan = 0;
+                this.coverSlots = null;
+            }
+
+            center(u) {
+                const r = u.getSize()/2;
+                return {x:u.x+r, y:u.y+r};
+            }
+
+            distance(a, b) { return Math.hypot(a.x-b.x, a.y-b.y); }
+
+            clear(p, q) {
+                return this.battle.navigation.shotHit(p.x,p.y,q.x,q.y) === Infinity;
+            }
+
+            free(u, p) {
+                const s = u.getSize(), x = p.x-s/2, y = p.y-s/2;
+                return x >= 0 && y >= 0 && x <= u.bounds.maxX && y <= u.bounds.maxY &&
+                    !this.battle.collidesWithObstacle(x,y,s,s) &&
+                    (!u.guard || this.distance(p,u.home) <= 116);
+            }
+
+            walk(u, p) {
+                const s = u.getSize();
+                return !this.battle.navigation.blocked(u.x,u.y,p.x-s/2,p.y-s/2,s);
+            }
+
+            prepare() {
+                const b = this.battle;
+                if (!b.navigation || b.elapsed + 1e-8 < this.nextPlan) return;
+                this.nextPlan = b.elapsed + .25;
+                const living = b.units.filter(u => !u.isDead());
+                const allies = living.filter(u => u.team === 'ally');
+                const enemies = living.filter(u => u.team === 'enemy');
+                this.plan(allies, enemies);
+                this.plan(enemies, allies);
+            }
+
+            plan(team, opposition) {
+                // 不可见时仅按战场上的敌情区域搜索。侦察车可以为友军报点，但不能代替炮口的射线。
+                const contacts = new Map(), sectors = new Map();
+                const observers = team.filter(u => !u.isSupport && u.morale >= 15);
+                for (const foe of opposition) {
+                    const p = this.center(foe);
+                    const x = Math.floor(p.x/48)*48+24, y = Math.floor(p.y/48)*48+24;
+                    sectors.set(x+','+y, {x,y});
+                    const seen = observers.find(u => u.getDistance(foe) <= (u.type === 'scout' ? 410 :
+                        u.type === 'artillery' ? 310 : Math.max(230, u.attackRange+60)) && u.hasLineOfSight(foe));
+                    if (seen) contacts.set(foe, seen);
+                }
+                const committed = new Map(), front = new Map(), reserved = [];
+                const commit = (t, n) => committed.set(t, (committed.get(t) || 0) + n);
+                for (const p of this.battle.projectiles) {
+                    if (contacts.has(p.target) && p.scatterX === undefined) commit(p.target,p.damage);
+                }
+                const core = team.filter(u => FIELD_TYPES.includes(u.type));
+                if (!opposition.some(u => !u.isSupport && u.ammo !== 0)) {
+                    // 敌方只剩后勤时允许离开阵地清场。
+                    for (const u of core) u.guard = false;
+                }
+                // 先安排能架住正面的车辆，再把同一方向的步兵分到空出的侧面。
+                core.sort((a,b) => (a.type === 'soldier') - (b.type === 'soldier'));
+                const ctx = {team, contacts, sectors, committed, front, reserved};
+                for (const u of core) {
+                    const order = this.decide(u, ctx);
+                    const t = order.target;
+                    if (order.kind === 'fire') {
+                        if (!front.has(t)) front.set(t,u);
+                        if (u.now - u.lastAttackTime + 500 >= u.attackInterval(u.now)) {
+                            commit(t, u.attackPower * (u.damageTable[t.armorType] ?? 1));
+                        }
+                    }
+                    if (order.kind === 'flank' || order.kind === 'hide' || order.kind === 'peek') {
+                        reserved.push(order.goal);
+                        if (order.peek) reserved.push(order.peek);
+                    }
+                    this.issue(u, order);
+                }
+            }
+
+            choose(u, ctx) {
+                let score = Infinity, best = null;
+                const here = this.center(u);
+                let nearest = Infinity;
+                for (const p of ctx.sectors.values()) nearest = Math.min(nearest,this.distance(here,p));
+                for (const [t, spotter] of ctx.contacts) {
+                    const d = u.getDistance(t);
+                    if (d > Math.max(u.attackRange, Math.min(300, nearest+85))) continue;
+                    if (u.guard && this.distance(u.home,this.center(t)) > u.attackRange+104) continue;
+                    const los = u.hasLineOfSight(t);
+                    const ready = los && d <= u.attackRange && d >= (u.minRange || 0);
+                    const assigned = ctx.committed.get(t) || 0;
+                    let cost = d + (ready ? -125 : los ? 0 : 80);
+                    cost -= 75 * (u.damageTable[t.armorType] ?? 1);
+                    if (u.type === 'antitank' && t.armorType === 'tank') cost -= 110;
+                    if (u.type === 'soldier' && t.type === 'antitank') cost -= 38;
+                    if (t.isSupport) cost += 45;
+                    if (assigned >= t.health) cost += 295;
+                    if (t === u.order?.target) cost -= 36;
+                    if (cost < score) {
+                        score = cost;
+                        best = {t, d, los, ready, spotter};
+                    }
+                }
+                return best;
+            }
+
+            // 墙角两侧各找一对位置。射击点必须看得见目标，装填点必须真正断开射线。
+            cover(u, t, reserved, underFire) {
+                if (!this.coverSlots) {
+                    this.coverSlots = [];
+                    for (const o of this.battle.obstacles) {
+                        for (const sx of [-1,1]) for (const sy of [-1,1]) {
+                            const x = o.x + (sx > 0 ? o.width : 0), y = o.y + (sy > 0 ? o.height : 0);
+                            const peek = {x:x+sx*12, y:y+sy*12};
+                            this.coverSlots.push({peek, hide:{x:peek.x, y:y-sy*Math.min(15,o.height/2)}},
+                                {peek, hide:{x:x-sx*Math.min(15,o.width/2), y:peek.y}});
+                        }
+                    }
+                }
+                const here = this.center(u), enemy = this.center(t);
+                let best = null, cost = Infinity;
+                const remaining = Math.max(underFire ? 950 : 0, u.attackInterval(u.now) - (u.now-u.lastAttackTime));
+                const budget = Math.min(60, u.maxSpeed * (remaining/1000 + .14));
+                for (const slot of this.coverSlots) {
+                    const {peek, hide} = slot;
+                    const dx = hide.x-here.x, dy = hide.y-here.y;
+                    if (Math.abs(dx) > budget || Math.abs(dy) > budget) continue;
+                    const d = Math.hypot(dx,dy);
+                    if (d > budget || d >= cost || this.distance(peek,enemy) > u.attackRange ||
+                        !this.free(u,hide) || !this.free(u,peek) || !this.walk(u,hide) ||
+                        this.clear(hide,enemy) || !this.clear(peek,enemy) ||
+                        reserved.some(p => this.distance(p,hide)<16 || this.distance(p,peek)<16)) continue;
+                    const total = d + this.distance(peek,here)*.45;
+                    if (total < cost) { cost = total; best = slot; }
+                }
+                if (!best) return null;
+                const emerge = Math.max(this.distance(here,best.hide)/u.maxSpeed+.22,
+                    remaining/1000 - this.distance(best.hide,best.peek)/u.maxSpeed);
+                return {kind:'hide', label:underFire ? '受击隐蔽' : '隐蔽装填', goal:best.hide, peek:best.peek,
+                    target:t, until:this.battle.elapsed+emerge};
+            }
+
+            flank(u, t, partner, reserved) {
+                const here = this.center(u), enemy = this.center(t), pin = this.center(partner);
+                const angle = Math.atan2(pin.y-enemy.y, pin.x-enemy.x);
+                let best = null, cost = Infinity;
+                // 正面已有友军射界，挑一个与它夹角足够大的射位。长绕路交还普通寻路。
+                for (const side of [-1,1]) for (const arc of [1.18, .86]) {
+                    const a = angle + side*arc;
+                    const goal = {x:enemy.x+Math.cos(a)*76, y:enemy.y+Math.sin(a)*76};
+                    const d = this.distance(here,goal);
+                    if (d < 21 || d > 156 || !this.free(u,goal) || !this.clear(goal,enemy) ||
+                        reserved.some(p => this.distance(p,goal)<32)) continue;
+                    const size = u.getSize();
+                    const route = this.battle.navigation.route(u.x,u.y,goal.x-size/2,goal.y-size/2,size);
+                    let length = 0, prev = here;
+                    for (const pt of route) {
+                        const next = {x:pt.x+size/2,y:pt.y+size/2};
+                        length += this.distance(prev,next);
+                        prev = next;
+                    }
+                    if (route.length && this.distance(prev,goal) > 1) continue;
+                    const travel = length || d;
+                    const score = travel - arc*72;
+                    if (travel > 168 || score >= cost) continue;
+                    cost = score;
+                    best = {kind:'flank', label:'侧翼包抄', goal, target:t, partner,
+                        until:this.battle.elapsed + travel/u.maxSpeed + .6};
+                }
+                return best;
+            }
+
+            // 先找在射程内可直接走到的墙角，找不到再走完整绕障路线。
+            firingPoint(u, t) {
+                const s = u.getSize(), here = this.center(u), enemy = this.center(t);
+                let best = null, score = Infinity;
+                for (const node of this.battle.navigation.corners(s)) {
+                    const p = {x:node.x+s/2,y:node.y+s/2};
+                    const d = this.distance(p,enemy), walk = this.distance(here,p);
+                    const cost = walk + Math.abs(d-u.attackRange*.82)*.36;
+                    if (cost >= score || d < (u.minRange || 0)+12 || d > u.attackRange ||
+                        !this.free(u,p) || !this.clear(p,enemy) || !this.walk(u,p)) continue;
+                    best = p;
+                    score = cost;
+                }
+                return best;
+            }
+
+            withdraw(u, t) {
+                const here = this.center(u), enemy = this.center(t);
+                const angle = Math.atan2(here.y-enemy.y, here.x-enemy.x);
+                let best = null, score = -Infinity;
+                for (const d of [112,56,28]) for (const turn of [0,.7,-.7,1.4,-1.4,2,-2]) {
+                    const p = {x:here.x+Math.cos(angle+turn)*d,y:here.y+Math.sin(angle+turn)*d};
+                    const value = this.distance(p,enemy);
+                    if (value > score && this.free(u,p) && this.walk(u,p)) {
+                        best = p;
+                        score = value;
+                    }
+                }
+                return best;
+            }
+
+            search(u, ctx) {
+                if (u.guard) return this.returnHome(u);
+                const here = this.center(u);
+                let goal = null, cost = Infinity;
+                for (const p of ctx.sectors.values()) {
+                    const d = this.distance(here,p);
+                    // 保持进攻方向，避免一整排兵都转向同一个街口。
+                    const lane = portraitStage ? Math.abs(p.x-u.home.x) : Math.abs(p.y-u.home.y);
+                    if (d + lane*.38 < cost) { cost = d + lane*.38; goal = p; }
+                }
+                if (!goal) return {kind:'wait',label:'待命'};
+                // 编队队尾落后过远时，前排短暂接应，增援就近伴随装甲。
+                const mate = ctx.team.find(a => a !== u && a.type === 'soldier' &&
+                    a.formationGroup && a.formationGroup === u.formationGroup &&
+                    u.getDistance(a) > 102 && this.distance(this.center(a),goal) > this.distance(here,goal)+30);
+                if (mate && !u.rallyUntil) u.rallyUntil = this.battle.elapsed+1.15;
+                if (mate && this.battle.elapsed < u.rallyUntil) return {kind:'wait',label:'接应队尾',partner:mate};
+                if (!mate) u.rallyUntil = 0;
+                if (u.type === 'soldier' || u.type === 'antitank') {
+                    const tank = ctx.team.find(a => a.type === 'tank' && u.getDistance(a) < 104 &&
+                        this.distance(this.center(a),goal) < this.distance(here,goal)+30);
+                    if (tank) {
+                        const p = this.center(tank);
+                        const a = Math.atan2(goal.y-p.y,goal.x-p.x);
+                        const side = (here.y-p.y)*Math.cos(a)-(here.x-p.x)*Math.sin(a) < 0 ? -1 : 1;
+                        const back = u.type === 'antitank' ? 45 : 18;
+                        const slot = {x:p.x-back*Math.cos(a)-side*31*Math.sin(a),y:p.y-back*Math.sin(a)+side*31*Math.cos(a)};
+                        if (this.free(u,slot)) return {kind:'escort',label:'伴随装甲',goal:slot,partner:tank};
+                    }
+                }
+                return {kind:'search',label:'分区推进',goal};
+            }
+
+            returnHome(u) {
+                return this.distance(this.center(u),u.home) > 6 ?
+                    {kind:'return',label:'返回阵地',goal:u.home} : {kind:'guard',label:'警戒守区'};
+            }
+
+            decide(u, ctx) {
+                const time = this.battle.elapsed, prev = u.order, here = this.center(u);
+                const gun = u.type === 'artillery';
+                const foot = u.type === 'soldier' || u.type === 'antitank';
+                if (u.morale < 15 || (prev?.kind === 'flee' && u.morale < 29)) {
+                    const threat = [...ctx.contacts.keys()].find(t => u.getDistance(t) < 245);
+                    return {kind:'flee',label:'撤离整队',goal:threat ? this.withdraw(u,threat) : u.home};
+                }
+                if (gun) {
+                    const close = [...ctx.contacts.keys()].find(t => u.getDistance(t) < u.minRange && u.hasLineOfSight(t));
+                    if (close) return {kind:'backoff',label:'撤出盲区',goal:this.withdraw(u,close)};
+                }
+                if (prev?.target && !prev.target.isDead()) {
+                    if (prev.kind === 'hide' && this.free(u,prev.peek)) {
+                        if (time < prev.until && this.free(u,prev.goal)) return prev;
+                        return {kind:'peek',label:'探身复射',goal:prev.peek,target:prev.target,until:time+1.2};
+                    }
+                    if (prev.kind === 'peek' && time < prev.until && this.distance(here,prev.goal)>3) return prev;
+                    if (prev.kind === 'flank' && time < prev.until && !prev.partner.isDead() &&
+                        ctx.contacts.has(prev.target) && this.distance(here,prev.goal)>5 &&
+                        this.distance(prev.goal,this.center(prev.target)) <= u.attackRange && this.free(u,prev.goal)) return prev;
+                }
+                const contact = this.choose(u,ctx);
+                if (!contact) return this.search(u,ctx);
+                const {t,d,los,ready,spotter} = contact;
+                const enemy = this.center(t);
+                const partner = ctx.front.get(t);
+                const reporter = !los || (gun && d>310) ? spotter : null;
+                // 掩护侧击的正面单位优先留在射位。受击者可以中断推进，复射后再寻找下一个掩体。
+                const pinning = ctx.team.some(a => a.order?.kind === 'flank' && a.order.partner === u && a.order.target === t);
+                const underFire = time-u.hitAt < .45 && time >= (u.nextDive || 0) && (!ready || u.health < u.maxHealth*.6);
+                if (foot && los && !pinning && (underFire || (ready && u.now-u.lastAttackTime < u.attackInterval(u.now)-520))) {
+                    const cover = this.cover(u,t,ctx.reserved,underFire);
+                    if (cover) {
+                        u.nextDive = cover.until+1.6;
+                        return cover;
+                    }
+                }
+                if (u.type === 'soldier' && partner && !pinning && d < 165 && d > 45 && time >= (u.nextFlank || 0) &&
+                    u.getDistance(partner)<165 && t.health > (ctx.committed.get(t) || 0)) {
+                    const flank = this.flank(u,t,partner,ctx.reserved);
+                    if (flank) {
+                        u.nextFlank = flank.until+4;
+                        return flank;
+                    }
+                }
+                if (ready) return {kind:'fire',label:gun ? '炮火支援' : u.type === 'antitank' && t.armorType === 'tank' ?
+                    '反装甲' : partner ? '协同射击' : '正面压制',target:t,partner:reporter || partner};
+                if (u.guard && this.distance(here,u.home)>116) return this.returnHome(u);
+                let goal = !los && this.firingPoint(u,t);
+                if (!goal) {
+                    const f = los ? u.attackRange*.8/Math.max(1,d) : 0;
+                    goal = {x:enemy.x+(here.x-enemy.x)*f,y:enemy.y+(here.y-enemy.y)*f};
+                    if (u.guard && !this.free(u,goal)) return this.returnHome(u);
+                }
+                return {kind:'advance',label:!los ? '绕障找射位' : gun ? '转移炮位' : '接敌推进',
+                    goal,target:t,partner:reporter};
+            }
+
+            issue(u, order) {
+                const prev = u.order;
+                u.order = order;
+                u.currentTarget = order.target || null;
+                if (order.kind !== 'fire' && u.type === 'artillery') u.deployed = u.deploying = false;
+                const goal = order.goal;
+                if (!goal || this.distance(this.center(u),goal) < 2) {
+                    u.isMoving = false;
+                    u.path.length = 0;
+                    u.element.classList.remove('moving');
+                    return;
+                }
+                if (u.isMoving && prev?.kind === order.kind && this.distance(prev.goal,goal) < 8 &&
+                    this.distance({x:u.targetX+u.getSize()/2,y:u.targetY+u.getSize()/2},goal)<10) return;
+                u.targetX = clamp(goal.x-u.getSize()/2,0,u.bounds.maxX);
+                u.targetY = clamp(goal.y-u.getSize()/2,0,u.bounds.maxY);
+                u.updatePathToTarget(true);
+                u.isMoving = true;
+            }
+
+            act(u) {
+                const {kind,target} = u.order;
+                u.state = kind;
+                if (kind !== 'fire' || target.isDead()) return;
+                u.state = 'hold';
+                if (u.type === 'artillery' && !u.deployed) {
+                    if (!u.deploying) {
+                        u.deploying = true;
+                        u.deployStartTime = u.now;
+                    }
+                    if (u.now - u.deployStartTime < u.deployDuration) {
+                        u.state = 'deploying';
+                        return;
+                    }
+                    u.deployed = true;
+                    u.deploying = false;
+                }
+                // 在决策间隔内也必须逐发验证角度、距离、弹道和装填。
+                u.tryAttack(target);
+            }
+        }
+
         // 战场管理器（组合模式的核心）
         class BattlefieldManager {
             constructor() {
@@ -8355,6 +8616,10 @@ permalink: /sandbox_war_game.html
                 this.effects = new BattleEffects(this);
                 this.terrainRenderer = null;
                 this.currentScenario = null;
+                this.seed = 123;
+                this.autoStart = true;
+                this.isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+                this.accumulator = 0;
                 this.elapsed = 0;
                 this.lastMapUpdate = 0;
                 this.debugPaths = false;
@@ -8366,7 +8631,6 @@ permalink: /sandbox_war_game.html
                 this.enemyLostPoints = 0;
                 this.isBattleActive = false;
                 this.isPaused = false;
-                this.lastUpdateTime = 0;
                 this.deltaTime = 0;
                 this.animationId = null;
                 
@@ -8375,22 +8639,23 @@ permalink: /sandbox_war_game.html
                 this.fps = 0;
                 this.framesThisSecond = 0;
                 this.lastFpsUpdate = 0;
-                this.targetFPS = 60;
-                this.isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
-                
-                // 移动端优化
-                if (this.isMobile) {
-                    this.targetFPS = 30; // 移动端目标30fps
-                    this.maxDeltaTime = 1/20; // 最大deltaTime限制为20fps
-                } else {
-                    this.maxDeltaTime = 1/30; // PC端最大deltaTime限制为30fps
-                }
-                
+            }
+
+            random() {
+                this.randomState = (Math.imul(this.randomState, 1664525) + 1013904223) >>> 0;
+                return this.randomState / 4294967296;
             }
 
             addUnit(unit) {
+                unit.battle = this;
+                unit.lastStrafeSwitch = unit.now;
+                unit.strafeDirection = this.random() > .5 ? 1 : -1;
+                unit.flankDir = this.random() > .5 ? 1 : -1;
                 unit.navigation = this.navigation;
                 unit.bounds = {maxX: camera.w - unit.getSize(), maxY: camera.h - unit.getSize()};
+                unit.home = this.tactics.center(unit);
+                unit.guard = !this.freeBattle && unit.team === 'ally' && this.currentScenario.playerRole === 'defender';
+                this.tactics.nextPlan = 0;
                 this.units.push(unit);
                 const element = unit.createElement();
                 this.battlefield.appendChild(element);
@@ -8407,6 +8672,8 @@ permalink: /sandbox_war_game.html
                 this.obstacles.push(obstacle);
                 if (this.navigation) {
                     this.navigation.graphs.clear();
+                    this.tactics.coverSlots = null;
+                    this.tactics.nextPlan = 0;
                     for (const u of this.units) if (u.isMoving) u.updatePathToTarget(true);
                 }
                 this.battlefield.appendChild(obstacle.element);
@@ -8447,7 +8714,10 @@ permalink: /sandbox_war_game.html
 
             loadScenarioObstacles(scenario) {
                 this.effects.reset(scenario);
-                this.navigation = scenario.terrain.type === 'works' ? new WorksNavigation(this) : null;
+                this.randomState = this.seed >>> 0;
+                this.tactics = new SquadTactics(this);
+                this.freeBattle = scenario.mode === 'pvp_custom';
+                this.navigation = ['ww2', 'custom'].includes(scenario.era) ? new WorksNavigation(this) : null;
                 for (const o of scenario.obstacles) {
                     if (DOM_OBSTACLE_TYPES.has(o.type)) {
                         const obs = new Obstacle(o.x, o.y, o.w, o.h, o.type);
@@ -8463,13 +8733,13 @@ permalink: /sandbox_war_game.html
 
             // PVE 模式: 按想定自动部署双方兵力 (阵型 + 大兵团)
             deployScenarioForces(scenario) {
-                const jitter = (v, r) => this.navigation ? v : v + (Math.random() - 0.5) * r;
+                const jitter = (v, r) => scenario.id === 'machine_works' ? v : v + (this.random() - 0.5) * r;
                 // 部署敌方兵力: 每个 group 在锚点按阵型展开, 朝向玩家
                 for (const group of scenario.enemyForce) {
                     const mappedType = SCENARIO_TYPE_MAP[group.type] || 'soldier';
                     const ang = group.angle ?? 0;
                     const positions = placeFormation(group.x, group.y, ang,
-                        group.count || 1, group.formation || 'block', group.spacing || 36);
+                        group.count || 1, group.formation || 'block', group.spacing || 36, () => this.random());
                     for (const p of positions) {
                         this.spawnScenarioUnit('enemy', mappedType, jitter(p.x, 6), jitter(p.y, 6), ang, group);
                     }
@@ -8483,7 +8753,7 @@ permalink: /sandbox_war_game.html
                     if (typeof group.x === 'number' && typeof group.y === 'number') {
                         const ang = group.angle ?? 90;
                         const positions = placeFormation(group.x, group.y, ang,
-                            group.count || 1, group.formation || 'block', group.spacing || 36);
+                            group.count || 1, group.formation || 'block', group.spacing || 36, () => this.random());
                         for (const p of positions) {
                             this.spawnScenarioUnit('ally', mappedType, jitter(p.x, 6), jitter(p.y, 6), ang, group);
                         }
@@ -8491,8 +8761,8 @@ permalink: /sandbox_war_game.html
                         for (let i = 0; i < (group.count || 1); i++) {
                             const col = zoneIdx % 5;
                             const row = Math.floor(zoneIdx / 5);
-                            const px = zone.x + 40 + col * 60 + (Math.random() - 0.5) * 16;
-                            const py = zone.y + 60 + row * 50 + (Math.random() - 0.5) * 16;
+                            const px = zone.x + 40 + col * 60 + (this.random() - 0.5) * 16;
+                            const py = zone.y + 60 + row * 50 + (this.random() - 0.5) * 16;
                             this.spawnScenarioUnit('ally', mappedType, px, py, 90, group);
                             zoneIdx++;
                         }
@@ -8541,7 +8811,26 @@ permalink: /sandbox_war_game.html
                 this.addUnit(unit);
             }
 
+            clearFocus() {
+                if (!this.focusUnit) return;
+                this.focusUnit.selected = false;
+                this.focusUnit.element.classList.remove('selected');
+                this.focusUnit = null;
+                deployment.hint();
+            }
+
+            describeFocus() {
+                const u = this.focusUnit;
+                if (!u || deployment.type) return;
+                if (u.isDead()) return this.clearFocus();
+                const target = u.supportTarget || u.currentTarget;
+                const what = u.type === 'artillery' && u.deploying ? '展开火炮' : u.getStateText();
+                const other = !target || target.isDead() ? '' : (u.isSupport ? ' · 接应' : ' · 目标') + unitTypeName(target.type);
+                deployment.hint(unitTypeName(u.type) + ' · ' + what + other);
+            }
+
             refreshStatus() {
+                this.describeFocus();
                 const t = Math.floor(this.elapsed);
                 const digits = n => String(n).padStart(2, '0');
                 ui('battleClock').textContent = digits(Math.floor(t / 60)) + ':' + digits(t % 60);
@@ -8620,6 +8909,7 @@ permalink: /sandbox_war_game.html
                     svg.style.display = this.synergyShown ? 'block' : 'none';
                     if (!this.synergyShown) svg.innerHTML = '';
                 }
+                if (this.synergyShown) this.renderSynergy();
                 logBattle('协同链: ' + (this.synergyShown ? '开启' : '关闭'), 'info');
             }
 
@@ -8628,36 +8918,32 @@ permalink: /sandbox_war_game.html
                 if (!svg) return;
                 svg.innerHTML = '';
                 const ns = 'http://www.w3.org/2000/svg';
+                const labels = [], font = clamp(13/camera.scale, 7, 17);
+                svg.style.fontSize = font + 'px';
                 for (const unit of this.units) {
                     if (unit.isDead()) continue;
                     const ux = unit.x + unit.getSize() / 2;
                     const uy = unit.y + unit.getSize() / 2;
 
-                    // 侦察-打击链: 侦察车 → 火炮/火箭炮/迫击炮
-                    if (unit.type === 'scout') {
-                        const spotter = this.findNearestAllyType(unit, ['artillery', 'rocket', 'mortar']);
-                        if (spotter) {
-                            const d = unit.getDistance(spotter);
-                            this.drawSynergyLine(svg, ns, ux, uy, spotter,
-                                d < 250 ? '#2ecc71' : '#f1c40f', d < 250 ? '' : '5,3');
-                        }
+                    // 连线只显示本次任务的真实同伴，含侦察报点、侧击和后勤跟进。
+                    const partner = unit.order?.partner || unit.supportTarget;
+                    if (partner && !partner.isDead() && unit.type !== 'command') {
+                        const flank = unit.order?.kind === 'flank';
+                        const pending = unit.isSupport && unit.getDistance(partner) >= unit.supportRange;
+                        this.drawSynergyLine(svg, ns, ux, uy, partner,
+                            flank ? '#ffd080' : unit.team === 'ally' ? '#61cff4' : '#ff8765', pending ? '5,4' : '');
                     }
-
-                    // 前线-后勤链: 坦克 ← 工程兵/补给车
-                    if (unit.type === 'tank' || unit.type === 'lightTank' || unit.type === 'tankDestroyer') {
-                        const repair = this.findNearestAllyType(unit, ['engineer', 'supply']);
-                        if (repair) {
-                            const d = unit.getDistance(repair);
-                            this.drawSynergyLine(svg, ns, ux, uy, repair,
-                                d < 120 ? '#2ecc71' : '#f1c40f', d < 120 ? '' : '5,3');
-                        }
-                    }
-
-                    // 反装甲协同: 坦克 ← 反坦克兵 (侧翼保护)
-                    if (unit.type === 'tank' || unit.type === 'lightTank') {
-                        const at = this.findNearestAllyType(unit, ['antitank']);
-                        if (at && unit.getDistance(at) < 100) {
-                            this.drawSynergyLine(svg, ns, ux, uy, at, '#2ecc71', '');
+                    if (['flank','hide','peek','return','backoff'].includes(unit.order?.kind)) {
+                        const color = unit.team === 'ally' ? '#acdeff' : '#ffb9a2';
+                        const w = 2.2*font, h = .79*font, off = 17+h;
+                        // 优先放上方。密集街口宁可少标，也留出武器和血条的位置。
+                        for (const [x,y] of [[ux,uy-off],[ux,uy+off],[ux-w-17,uy],[ux+w+17,uy]]) {
+                            if (x<w || x>camera.w-w || y<h || y>camera.h-h ||
+                                labels.some(p => Math.abs(x-p.x)<2*w && Math.abs(y-p.y)<2*h) ||
+                                this.units.some(a => Math.abs(x-a.x-a.getSize()/2)<w+12 &&
+                                    Math.abs(y-a.y-a.getSize()/2)<h+14)) continue;
+                            labels.push({x,y,color,text:unit.order.label});
+                            break;
                         }
                     }
 
@@ -8685,18 +8971,14 @@ permalink: /sandbox_war_game.html
                         }
                     }
                 }
-            }
-
-            findNearestAllyType(unit, types) {
-                let best = null, bestDist = Infinity;
-                for (const u of this.units) {
-                    if (u === unit || u.isDead() || u.team !== unit.team) continue;
-                    if (types.includes(u.type)) {
-                        const d = unit.getDistance(u);
-                        if (d < bestDist) { bestDist = d; best = u; }
-                    }
+                for (const p of labels) {
+                    const label = document.createElementNS(ns,'text');
+                    label.setAttribute('x',p.x);
+                    label.setAttribute('y',p.y+font*.36);
+                    label.setAttribute('fill',p.color);
+                    label.textContent = p.text;
+                    svg.appendChild(label);
                 }
-                return best;
             }
 
             drawSynergyLine(svg, ns, x1, y1, target, color, dash) {
@@ -8708,9 +8990,10 @@ permalink: /sandbox_war_game.html
                 line.setAttribute('x2', x2.toFixed(1));
                 line.setAttribute('y2', y2.toFixed(1));
                 line.setAttribute('stroke', color);
-                line.setAttribute('stroke-width', '2');
+                line.setAttribute('stroke-width', '1.6');
+                line.setAttribute('vector-effect', 'non-scaling-stroke');
                 line.setAttribute('fill', 'none');
-                line.setAttribute('opacity', '0.6');
+                line.setAttribute('opacity', '0.75');
                 if (dash) line.setAttribute('stroke-dasharray', dash);
                 svg.appendChild(line);
             }
@@ -8723,7 +9006,8 @@ permalink: /sandbox_war_game.html
                 ui('synergyLayer').replaceChildren();
                 this.effects.stop();
                 this.battlefield.querySelectorAll('.arrival, .contrail, .smoke-puff').forEach(el => el.remove());
-                this.elapsed = this.lastMapUpdate = 0;
+                this.elapsed = this.lastMapUpdate = this.accumulator = 0;
+                this.battlefield.classList.remove('paused');
                 ui('battleClock').textContent = '00:00';
                 ui('fpsValue').textContent = '0';
                 this.units.forEach(u => { if (u.element) u.element.remove(); });
@@ -8924,6 +9208,7 @@ permalink: /sandbox_war_game.html
             clearAll() {
                 this.resetField();
                 this.loadScenarioObstacles(this.currentScenario);
+                this.freeBattle = true;
                 camera.mini.rebuild();
                 // 清空历史战役后允许手动补齐双方，重置战役恢复原编制。
                 ui('teamToggle').hidden = false;
@@ -8959,7 +9244,7 @@ permalink: /sandbox_war_game.html
                 this.effects.finished = false;
                 this.isBattleActive = true;
                 this.isPaused = false;
-                this.lastUpdateTime = performance.now();
+                this.accumulator = 0;
                 this.lastFrameTime = 0; // 重置帧时间
                 this.framesThisSecond = 0; // 重置帧计数
                 logBattle('战斗开始！', 'info');
@@ -8978,16 +9263,9 @@ permalink: /sandbox_war_game.html
                     return;
                 }
 
-                // 计算deltaTime
-                this.deltaTime = (timestamp - this.lastFrameTime) / 1000; // 转换为秒
+                // 每次渲染最多补六个固定步，后台与暂停期间的时间不计入战斗。
+                const frame = clamp((timestamp - this.lastFrameTime) / 1000, 0, .1);
                 this.lastFrameTime = timestamp;
-
-                // 安全校验：限制deltaTime避免异常情况
-                if (this.deltaTime <= 0 || this.deltaTime > this.maxDeltaTime) {
-                    this.animationId = requestAnimationFrame((ts) => this.gameLoop(ts));
-                    return;
-                }
-
                 // 更新FPS计算
                 this.framesThisSecond++;
                 if (timestamp > this.lastFpsUpdate + 1000) {
@@ -8998,10 +9276,15 @@ permalink: /sandbox_war_game.html
                 }
 
                 if (!this.isPaused) {
-                    this.elapsed += this.deltaTime;
-                    this.updateAllUnits();
-                    this.updateProjectiles();
-                    this.checkBattleEnd();
+                    this.accumulator += frame;
+                    this.deltaTime = 1/60;
+                    while (this.accumulator + 1e-9 >= this.deltaTime && this.isBattleActive) {
+                        this.accumulator -= this.deltaTime;
+                        this.elapsed += this.deltaTime;
+                        this.updateAllUnits();
+                        this.updateProjectiles();
+                        this.checkBattleEnd();
+                    }
                     if (this.isBattleActive) this.effects.paint(this.elapsed);
                     if (this.elapsed - this.lastMapUpdate >= .1) {
                         this.lastMapUpdate = this.elapsed;
@@ -9009,13 +9292,13 @@ permalink: /sandbox_war_game.html
                     }
                 }
                 if (this.debugPaths) this.renderDebugPaths();
-                if (this.synergyShown) this.renderSynergy();
+                if (this.synergyShown && !this.isPaused) this.renderSynergy();
 
                 if (this.isBattleActive) this.animationId = requestAnimationFrame((ts) => this.gameLoop(ts));
             }
 
             updateAllUnits() {
-                // 更新所有单位
+                this.tactics.prepare();
                 for (const unit of this.units) {
                     if (!unit.isDead()) {
                         unit.update(this.deltaTime, this.units);
@@ -9066,7 +9349,9 @@ permalink: /sandbox_war_game.html
                 const allyUnits = this.units.filter(unit => unit.team === 'ally' && !unit.isDead());
                 const enemyUnits = this.units.filter(unit => unit.team === 'enemy' && !unit.isDead());
                 
-                if (allyUnits.length === 0 || enemyUnits.length === 0) {
+                const armed = u => !u.isSupport && u.ammo !== 0;
+                if (allyUnits.length === 0 || enemyUnits.length === 0 ||
+                    (!this.projectiles.length && !allyUnits.some(armed) && !enemyUnits.some(armed))) {
                     this.endBattle();
                 }
             }
@@ -9077,10 +9362,12 @@ permalink: /sandbox_war_game.html
                 this.isPaused = !this.isPaused;
                 this.battlefield.classList.toggle('paused', this.isPaused);
                 if (this.isPaused) this.effects.sound.silence();
+                this.describeFocus();
                 
                 if (this.isPaused) {
                     logBattle('战斗暂停', 'info');
                 } else {
+                    this.lastFrameTime = 0;
                     logBattle('战斗继续', 'info');
                 }
             }
@@ -9101,7 +9388,8 @@ permalink: /sandbox_war_game.html
                 const allyUnits = this.units.filter(unit => unit.team === 'ally' && !unit.isDead());
                 const enemyUnits = this.units.filter(unit => unit.team === 'enemy' && !unit.isDead());
                 
-                if (allyUnits.length === 0 && enemyUnits.length === 0) {
+                const draw = Boolean(allyUnits.length) === Boolean(enemyUnits.length);
+                if (draw) {
                     logBattle('游戏结束：平局', 'info');
                 } else if (allyUnits.length === 0) {
                     logBattle('游戏结束：敌军获胜！', 'info');
@@ -9119,7 +9407,7 @@ permalink: /sandbox_war_game.html
                 // v3.0 效率评分
                 this.computeEfficiency();
                 deployment.select(null);
-                const outcome = allyUnits.length ? '友军获胜' : enemyUnits.length ? '敌军获胜' : '平局';
+                const outcome = draw ? '平局' : allyUnits.length ? '友军获胜' : '敌军获胜';
                 deployment.hint(outcome + ' · 在右上角工具中查看战报');
                 this.refreshStatus();
             }
@@ -9218,21 +9506,21 @@ permalink: /sandbox_war_game.html
         ];
 
         const CODEX_TACTICS = {
-            tank: '编队核心。正面扛线推进，优先点掉敌方步兵群；注意脱离己方步兵掩护时会被反坦克兵与歼击车伏击。',
+            tank: '沿道路推进，停稳后正面压制，给步兵留出侧击时间。遇上反坦克组需要步兵掩护。',
             lightTank: '便宜快速的万金油。开局抢要点、骚扰敌方炮兵与支援车，避免和主战坦克对轰。',
             tankDestroyer: '伏击型坦克杀手。架在掩体或侧翼等敌方装甲送上门，机动差，别拿来当先锋。',
-            antitank: '最廉价的反装甲手段。混在步兵群里专咬坦克，但血薄，怕任何溅射与碾压。',
-            soldier: '最便宜的血量与人数。用来填线、吸引火力、掩护炮兵，输了数量就输了。',
-            artillery: '超远程压制，专拆掩体后的密集步兵。有最小射程，贴脸就废，必须摆在二线。',
+            antitank: '优先锁定装甲目标，在附近有墙角时退入掩体装填，随后探身复射。',
+            soldier: '沿街区分散推进，伴随坦克或在友军牵制时绕向侧翼。装填时会借墙角避开火线。',
+            artillery: '需要畅通射界。架设两秒后开火，敌人进入盲区时收炮后撤。侦察车可提供远处目标。',
             rocket: '齐射覆盖大面积目标，专治人海与固定阵地。装填与架设都慢，被骑兵和侦察车摸到就是死。',
             mortar: '曲射越过掩体，中距离消耗敌方步兵与工事。射程中庸，注意保持前后层级。',
             ballistic: '战略级超远程打击，一发重创一片。点数昂贵，适合开局换掉敌方关键炮兵阵地。',
             cruise: '精确制导绕过掩体，专点高价值单个目标（指挥车、歼击车）。会被密集防空环境浪费，量力购买。',
             command: '给周围友军提供协同增益的移动光环。自己几乎没有战斗力，永远躲在战线后方。',
-            supply: '给周围友军回血补弹的后勤核心。敌方优先集火目标，别让它跟第一梯队走太前。',
-            engineer: '修建掩体改变地形，还能排障。战斗价值低，但好的掩体位置胜过半个坦克排。',
+            supply: '主动靠近受损装甲和车辆，在维修半径内持续恢复生命。',
+            engineer: '靠近受损车辆执行维修。掩体可从战役工具中手动放置。',
             medic: '跟随步兵群持续恢复生命。被溅射一锅端是常见死法，注意与前排拉开距离。',
-            scout: '视野就是射程。在开阔图先出侦察车点亮敌方炮兵，让己方火炮隔墙点名。',
+            scout: '能把视线内的敌情报给友军。野战炮接到远处报点后仍需寻找畅通的射界。',
             apc: '快速把步兵送到关键点。空的运兵车毫无威胁，卸载后可以当肉盾用。',
             melee: '古代战线的前排肉盾，靠数量扛住箭雨掩护后排。克制骑兵冲脸，怕投石溅射。',
             archer: '古代远程输出主力，射速快。怕骑兵贴近，永远站在近战步兵身后。',
@@ -9433,6 +9721,14 @@ permalink: /sandbox_war_game.html
                 };
             }
 
+            help() {
+                const b = this.manager;
+                const start = b.isBattleActive ? (b.isPaused ? '暂停补兵 · 继续后行动' : '随时增援 · S 查看协同') :
+                    b.autoStart ? '投兵即战 · 工具中可关闭' : '自由布阵 · 点开战开始';
+                ui('statusHelp').textContent = (b.currentScenario.id === 'machine_works' ?
+                    '步兵穿厂巷 · 装甲走主街或铁路' : '拖动平移 · 滚轮缩放') + ' · ' + start;
+            }
+
             configure(scenario) {
                 // 阵营名跟随固定图例，近景不会裁掉角落里的字。
                 const sideMap = {
@@ -9449,9 +9745,7 @@ permalink: /sandbox_war_game.html
                     'blue_vs_red': ['蓝方', '红方']
                 };
                 const [ally, enemy] = sideMap[scenario.side] || [];
-                ui('statusHelp').textContent = scenario.terrain.type === 'works'
-                    ? '步兵穿厂巷 · 装甲走主街或铁路 · 选兵后点地部署'
-                    : '选择兵种后点地部署 · 拖动平移 · 滚轮缩放';
+                this.help();
                 ui('allyName').textContent = ally ? ' · ' + ally : '';
                 ui('enemyName').textContent = enemy ? ' · ' + enemy : '';
                 const available = scenario.availableUnits?.length ? scenario.availableUnits : Object.keys(UNIT_CLASSES);
@@ -9520,6 +9814,7 @@ permalink: /sandbox_war_game.html
             }
 
             select(type) {
+                this.manager.clearFocus();
                 this.type = type;
                 this.camera.port.classList.toggle('placing', !!type);
                 ui('cancelPlacement').hidden = !type;
@@ -9555,7 +9850,9 @@ permalink: /sandbox_war_game.html
                     el.style.setProperty('--angle', (u.fixedHeading ? 0 : this.angle) + 'deg');
                     ghost.appendChild(el);
                     this.previewUnit = u;
-                    this.prompt = unitTypeName(type) + ' · 点击虚线区内的空地投放';
+                    const action = this.manager.isPaused ? '继续后行动' : this.manager.isBattleActive ? '立即增援' :
+                        this.manager.autoStart ? '双方到齐即战' : '自由布阵';
+                    this.prompt = unitTypeName(type) + ' · 点击虚线区内的空地投放 · ' + action;
                 }
                 ghost.style.width = this.width + 'px';
                 ghost.style.height = this.height + 'px';
@@ -9599,6 +9896,9 @@ permalink: /sandbox_war_game.html
                 unit.angle = unit.desiredAngle = this.angle;
                 this.manager.addUnit(unit);
                 this.camera.mini.paint();
+                if (this.manager.autoStart && !this.manager.isBattleActive && this.manager.units.some(u => u.team !== unit.team && !u.isDead())) {
+                    toggleBattle();
+                }
                 const mark = document.createElement('div');
                 mark.className = 'arrival ' + this.team;
                 Object.assign(mark.style, { left: x+'px', top: y+'px', width: this.width+'px', height: this.height+'px' });
@@ -9621,12 +9921,15 @@ permalink: /sandbox_war_game.html
                 deployment.select(null);
                 battlefieldManager.startBattle();
             }
+            deployment.help();
+            if (deployment.type) deployment.select(deployment.type);
             const running = !battlefieldManager.isPaused;
             ui('battleBtn').textContent = running ? '暂停' : '继续';
             ui('battleBtn').classList.toggle('running', running);
         }
 
         function resetBattleButton() {
+            if (battlefieldManager.currentScenario) deployment.help();
             ui('battleBtn').textContent = '开战';
             ui('battleBtn').classList.remove('running');
         }
@@ -9649,6 +9952,12 @@ permalink: /sandbox_war_game.html
             ui('codexBtn').onclick = () => { panel.close(); toggleCodex(true); };
             ui('placeCover').onclick = () => { panel.close(); deployment.select('cover'); };
             ui('clearUnits').onclick = () => { panel.close(); clearBattlefield(); };
+            ui('autoBtn').onclick = () => {
+                battlefieldManager.autoStart = !battlefieldManager.autoStart;
+                ui('autoBtn').setAttribute('aria-pressed', battlefieldManager.autoStart);
+                deployment.select(null);
+                deployment.help();
+            };
             ui('reloadScenario').onclick = () => { panel.close(); switchScenario(); };
             document.addEventListener('keydown', e => {
                 if (e.ctrlKey || e.metaKey || e.altKey || panel.open || e.target.tagName === 'SELECT') return;
