@@ -1679,6 +1679,7 @@ permalink: /sandbox_war_game.html
                 沙盘战争
             </h1>
             <select id="scenarioSelect" aria-label="切换战役" onchange="switchScenario()">
+                <option value="machine_works">机修厂巷战 (PVE)</option>
                 <option value="stalingrad">斯大林格勒保卫战 (PVE)</option>
                 <option value="prokhorovka">普罗霍罗夫卡 (PVE)</option>
                 <option value="normandy">诺曼底滩头 (PVE)</option>
@@ -3502,6 +3503,7 @@ permalink: /sandbox_war_game.html
                 const tCX = target.x + target.getSize() / 2;
                 const tCY = target.y + target.getSize() / 2;
                 // 检查尺寸与子弹/单位匹配 (避免视线通过但子弹被挡循环射击)
+                if (battlefieldManager.navigation) return battlefieldManager.navigation.shotHit(myCX, myCY, tCX, tCY) === Infinity;
                 const checkSize = Math.max(8, Math.floor(this.getSize() / 2));
                 return !battlefieldManager.pathBlockedByObstacle(myCX, myCY, tCX, tCY, checkSize);
             }
@@ -3628,6 +3630,12 @@ permalink: /sandbox_war_game.html
                 }
 
                 this.path = battlefieldManager.findPath(this.x, this.y, this.targetX, this.targetY, this.getSize());
+                // 目标在实体内时，停在寻路返回的最后一个可达位置。
+                if (this.navigation && this.path.length) {
+                    const last = this.path[this.path.length - 1];
+                    this.targetX = last.x;
+                    this.targetY = last.y;
+                }
                 this.pathTargetX = this.targetX;
                 this.pathTargetY = this.targetY;
                 this.lastPathTime = now;
@@ -3641,7 +3649,7 @@ permalink: /sandbox_war_game.html
                 const waypoint = this.path[0];
                 const dx = waypoint.x - this.x;
                 const dy = waypoint.y - this.y;
-                if (Math.sqrt(dx * dx + dy * dy) < 8) {
+                if (Math.sqrt(dx * dx + dy * dy) < (this.navigation ? 1 : 8)) {
                     this.path.shift();
                     return this.getMoveTarget();
                 }
@@ -3660,7 +3668,9 @@ permalink: /sandbox_war_game.html
                 const dist = Math.sqrt(dx * dx + dy * dy);
 
                 if (dist > 0) {
-                    const stopDist = this.attackRange * (stopFactor !== undefined ? stopFactor : 0.88);
+                    // 厂区追击需进入 0.82 的开火带；隔墙时把目标放在墙后，让寻路接管。
+                    const approach = this.navigation ? (this.hasLineOfSight(target) ? 0.8 : 0) : 0.88;
+                    const stopDist = this.attackRange * (stopFactor ?? approach);
                     const ratio = Math.max(0, dist - stopDist) / dist;
 
                     this.targetX = myCenterX + dx * ratio - this.getSize() / 2;
@@ -3921,12 +3931,14 @@ permalink: /sandbox_war_game.html
                 const dy = moveTarget.y - this.y;
                 const distance = Math.sqrt(dx * dx + dy * dy);
 
-                if (distance < 3) {
+                if (distance < (this.navigation ? 1 : 3)) {
                     if (moveTarget.isWaypoint) {
                         this.path.shift();
                     } else {
-                        this.x = this.targetX;
-                        this.y = this.targetY;
+                        if (!this.navigation || !this.checkCollision(this.targetX, this.targetY, allUnits)) {
+                            this.x = this.targetX;
+                            this.y = this.targetY;
+                        }
                         this.isMoving = false;
                     }
                     if (this.element) this.element.classList.remove('moving');
@@ -3997,7 +4009,8 @@ permalink: /sandbox_war_game.html
                 }
 
                 // 自由平移（步兵等）：直接朝目标移动 + 碰撞滑行
-                const moveSpeed = this.maxSpeed * deltaTime;
+                const stride = this.maxSpeed * deltaTime;
+                const moveSpeed = this.navigation ? Math.min(distance, stride) : stride;
                 const nextX = this.x + (dx / distance) * moveSpeed;
                 const nextY = this.y + (dy / distance) * moveSpeed;
 
@@ -4167,8 +4180,8 @@ permalink: /sandbox_war_game.html
 
         // 士兵类
         class Soldier extends GameObject {
-            constructor(x, y, team, health) {
-                super(x, y, 'soldier', team, health);
+            constructor(x, y, team, health, type = 'soldier') {
+                super(x, y, type, team, health);
                 this.attackRange = 105;
                 this.attackPower = 20;
                 this.maxSpeed = 42; // 士兵移动较快
@@ -4583,8 +4596,7 @@ permalink: /sandbox_war_game.html
         // 反坦克步兵: 反装甲, 克制坦克/车辆, 对步兵弱
         class RocketSoldier extends Soldier {
             constructor(x, y, team, health) {
-                super(x, y, team, health);
-                this.type = 'antitank';
+                super(x, y, team, health, 'antitank');
                 this.attackRange = 180;
                 this.attackPower = 35;
                 this.maxSpeed = 32;
@@ -5343,11 +5355,23 @@ permalink: /sandbox_war_game.html
                 this.updateVisual();
             }
 
+            hitsCover(fromX, fromY, toX = this.x, toY = this.y) {
+                const nav = battlefieldManager.navigation;
+                if (!nav) return battlefieldManager.collidesWithObstacle(this.x, this.y, 8, 8);
+                const hit = nav.shotHit(fromX, fromY, toX, toY);
+                if (hit === Infinity) return false;
+                // 弹着点停在最先撞到的墙面，避免一步越过掩体后才计算溅射。
+                this.x = fromX + (toX - fromX) * hit;
+                this.y = fromY + (toY - fromY) * hit;
+                return true;
+            }
+
             update(deltaTime) {
+                const fromX = this.x, fromY = this.y;
                 // 散布/巡航弹道：飞向固定点，到达后对范围内所有敌方单位溅射
                 if (this.scatterX !== undefined) {
                     // 巡航导弹 fliesOver: 低空飞越掩体, 中途不碰撞起爆
-                    if (!this.fliesOver && battlefieldManager.collidesWithObstacle(this.x, this.y, 8, 8)) {
+                    if (!this.fliesOver && this.hitsCover(fromX, fromY)) {
                         this.doSplashDamage(this.x, this.y);
                         this.createImpact(this.x, this.y);
                         return false;
@@ -5376,8 +5400,11 @@ permalink: /sandbox_war_game.html
                             this.updateVisual();
                             return true;
                         }
-                        this.doSplashDamage(this.scatterX, this.scatterY);
-                        this.createImpact(this.scatterX, this.scatterY);
+                        const stopped = !this.fliesOver && battlefieldManager.navigation &&
+                            this.hitsCover(fromX, fromY, this.scatterX, this.scatterY);
+                        const ix = stopped ? this.x : this.scatterX, iy = stopped ? this.y : this.scatterY;
+                        this.doSplashDamage(ix, iy);
+                        this.createImpact(ix, iy);
                         return false;
                     }
 
@@ -5407,7 +5434,7 @@ permalink: /sandbox_war_game.html
                     }
                     this.x += (dx / dist) * step;
                     this.y += (dy / dist) * step;
-                    if (!this.fliesOver && battlefieldManager.collidesWithObstacle(this.x, this.y, 8, 8)) {
+                    if (!this.fliesOver && this.hitsCover(fromX, fromY)) {
                         this.doSplashDamage(this.x, this.y);
                         this.createImpact(this.x, this.y);
                         return false;
@@ -5420,7 +5447,7 @@ permalink: /sandbox_war_game.html
                 // 追踪弹道（原有逻辑）
                 if (!this.target || this.target.isDead()) return false;
 
-                if (battlefieldManager.collidesWithObstacle(this.x, this.y, 8, 8)) {
+                if (this.hitsCover(fromX, fromY)) {
                     this.createImpact(this.x, this.y);
                     return false;
                 }
@@ -5432,6 +5459,10 @@ permalink: /sandbox_war_game.html
                 const dist = Math.sqrt(dx * dx + dy * dy);
 
                 if (dist <= this.radius) {
+                    if (battlefieldManager.navigation && this.hitsCover(fromX, fromY, targetX, targetY)) {
+                        this.createImpact(this.x, this.y);
+                        return false;
+                    }
                     // 追踪弹道溅射 (巡航导弹等)
                     if (this.splashRadius > 0) {
                         this.doSplashDamage(targetX, targetY);
@@ -5451,7 +5482,7 @@ permalink: /sandbox_war_game.html
                 this.angle = Math.atan2(dy, dx) * 180 / Math.PI + 90;
                 this.x += (dx / dist) * step;
                 this.y += (dy / dist) * step;
-                if (battlefieldManager.collidesWithObstacle(this.x, this.y, 8, 8)) {
+                if (this.hitsCover(fromX, fromY)) {
                     this.createImpact(this.x, this.y);
                     return false;
                 }
@@ -5624,8 +5655,68 @@ permalink: /sandbox_war_game.html
             }
         }
 
-        // ── v3.0 想定数据 (首发 2 场二战战役) ──
+        // 机修厂用横屏世界坐标设计。实体矩形同时供主图、小地图、部署、寻路与射线使用。
+        function machineWorks() {
+            const block = (art, x, y, w, h, type = 'house') => ({art, x, y, w, h, type});
+            const west = [], east = [];
+            // 双方编制相同。按厂院缺口与月台边缘调整东侧阵位。
+            function pair(type, x, y, count = 1, formation = 'line', spacing = 26, eastX = 1080-x, eastY = y) {
+                const group = {type, count, formation, spacing};
+                west.push({...group, x, y, angle: 90});
+                east.push({...group, x: eastX, y: eastY, angle: 270});
+            }
+            pair('soldier', 330, 99, 4, 'column', 24);
+            pair('soldier', 406, 213, 3, 'line', 25, 569);
+            pair('antitank', 360, 289, 2, 'column', 26, 804, 292);
+            pair('tank', 399, 354, 2, 'line', 40);
+            pair('tank', 307, 361);
+            pair('soldier', 472, 362, 3, 'line', 25);
+            pair('artillery', 205, 357, 2, 'line', 42);
+            pair('soldier', 123, 350, 4);
+            pair('soldier', 409, 510, 3, 'line', 26, 662);
+            pair('antitank', 295, 509, 2, 'column');
+            pair('tank', 211, 520);
+            pair('soldier', 266, 618, 3, 'column', 26, 814, 612);
+            return {
+                id: 'machine_works', name: '机修厂巷战', era: 'ww2',
+                availableUnits: ['soldier', 'tank', 'antitank', 'artillery'],
+                mode: 'pve_historical', side: 'blue_vs_red', playerRole: 'attacker',
+                historicalBrief: '步兵能穿过双烟囱旁的窄巷。装甲沿主街推进，也可绕行铁路货场。歼灭对方全部兵力获胜。',
+                terrain: { type: 'works', palette: { ground: '#847965' } },
+                playerZone: { x: 22, y: 22, w: 400, h: 706 },
+                obstacles: [
+                    // 北侧厂院。两幢车间之间留 24px，步兵和反坦克组能通过。
+                    block('shed', 74, 24, 132, 59), block('mill', 310, 12, 144, 58),
+                    block('stores', 506, 42, 44, 32), block('shed', 662, 14, 182, 56),
+                    block('ruin', 924, 45, 99, 77, 'ruin'),
+                    block('ruin', 61, 164, 94, 86, 'ruin'), block('plant', 248, 154, 132, 112),
+                    block('mill', 442, 126, 92, 82), block('shed', 442, 232, 92, 78),
+                    block('mill', 612, 139, 145, 86), block('ruin', 618, 270, 141, 46, 'ruin'),
+                    block('shed', 806, 169, 50, 93), block('mill', 940, 177, 115, 77),
+                    block('gate', 255, 292, 44, 12, 'wall'), block('gate', 682, 247, 39, 10, 'wall'),
+                    // 集结点、主街和路障。路心留直射线，车体残骸挡住南侧街沿。
+                    block('west', 44, 309, 43, 47), block('east', 1013, 322, 43, 47),
+                    block('bags', 152, 422, 46, 13, 'wall'), block('bags', 896, 296, 50, 13, 'wall'),
+                    block('bags', 343, 415, 54, 14, 'wall'), block('bags', 706, 406, 48, 14, 'wall'),
+                    block('wreck', 523, 389, 44, 21, 'ruin'),
+                    block('ruin', 61, 465, 92, 47, 'ruin'), block('stores', 267, 428, 47, 36),
+                    block('gate', 452, 448, 79, 14, 'wall'), block('stores', 609, 419, 46, 36),
+                    block('gate', 782, 436, 56, 14, 'wall'), block('ruin', 940, 422, 78, 35, 'ruin'),
+                    // 货场。双轨沿斜线穿过全图，停放车厢占用下方支线。
+                    block('car', 324, 580, 98, 32), block('car', 426, 580, 91, 32),
+                    block('car', 645, 580, 104, 32), block('stores', 904, 556, 58, 41),
+                    block('shed', 78, 642, 111, 73), block('dock', 345, 649, 196, 53),
+                    block('mill', 615, 666, 131, 68), block('dock', 819, 635, 139, 56),
+                    block('stores', 1002, 643, 47, 52)
+                ],
+                playerForce: { pointBudgetHint: 252, defaultLayout: west },
+                enemyForce: east,
+                objectives: { type: 'annihilation', target: 'all_enemy', timeLimit: 0, failCondition: 'player_all_destroyed' }
+            };
+        }
+
         const SCENARIOS = {
+            machine_works: machineWorks(),
             prokhorovka: {
                 id: 'prokhorovka',
                 name: '普罗霍罗夫卡',
@@ -6473,14 +6564,14 @@ permalink: /sandbox_war_game.html
                     ctx.fillStyle = o.type === 'river' ? '#81a4ac' : '#a59978';
                     ctx.fillRect(o.x, o.y, o.w, o.h);
                 }
-                for (const {x, y, width, height} of manager.obstacles) {
+                for (const {x, y, width, height, art} of manager.obstacles) {
                     ctx.save();
                     ctx.beginPath();
                     ctx.rect(x, y, width, height);
                     ctx.clip();
-                    ctx.fillStyle = '#a69a7f';
+                    ctx.fillStyle = art === 'car' ? '#614737' : art === 'plant' ? '#946447' : '#a69a7f';
                     ctx.fill();
-                    ctx.strokeStyle = '#796d56';
+                    ctx.strokeStyle = art === 'car' ? '#3d3127' : '#796d56';
                     ctx.lineWidth = 5;
                     for (let i = -height; i < width; i += 17) {
                         ctx.moveTo(x + i, y);
@@ -6645,6 +6736,450 @@ permalink: /sandbox_war_game.html
             }));
         }
 
+        // 机修厂地表只在装载时绘制。纸图复用路网，略去纹理和高出地面的装饰。
+        function paintWorks(renderer, ctx, paper = false) {
+            const { isPortrait, scenario } = renderer;
+            const rand = n => renderer.randInt(n);
+            const pick = colors => colors[rand(colors.length)];
+            const ink = '#322f29', shade = '#24231e68';
+            const dust = ['#322e2627', '#ffe6ad24', '#242b2625', '#fff4d537'];
+            function box(x, y, w, h, color) {
+                ctx.fillStyle = color;
+                ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
+            }
+            function panel(x, y, w, h, color, edge = ink) {
+                box(x, y, w, h, edge);
+                box(x + 1, y + 1, w - 2, h - 2, color);
+            }
+            function line(points, color, width, dash = []) {
+                ctx.beginPath();
+                ctx.moveTo(points[0], points[1]);
+                for (let i = 2; i < points.length; i += 2) ctx.lineTo(points[i], points[i+1]);
+                ctx.strokeStyle = color;
+                ctx.lineWidth = width;
+                ctx.setLineDash(dash);
+                ctx.stroke();
+            }
+            function oval(x, y, w, h, color) {
+                ctx.fillStyle = color;
+                ctx.beginPath();
+                ctx.ellipse(x, y, w, h, 0, 0, 2 * Math.PI);
+                ctx.fill();
+            }
+            function grit(x, y, w, h, count, colors = dust) {
+                for (let i = 0; i < count; i++) box(x + rand(w), y + rand(h), 1 + rand(5), 1 + rand(3), pick(colors));
+            }
+            function rubble(x, y, w, h, count) {
+                const brick = ['#58534a', '#a88d6e', '#92533e', '#705343', '#806853'];
+                for (let i = 0; i < count; i++) {
+                    const u = x + rand(w), v = y + rand(h), d = 3 + rand(6);
+                    box(u + 1, v + 2, d + 1, 4, shade);
+                    box(u, v, d, 4, pick(brick));
+                    box(u, v, d - 1, 1, '#ffe4ae7d');
+                }
+            }
+
+            // 用折线路段的局部坐标铺车辙、路缘、枕木和道岔。
+            function strip(points, draw) {
+                for (let i = 2; i < points.length; i += 2) {
+                    const x = points[i-2], y = points[i-1], dx = points[i] - x, dy = points[i+1] - y;
+                    ctx.save();
+                    ctx.translate(x, y);
+                    ctx.rotate(Math.atan2(dy, dx));
+                    draw(Math.hypot(dx, dy));
+                    ctx.restore();
+                }
+            }
+            function road(points, w) {
+                if (paper) return line(points, '#c6b692', w);
+                line(points, '#37393188', w + 9);
+                line(points, '#746e60', w + 4);
+                line(points, '#aba08b', w);
+                line(points, '#665d4d2e', w * .68);
+                line(points, '#aaa08a', w * .44);
+                strip(points, length => {
+                    grit(0, -w/2, length, w, length * w / 70);
+                    for (const n of [-1, 1]) {
+                        const curb = n * (w/2 - 3);
+                        line([0, curb, length, curb], '#efe0b954', 3, [15, 2]);
+                        line([0, n*w*.28, length, n*w*.28], '#493d3233', 3, [2, 4]);
+                    }
+                    if (w >= 70) line([0, 0, length, 0], '#e8d4a074', 2, [19, 17]);
+                });
+            }
+            function track(points) {
+                if (paper) return line(points, '#695b49', 6, [15, 5]);
+                strip(points, length => {
+                    box(0, -14, length, 28, '#37342d6b');
+                    grit(0, -15, length, 30, length * .82);
+                    for (let x = 0; x < length - 3; x += 9) {
+                        box(x, -12, 5, 25, '#3a372f');
+                        box(x, -12, 3, 24, pick(['#735f4a', '#665344', '#5a5146']));
+                        box(x, -12, 3, 1, '#ad9073');
+                    }
+                    for (const y of [-8, 8]) {
+                        box(0, y, length, 4, '#292b28');
+                        box(0, y, length, 1, '#c3b79a');
+                    }
+                });
+            }
+            ctx.save();
+            if (isPortrait) ctx.transform(0, 1, 1, 0, 0, 0);
+            if (!paper) {
+                renderer.seed(scenario.id + ':yard');
+                box(0, 0, 1100, 750, scenario.terrain.palette.ground);
+                const soil = ['#73695577', '#98907170', '#625d5266', '#af977657'];
+                for (let i = 0; i < 460; i++) {
+                    const x = rand(1150) - 48, y = rand(780) - 25, color = pick(soil);
+                    for (let j = 0; j < 11; j++) box(x + rand(50), y + rand(25), 16 + rand(47), 3 + rand(16), color);
+                }
+                grit(0, 0, 1100, 750, 16200);
+                // 厂院铺面、集结区和月台边缘的旧混凝土。
+                for (const [x,y,w,h] of [[231,103,620,207],[16,269,178,171],[927,271,156,135],[270,630,682,114]]) {
+                    for (let i = 0; i < w; i += 28) for (let j = 0; j < h; j += 23) {
+                        box(x + i, y + j, 27, 22, pick(['#afa48b88', '#ab9e8484', '#b5aa925b']));
+                        box(x + i, y + j, 26, 1, '#e1cfa94a');
+                    }
+                    grit(x, y, w, h, w * h / 88);
+                }
+            }
+            road([-30,117,185,117,411,97,903,103,1140,144], 35);
+            road([204,-20,197,344,222,518,246,774], 51);
+            road([900,-20,886,374,886,526,797,774], 47);
+            road([579,-15,575,201,573,357,582,555,576,771], 57);
+            road([-20,354,205,354,439,362,606,364,853,369,1120,382], 74);
+            track([76,571,278,596,794,596,1072,503]);
+            track([-20,543,1120,460]);
+            track([-20,578,1120,495]);
+            ctx.restore();
+            if (paper) return;
+
+            // 建筑和树冠始终朝向屏幕下沿。竖屏只转置它们的落脚点。
+            const point = (x, y) => isPortrait ? [y, x] : [x, y];
+            function crater(x, y, r) {
+                grit(x - r*1.6, y - r, r*3, r*2, 35, ['#301f1970','#efd49d75','#503b2875']);
+                oval(x, y+1, r+4, r*.67, '#56433769');
+                oval(x-1, y+1, r, r*.59, '#c49f71');
+                oval(x, y, r, r*.53, '#634a35');
+                oval(x-1, y-1, r*.82, r*.44, '#40342a');
+                oval(x-2, y-2, r*.55, r*.27, '#29251e');
+            }
+            for (const [x,y,r] of [[42,119,16],[168,304,10],[248,392,13],[320,316,6],[393,446,12],
+                [493,77,11],[557,158,9],[589,311,14],[551,405,17],[633,335,6],[733,390,9],
+                [808,89,15],[845,409,12],[869,287,8],[1002,149,10],[1080,426,12],[119,584,11],
+                [292,563,12],[452,480,8],[609,556,10],[754,553,7],[1017,605,14],[283,697,16],[770,718,11]]) {
+                crater(...point(x,y), r);
+            }
+            for (const [a,b] of [[192,215],[206,437],[249,370],[360,332],[481,391],[557,286],
+                [515,337],[549,407],[612,395],[744,356],[850,385],[927,332],[866,212],[589,622]]) {
+                const [x,y] = point(a,b);
+                for (let i = 0; i < 5; i++) {
+                    const t = i*1.26 + rand(9), r = 10 + rand(15);
+                    line([x,y,x+7*Math.cos(t),y+7*Math.sin(t),x+r*.7*Math.cos(t+.3),y+r*.7*Math.sin(t+.3),
+                        x+r*Math.cos(t),y+r*Math.sin(t)], '#4433295e', 1);
+                }
+            }
+            // 墙外散砖和轮迹是地面印记，巷口保持明亮。
+            for (const [a,b,n] of [[145,226,13],[230,280,18],[290,306,13],[398,271,15],[433,298,23],
+                [504,310,16],[599,303,18],[725,255,11],[764,299,13],[475,442,16],[554,395,9],
+                [645,415,19],[799,448,22],[958,458,22],[132,502,13],[323,572,9],[744,610,8]]) {
+                const [x,y] = point(a,b);
+                rubble(x-19,y-5,38,12,n);
+            }
+            ctx.save();
+            if (isPortrait) ctx.transform(0,1,1,0,0,0);
+            for (const x of [164,222,526,606,845,912]) {
+                const y = x < 280 ? 354 : x < 650 ? 364 : 371;
+                for (let j = -25; j < 28; j += 8) box(x,y+j,9,4,'#e7d6b273');
+            }
+            for (const i of [0,14]) {
+                const path = [370,374+i,456,367+i,510,376+i,540,393+i];
+                line(path,'#4e403449',5,[3,2]);
+                line(path,'#342b2844',1);
+            }
+            ctx.restore();
+            function tree(x, y, amber) {
+                const c = amber ? ['#694529','#93512b','#b87533','#d89748','#edb856']
+                    : ['#37412d','#4d5934','#69743e','#8b904c','#aaa75d'];
+                oval(x+5,y,16,7,shade);
+                panel(x-2,y-19,5,21,'#85633e');
+                for (let j = 0; j < 16; j++) {
+                    const u = x + rand(20)-10, v = y-12-rand(12)-j*.6, r = 4+rand(6), i = Math.floor(j/6);
+                    box(u-r,v-r*.6,2*r,r*1.4,c[i]);
+                    box(u-r*.7,v-r,1.4*r,r*1.5,c[i]);
+                    box(u-r,v-r*.6,r*1.4,r*.5,c[i+1]);
+                    box(u-r*.7,v-r,r,3,c[i+2]);
+                    box(u-r*.6,v-r-1,4,2,c[i+2]);
+                    box(u+2,v+2,3,2,'#341d163f');
+                }
+            }
+            for (const [x,y,n] of [[32,65,4],[32,211,4],[256,58,3],[391,163,1],[157,442,1],[357,474,1],
+                [773,166,1],[798,308,1],[1055,106,5],[1063,480,3],[35,706,7],[306,725,4],[1037,724,4]]) {
+                for (let i = 0; i < n; i++) tree(...point(x + rand(26)-13, y + i*11), (i+x)%3 === 0);
+            }
+
+            function stack(x,y,h) {
+                line([x,y-6,x+55,y+20],shade,18);
+                box(x-12,y-8,25,11,ink);
+                panel(x-9,y-h,19,h,'#95462d');
+                box(x-7,y-h,4,h-1,'#c37043');
+                box(x+5,y-h,4,h-1,'#633225');
+                for (let j = 9; j < h-4; j += 8) box(x-8,y-j,17,1,'#532c22');
+                for (const j of [9,29]) {
+                    box(x-8,y-h+j,17,8,'#c9b894');
+                    box(x-7,y-h+j,4,8,'#eddbaf');
+                    box(x+5,y-h+j,4,8,'#8e775e');
+                    box(x-10,y-h+j+8,21,2,'#432d26');
+                }
+                panel(x-11,y-h-2,23,7,'#8a5741');
+                box(x-8,y-h-1,17,3,'#211e1a');
+                box(x-10,y-h-2,20,1,'#dfaa77');
+            }
+            function factory({x,y,w,h,art}) {
+                const ruin = art === 'ruin', plant = art === 'plant';
+                const steel = art === 'mill' || (ruin && w < 100);
+                const [dark,mid,lit,edge] = steel ? ['#404647','#646d69','#979e8c','#dbd4ad']
+                    : ['#57382f','#915039','#b67a50','#e6b07f'];
+                const front = Math.min(20, Math.floor(h*.30)), roof = h-front, base = y+roof;
+                box(x,y,w,h,ink);
+                box(x+2,base,w-4,front-2,steel ? '#544e44' : '#703e31');
+                // 立面、门洞、破窗与砖柱。
+                const gate = Math.floor(w/2)-11;
+                for (let i = 5; i < w-11; i += 15) {
+                    const u = x+i, v = base+3;
+                    box(u-2,base,3,front-2,mid);
+                    box(u+1,v,9,front-7,'#282a26');
+                    box(u+2,v+1,7,3,'#515447');
+                    if (rand(3)) box(u+5,v,1,front-7,'#826444');
+                    box(u,v+front-7,11,2,lit);
+                }
+                if (w >= 88 && !ruin) {
+                    panel(x+gate,base+2,23,front-2,'#393b36');
+                    for (let j = 4; j < front-2; j += 3) box(x+gate+2,base+j,19,1,'#5d5e51');
+                    box(x+gate-1,base+1,25,2,'#ab865c');
+                }
+                // 大车间连续锯齿天窗，小库房折板脊顶。
+                const bays = plant ? 3 : steel ? Math.max(2,Math.floor(w/42)) : 1;
+                for (let i = 0; i < bays; i++) {
+                    const u = x+2+Math.floor((w-4)*i/bays);
+                    const span = Math.floor((w-4)*(i+1)/bays) - Math.floor((w-4)*i/bays);
+                    box(u,y+2,span,roof-4,mid);
+                    box(u,y+2,span,bays===1 ? roof/2 : roof*.63,lit);
+                    for (let j = 3; j < span; j += 6) box(u+j,y+3,2,roof-6,'#312b2536');
+                    for (let j = 5; j < roof-3; j += 6) box(u,y+j,span,1,'#261e192b');
+                    if (bays === 1) {
+                        box(u,y+roof/2-2,span,5,dark);
+                        box(u,y+roof/2-2,span,2,edge);
+                    } else {
+                        const step = Math.floor(span/5);
+                        box(u,y+2,step+1,roof-4,dark);
+                        for (let j = 5; j < roof-6; j += 8) {
+                            box(u+1,y+j,step-2,6,'#303a39');
+                            box(u+2,y+j,step-3,3,'#728686');
+                        }
+                        box(u+step,y+2,2,roof-4,edge);
+                        box(u+span-2,y+2,2,roof-4,ink);
+                        for (let j = 0; j < 5; j++) box(u+j*step,base-1+j,step,2,dark);
+                    }
+                    box(u,y+2,span,1,edge);
+                    if (span >= 26 && roof > 32) {
+                        box(u+16,y+11,13,10,shade);
+                        panel(u+12,y+6,10,10,dark);
+                        panel(u+11,y+4,12,6,mid);
+                        box(u+12,y+5,9,2,edge);
+                    }
+                }
+                grit(x+3,y+3,w-7,roof-6,w*h/144);
+                // 屋顶褪色的车间号。用像素字形避免字体加载改变同种子画面。
+                if ((plant || art === 'shed') && w >= 80) {
+                    const digits = [[7,5,5,5,7], plant ? [7,1,7,1,7] : [2,6,2,2,7]];
+                    digits.forEach((rows,k) => rows.forEach((bits,j) => {
+                        for (let i=0; i<3; i++) if (bits & (4 >> i)) {
+                            box(x+w-24+8*k+i*2,base-16+j*2,2,2,'#efddb3b8');
+                        }
+                    }));
+                }
+                if (ruin) {
+                    const m = x+Math.floor(w*.41);
+                    box(m,base-6,x+w-m-2,front+4,'#4e473b');
+                    for (let j = 0; j < 22; j++) {
+                        const a = m-6+rand(x+w-m-10), b = y+2+rand(h-12);
+                        box(a,b,Math.min(x+w-a-1,10+rand(14)),Math.min(y+h-b-1,12+rand(11)),pick(['#3e3a32','#413b30','#554c3f']));
+                    }
+                    for (const j of [0,14]) {
+                        line([m-6+j,y+4,x+w-15+j,base-1],'#262822',5);
+                        line([m-6+j,y+3,x+w-15+j,base-3],'#956c49',2);
+                    }
+                    rubble(m-7,y+6,x+w-m,h-8,w*h/115);
+                    rubble(x-7,y+h-5,w,13,w/3);
+                }
+                if (plant) {
+                    // 屋顶检修管道，烟囱朝右下投影。
+                    for (const j of [0,6]) {
+                        const pipe = [x+17,y+57+j,x+w-16,y+57+j,x+w-16,y+14];
+                        line(pipe,'#45372f',6);
+                        line(pipe,'#bd9465',3);
+                    }
+                    stack(x+27,y+47,76);
+                    stack(x+65,y+47,76);
+                }
+            }
+
+            function crate(x,y) {
+                box(x+2,y+3,14,12,shade);
+                panel(x,y,14,12,'#825934');
+                box(x+1,y+1,12,6,'#b38952');
+                box(x+1,y+1,12,1,'#e3bf7c');
+                for (const i of [3,10]) box(x+i,y+1,2,10,'#483b2a');
+            }
+            function depot({x,y,w,h,art}) {
+                const dock = art === 'dock';
+                panel(x,y,w,h,dock ? '#82796a' : '#635341');
+                box(x+1,y+1,w-2,3,'#c3ac85');
+                box(x+1,y+h-7,w-2,6,'#40382e');
+                if (dock) {
+                    for (let i = 4; i < w-6; i += 10) box(x+i,y+2,6,4,'#d7ad66');
+                    for (let i = 21; i < w-5; i += 22) box(x+i,y+6,1,h-8,'#52483b');
+                }
+                for (let j = 5; j < h-10; j += 13) {
+                    for (let i = 3; i <= w-15; i += 15) {
+                        if (dock && (i > 38 && i < w-46 || rand(6) === 0)) continue;
+                        crate(x+i, y+j);
+                    }
+                }
+                if (dock) {
+                    const u = x + Math.floor(w/2) - 13, v = y + Math.floor(h/2) - 8;
+                    box(u+3,v+4,26,17,shade);
+                    for (let j = 0; j < 3; j++) {
+                        panel(u, v+j*5, 26, 6, '#555956');
+                        box(u+1, v+j*5+1, 24, 1, '#a3a088');
+                    }
+                    for (const i of [4,20]) box(u+i,v,2,16,'#453a2d');
+                } else {
+                    for (let j = 6; j < h-10; j += 13) {
+                        const u = x+w-9, v = y+j;
+                        panel(u-5,v,10,12,'#713c29');
+                        box(u-4,v+5,8,2,'#ca9762');
+                        oval(u,v+1,5,3,ink);
+                        oval(u,v,4,2,'#9b6550');
+                    }
+                }
+                if (art === 'west' || art === 'east') {
+                    const blue = art === 'west';
+                    box(x+6,y-24,4,h+18,ink);
+                    box(x+6,y-24,1,h+16,'#ddc288');
+                    panel(x+9,y-22,27,17,blue ? '#3191af' : '#b14d32');
+                    box(x+10,y-21,24,3,blue ? '#69c5df' : '#eb865b');
+                    if (blue) box(x+18,y-18,9,9,'#f1dfaa');
+                    else for (let j = -5; j <= 5; j++) {
+                        const d = 5-Math.abs(j);
+                        box(x+22-d,y-14+j,d*2+1,1,'#f1dfaa');
+                    }
+                }
+            }
+
+            // 车厢、断墙、路障有明确长轴，随铁轨和街道转置。
+            function cover({x,y,w,h,art}) {
+                ctx.save();
+                ctx.translate(x,y);
+                if (isPortrait) {
+                    ctx.transform(0,1,1,0,0,0);
+                    [w,h] = [h,w];
+                }
+                if (art === 'car') {
+                    const red = w !== 91;
+                    box(-2,13,w+4,5,ink);
+                    box(2,1,w-4,h-1,'#302d26');
+                    for (const i of [8,17,w-20,w-11]) box(i,h-5,6,6,'#1d211e');
+                    panel(0,0,w,h-4,red ? '#6d392a' : '#475150');
+                    box(2,2,w-4,13,red ? '#96513a' : '#737973');
+                    box(2,2,w-4,6,red ? '#b0704d' : '#939584');
+                    for (let i = 5; i < w-5; i += 9) {
+                        box(i,2,2,h-7,'#322b267d');
+                        box(i+2,2,1,h-8,'#ffe7b647');
+                    }
+                    panel(w/2-12,16,24,12,'#42362e');
+                    box(w/2-10,17,14,9,red ? '#87472f' : '#586360');
+                    box(1,14,w-2,2,'#432f24');
+                    box(1,15,w-2,1,'#c79865');
+                    box(6,19,10,5,'#cdb48a');
+                    grit(3,3,w-7,18,24);
+                } else if (art === 'wreck') {
+                    oval(22,11,34,17,'#27221d54');
+                    box(2,3,41,16,'#2e2b26');
+                    for (const i of [4,27,34]) {
+                        box(i,0,7,21,'#242622');
+                        box(i,2,6,2,'#554f44');
+                    }
+                    panel(0,3,18,15,'#744331');
+                    panel(9,4,9,12,'#37352e');
+                    box(4,4,2,11,'#aa6540');
+                    box(3,4,12,2,'#ac815c');
+                    panel(20,2,23,17,'#564331');
+                    box(22,4,19,13,'#332e26');
+                    line([21,3,38,17],'#8d5b3e',2);
+                    rubble(24,7,12,8,6);
+                } else if (art === 'bags') {
+                    for (let j = 0; j < 2; j++) for (let i = j*4; i < w-5; i += 10) {
+                        const d = Math.min(10,w-i);
+                        panel(i,j*6,d,7,'#8e7753');
+                        box(i+1,j*6+1,d-2,3,'#d4b377');
+                        box(i+2,j*6+1,4,1,'#f1d594');
+                    }
+                } else {
+                    panel(0,0,w,h,'#794734');
+                    for (let j = 1; j < h-2; j += 4) {
+                        for (let i = j%3; i < w-6; i += 8) box(i,j,7,3,pick(['#a66a4a','#90543b','#80442d']));
+                    }
+                    box(1,1,w-2,3,'#c39a70');
+                    panel(0,0,8,h,'#ab865c');
+                    panel(w-8,0,8,h,'#ab865c');
+                    rubble(w/2-8,2,14,h,7);
+                }
+                ctx.restore();
+            }
+            for (const o of scenario.obstacles) {
+                const {x,y,w,h,art} = o;
+                const raised = o.type === 'house' && art !== 'car' && art !== 'stores';
+                const depth = raised ? 11 : 5;
+                box(x+depth, y+depth, w+1, h+1, shade);
+                box(x-2,y-1,w+6,h+5,'#312a214f');
+                if (['plant','mill','shed','ruin'].includes(art)) factory(o);
+                else if (['west','east','stores','dock'].includes(art)) depot(o);
+                else cover(o);
+            }
+            // 电线垂弧、路旁电杆和道岔信号。
+            for (const row of [[[22,283],[174,265],[311,285],[428,309]],[[436,440],[598,428],[765,443],[917,423],[1086,460]]]) {
+                let last;
+                for (const [a,b] of row) {
+                    const [x,y] = point(a,b);
+                    const top = y-38;
+                    if (last) for (const i of [-4,4]) {
+                        ctx.beginPath();
+                        ctx.moveTo(last.x+i,last.top);
+                        ctx.quadraticCurveTo((last.x+x)/2,(last.top+top)/2+18,x+i,top);
+                        ctx.setLineDash([]);
+                        ctx.strokeStyle = '#352b229e';
+                        ctx.lineWidth = 1;
+                        ctx.stroke();
+                    }
+                    line([x,y,x+21,y+12],shade,3);
+                    panel(x-2,top-5,5,44,'#795338');
+                    panel(x-10,top,21,4,'#795338');
+                    for (const i of [-7,6]) panel(x+i,top-3,3,4,'#c7c7ac');
+                    last = {x,top};
+                }
+            }
+            for (const [a,b] of [[237,613],[813,609]]) {
+                const [x,y] = point(a,b);
+                box(x-6,y-2,14,4,ink);
+                panel(x-2,y-29,5,30,'#bfb18f');
+                panel(x-5,y-33,11,16,'#4e5048');
+                panel(x-3,y-31,7,6,'#b14d2c');
+                panel(x-3,y-24,7,5,'#293632');
+            }
+        }
+
         // ── v3.0 战场地图绘制器 ──
         class TerrainRenderer {
             constructor(terrainCanvas, decorCanvas, scenario) {
@@ -6677,6 +7212,10 @@ permalink: /sandbox_war_game.html
 
             render() {
                 this.resize();
+                if (this.scenario.terrain.type === 'works') {
+                    paintWorks(this, this.terrainCtx);
+                    return;
+                }
                 this.drawGround();
                 this.drawFeatures();
                 this.drawDecorations();
@@ -6983,6 +7522,7 @@ permalink: /sandbox_war_game.html
 
             // 底图和纸图共享道路与铁轨。竖屏时与掩体一起转置。
             drawRoutes(ctx, paper = false) {
+                if (this.scenario.terrain.type === 'works') return paintWorks(this, ctx, paper);
                 const type = this.scenario.terrain.type;
                 if (type === 'beach' || type === 'river') return;
                 const urban = type === 'urban_ruin';
@@ -7132,6 +7672,104 @@ permalink: /sandbox_war_game.html
             }
         }
 
+        // 厂区窄巷比旧寻路网格还窄。按单位占地扩张矩形，在看得见的墙角间寻路。
+        class WorksNavigation {
+            constructor(manager) {
+                this.manager = manager;
+                this.graphs = new Map();
+            }
+
+            // 移动以左上角为原点，边缘留出与 collidesWithObstacle 一致的 2px。
+            trace(x, y, tx, ty, size, nearest) {
+                const dx = tx - x, dy = ty - y;
+                let hit = Infinity;
+                for (const o of this.manager.obstacles) {
+                    const l = o.x - size - 2, r = o.x + o.width + 2;
+                    const t = o.y - size - 2, b = o.y + o.height + 2;
+                    if (Math.max(x, tx) < l || Math.min(x, tx) > r ||
+                        Math.max(y, ty) < t || Math.min(y, ty) > b) continue;
+                    // 线段在 x、y 两方向落入矩形的参数区间有交集才算撞墙。
+                    const enter = Math.max(0, dx ? ((dx > 0 ? l : r) - x) / dx : 0,
+                        dy ? ((dy > 0 ? t : b) - y) / dy : 0);
+                    const exit = Math.min(1, dx ? ((dx > 0 ? r : l) - x) / dx : 1,
+                        dy ? ((dy > 0 ? b : t) - y) / dy : 1);
+                    if (enter > exit) continue;
+                    if (!nearest) return enter;
+                    hit = Math.min(hit, enter);
+                }
+                return hit;
+            }
+
+            blocked(x, y, tx, ty, size) {
+                return this.trace(x, y, tx, ty, size, false) !== Infinity;
+            }
+
+            shotHit(x, y, tx, ty) {
+                return this.trace(x - 4, y - 4, tx - 4, ty - 4, 8, true);
+            }
+
+            corners(size) {
+                if (this.graphs.has(size)) return this.graphs.get(size);
+                const m = this.manager, nodes = [];
+                const maxX = m.battlefield.offsetWidth - size, maxY = m.battlefield.offsetHeight - size;
+                for (const o of m.obstacles) {
+                    for (const x of [o.x - size - 4, o.x + o.width + 4]) {
+                        for (const y of [o.y - size - 4, o.y + o.height + 4]) {
+                            if (x < 0 || y < 0 || x > maxX || y > maxY ||
+                                m.collidesWithObstacle(x, y, size, size)) continue;
+                            const edges = [];
+                            for (const [i, p] of nodes.entries()) {
+                                if (this.blocked(x, y, p.x, p.y, size)) continue;
+                                const d = Math.hypot(x - p.x, y - p.y);
+                                edges.push([i, d]);
+                                p.edges.push([nodes.length, d]);
+                            }
+                            nodes.push({x, y, edges});
+                        }
+                    }
+                }
+                this.graphs.set(size, nodes);
+                return nodes;
+            }
+
+            route(x, y, tx, ty, size) {
+                if (!this.blocked(x, y, tx, ty, size)) return [];
+                const nodes = this.corners(size);
+                const cost = nodes.map(p => this.blocked(x, y, p.x, p.y, size) ? Infinity : Math.hypot(p.x - x, p.y - y));
+                const left = nodes.map(p => Math.hypot(tx - p.x, ty - p.y));
+                const done = new Set(), prev = [];
+                let end = -1, nearest = Infinity, reached = false;
+                while (true) {
+                    let i = -1, best = Infinity;
+                    for (let j = 0; j < nodes.length; j++) {
+                        if (cost[j] + left[j] < best && !done.has(j)) {
+                            best = cost[j] + left[j];
+                            i = j;
+                        }
+                    }
+                    if (i < 0) break;
+                    const p = nodes[i];
+                    if (!this.blocked(p.x, p.y, tx, ty, size)) {
+                        end = i;
+                        reached = true;
+                        break;
+                    }
+                    // 例如坦克追到窄巷内的步兵时，只前往最近的可达拐角。
+                    if (left[i] < nearest) { nearest = left[i]; end = i; }
+                    done.add(i);
+                    for (const [j, d] of p.edges) {
+                        if (cost[i] + d < cost[j]) {
+                            cost[j] = cost[i] + d;
+                            prev[j] = i;
+                        }
+                    }
+                }
+                const path = reached ? [{x: tx, y: ty}] : [];
+                for (let i = end; i >= 0; i = prev[i]) path.unshift({x: nodes[i].x, y: nodes[i].y});
+                return path;
+            }
+        }
+
         // 战场管理器（组合模式的核心）
         class BattlefieldManager {
             constructor() {
@@ -7175,6 +7813,7 @@ permalink: /sandbox_war_game.html
             }
 
             addUnit(unit) {
+                unit.navigation = this.navigation;
                 this.units.push(unit);
                 const element = unit.createElement();
                 this.battlefield.appendChild(element);
@@ -7189,6 +7828,10 @@ permalink: /sandbox_war_game.html
 
             addObstacle(obstacle) {
                 this.obstacles.push(obstacle);
+                if (this.navigation) {
+                    this.navigation.graphs.clear();
+                    for (const u of this.units) if (u.isMoving) u.updatePathToTarget(true);
+                }
                 this.battlefield.appendChild(obstacle.element);
                 logBattle('掩体已放置', 'info');
             }
@@ -7226,9 +7869,14 @@ permalink: /sandbox_war_game.html
             }
 
             loadScenarioObstacles(scenario) {
+                this.navigation = scenario.terrain.type === 'works' ? new WorksNavigation(this) : null;
                 for (const o of scenario.obstacles) {
                     if (DOM_OBSTACLE_TYPES.has(o.type)) {
                         const obs = new Obstacle(o.x, o.y, o.w, o.h, o.type);
+                        if (o.art) {
+                            obs.art = o.art;
+                            obs.element.style.visibility = 'hidden'; // 图像已画在下层，保留占地盒供调试。
+                        }
                         this.obstacles.push(obs);
                         this.battlefield.appendChild(obs.element);
                     }
@@ -7237,7 +7885,7 @@ permalink: /sandbox_war_game.html
 
             // PVE 模式: 按想定自动部署双方兵力 (阵型 + 大兵团)
             deployScenarioForces(scenario) {
-                const jitter = (v, r) => v + (Math.random() - 0.5) * r;
+                const jitter = (v, r) => this.navigation ? v : v + (Math.random() - 0.5) * r;
                 // 部署敌方兵力: 每个 group 在锚点按阵型展开, 朝向玩家
                 for (const group of scenario.enemyForce) {
                     const mappedType = SCENARIO_TYPE_MAP[group.type] || 'soldier';
@@ -7548,6 +8196,7 @@ permalink: /sandbox_war_game.html
             }
 
             pathBlockedByObstacle(startX, startY, endX, endY, size) {
+                if (this.navigation) return this.navigation.blocked(startX, startY, endX, endY, size);
                 const dx = endX - startX;
                 const dy = endY - startY;
                 const distance = Math.sqrt(dx * dx + dy * dy);
@@ -7566,6 +8215,7 @@ permalink: /sandbox_war_game.html
             }
 
             findPath(startX, startY, endX, endY, size) {
+                if (this.navigation) return this.navigation.route(startX, startY, endX, endY, size);
                 const cellSize = 32;
                 const cols = Math.max(1, Math.ceil(this.battlefield.offsetWidth / cellSize));
                 const rows = Math.max(1, Math.ceil(this.battlefield.offsetHeight / cellSize));
@@ -7797,7 +8447,10 @@ permalink: /sandbox_war_game.html
                     }
                 }
 
-                // 移除死亡的单位
+                this.removeCasualties();
+            }
+
+            removeCasualties() {
                 const count = this.units.length;
                 this.units = this.units.filter(unit => {
                     if (unit.isDead() && unit.element) {
@@ -7814,12 +8467,14 @@ permalink: /sandbox_war_game.html
                                 u.morale = Math.max(0, u.morale - 8);
                             }
                         }
-                        this.updatePointsDisplay();
                         return false;
                     }
                     return true;
                 });
-                if (count !== this.units.length) this.markFormations();
+                if (count !== this.units.length) {
+                    this.markFormations();
+                    this.updatePointsDisplay();
+                }
             }
 
             updateProjectiles() {
@@ -7856,6 +8511,8 @@ permalink: /sandbox_war_game.html
 
             endBattle() {
                 this.isBattleActive = false;
+                // 最后一发在单位更新后命中，结算前同步战场人数、小地图与损失点值。
+                this.removeCasualties();
                 if (this.animationId) {
                     cancelAnimationFrame(this.animationId);
                     this.animationId = null;
@@ -8209,6 +8866,9 @@ permalink: /sandbox_war_game.html
                     'blue_vs_red': ['蓝方', '红方']
                 };
                 const [ally, enemy] = sideMap[scenario.side] || [];
+                ui('statusHelp').textContent = scenario.terrain.type === 'works'
+                    ? '步兵穿厂巷 · 装甲走主街或铁路 · 选兵后点地部署'
+                    : '选择兵种后点地部署 · 拖动平移 · 滚轮缩放';
                 ui('allyName').textContent = ally ? ' · ' + ally : '';
                 ui('enemyName').textContent = enemy ? ' · ' + enemy : '';
                 const available = scenario.availableUnits?.length ? scenario.availableUnits : Object.keys(UNIT_CLASSES);
@@ -8414,7 +9074,7 @@ permalink: /sandbox_war_game.html
                 if (e.key.toLowerCase() === 's') battlefieldManager.toggleSynergy();
             });
             ui('lastModified').textContent = document.lastModified;
-            battlefieldManager.loadScenario('stalingrad');
+            battlefieldManager.loadScenario('machine_works');
             new ResizeObserver(() => {
                 camera.resetGestures();
                 camera.resize();
