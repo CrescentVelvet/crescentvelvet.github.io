@@ -188,7 +188,7 @@ for (const d of FAMILIES) {
     eq(growthCost(t), 0);
     for (let b = 0; b < 4; b++) for (let form = 0; form < 3; form++) {
         const sample = practice(d.i, b, form);
-        eq(sample.mobs.length, d.i === 10 ? 5 : d.i === 7 ? [1, 5, 5][form] : [1, 3, 5][form]);
+        eq(sample.mobs.length, [1,2].includes(d.i) ? [1,4,1][form] : d.i === 10 ? 5 : d.i === 7 ? [1, 5, 5][form] : [1, 3, 5][form]);
         for (let j = 0; j < 210; j++) tick(sample);
         eq([sample.hp, sample.breaches], [12, []]);
         if (d.i === 0) eq([sample.pads[0].t.shots, sample.flights.length, sample.mobs.length], [6, 0, [1, 3, 5][form]]);
@@ -261,6 +261,112 @@ for (const across of [false, true]) for (let n = 0; n <= 3; n++) for (let b = 0;
         eq([s.trial.echo, slowed], [[456,0],[4178,0],[1930,1210],[996,0]][b]);
     }
 }
+// 炮冰共用一条路。分别核对五秒实扣血量、开火次数和搭档成本，切换搭档不能复用单塔缓存。
+// 每行是塔系、是否配合、队形、四种形态的总伤害和炮击数。
+for (const [f, pair, form, damage, volleys] of [
+    [1, 0, 0, [61,600,1164,612], [1,2,2,3]],
+    [1, 0, 1, [488,2712,2766,2040], [3,3,3,3]],
+    [1, 0, 2, [74,484,700,366], [2,2,2,3]],
+    [1, 1, 0, [194,720,1236,732], [2,2,2,3]],
+    [1, 1, 1, [669,3456,2886,2160], [3,3,3,3]],
+    [1, 1, 2, [231,894,1170,486], [3,3,3,3]],
+    [2, 0, 0, [72,400,400,195], [0,0,0,0]],
+    [2, 0, 1, [120,1360,400,663], [0,0,0,0]],
+    [2, 0, 2, [120,400,400,195], [0,0,0,0]],
+    [2, 1, 0, [194,522,583,317], [2,2,3,2]],
+    [2, 1, 1, [669,1909,888,1212], [3,3,3,3]],
+    [2, 1, 2, [231,511,511,306], [3,3,3,3]],
+]) {
+    const paired = Boolean(pair);
+    for (let b = 0; b < 4; b++) {
+        const s = practice(f, b, form, true, paired);
+        eq(trialSteps(f, b), 300);
+        eq(s.trial.cost, f === 1 ? (b ? 560 : 125) + 100*pair : (b ? 445 : 100) + 125*pair);
+        for (let i = 0; i < 300; i++) tick(s);
+        const loss = s.mobs.reduce((sum, e) => sum + 2000 - e.hp, 0);
+        const cannon = s.pads.find(p => p.t.f === 1);
+        eq([loss, s.trial.total, compareTrial(f, b, form, true, paired)], Array(3).fill(damage[b]));
+        eq([cannon?.t.shots || 0, s.flights.length], [volleys[b], 0]);
+        if (form === 1 && f === 1) {
+            eq([s.trial.fire, s.trial.fragments, Math.round(s.trial.stunned * 60)],
+                [b === 1 ? (paired ? 1296 : 1080) : 0, b === 2 ? 1134 : 0, b === 3 ? (paired ? 564 : 552) : 0]);
+        }
+        if (form === 0 && f === 2) {
+            eq([s.trial.freezes, Math.round(s.trial.slow * 60)], [b === 2 ? 1 : 0, [233,272,152,272][b]]);
+        }
+    }
+}
+
+// 重炮出膛、飞行和命中分离。第 55 步命中移动中的第二只菇仔，三只各受 204 爆伤和 24 火伤。
+{
+    const s = practice(1, 1, 1);
+    s.cues = [];
+    for (let i = 1; i <= 55; i++) {
+        tick(s);
+        if (i === 29) {
+            eq(s.cues, ['howitzer']);
+            eq([s.flights[0].key, s.flights[0].duration, s.flights[0].e.id], ['artillery_blast', .44, 2]);
+        }
+        if (i === 54) eq([s.trial.total, s.zones.length, s.fx.length, s.flights.length], [0,0,0,1]);
+    }
+    const z = s.zones[0];
+    eq([s.trial.total, s.trial.fire, s.flights.length], [684,72,0]);
+    eq(s.mobs.map(e => e.hp), [1772,1772,1772,2000]);
+    eq([Math.round(z.x), z.y, z.r, z.time], [137,70,32,3-STEP]);
+    eq(s.fx.map(a => [a.type, a.x, a.y]), [['heavy',z.x,z.y],['crater',z.x,z.y]]);
+    eq(s.cues, ['howitzer','boom']);
+}
+
+// 第三次连续命中封冻。冻结中照常受伤和重新蓄力，解除时只碎一次，碎片无附加伤害。
+{
+    const s = practice(2, 2, 2), e = s.mobs[0], t = s.pads[0].t;
+    let spot;
+    for (let i = 1; i <= 300; i++) {
+        tick(s);
+        if (i === 29 || i === 85) eq([t.focus, e.frozen], [i === 29 ? 1 : 2, 0]);
+        if (i === 141) {
+            eq([t.focus, e.frozen, e.hp, s.trial.freezes], [0,2,1760,1]);
+            spot = e.x;
+        }
+        if (i === 260) eq([t.focus, Math.round(e.frozen * 60), e.x, e.hp], [2,1,spot,1600]);
+        if (i === 261) {
+            eq([e.frozen, Math.round((e.x-spot)*6000), e.hp], [0,832,1600]);
+            eq(s.fx.filter(a => a.type === 'shatter').map(a => a.x), [spot]);
+        }
+    }
+    eq([s.fx.length, e.hp, s.trial.freezes], [0,1600,1]);
+}
+{
+    const s = practice(2, 2, 1), t = s.pads[0].t;
+    shoot(s,t);
+    shoot(s,t);
+    s.mobs = s.mobs.filter(e => e.id !== t.mark);
+    shoot(s,t);
+    eq([t.focus, s.trial.freezes], [1,0]);
+}
+for (const boss of [false,true]) {
+    const s = practice(2, 2, 2, true, true), e = s.mobs[0], t = s.pads[0].t, gun = s.pads[1].t;
+    if (boss) e.key = 'k';
+    s.cues = [];
+    gun.lv = 3;
+    gun.branch = 3;
+    for (let i = 0; i < 3; i++) shoot(s,t);
+    shoot(s,gun);
+    for (let i = 0; i < 27; i++) advanceFlights(s,STEP);
+    eq([e.frozen, e.stun], boss ? [.4,.18] : [2,1]);
+    if (boss) {
+        t.cd = gun.cd = 5;
+        for (let i = 0; i < 24; i++) tick(s);
+        eq([e.frozen, e.stun], [0,0]);
+    } else {
+        wound(s,e,9999,gun);
+        wound(s,e,9999,gun);
+        eq([e.hp, e.frozen, s.kills], [0,0,1]);
+    }
+    eq(s.cues.filter(k => k === 'shatter'), ['shatter']);
+    eq(s.fx.filter(a => a.type === 'shatter').length, 1);
+}
+
 // 同位置换成铁甲兽，验证穿透无视物理减伤，普通箭矢逐次取整。
 for (const b of [1, 2, 3]) {
     const s = practice(0, b, 0);
