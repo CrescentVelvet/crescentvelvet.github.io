@@ -1,185 +1,209 @@
 ---
 permalink: /game_plane.html
 layout: null
+author_profile: false
+classes: wide
 title: "飞机大战小游戏"
 ---
+{% assign base_path = site.baseurl %}
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <title>飞机大战小游戏</title>
     <style>
+        * { box-sizing: border-box; }
+        :root {
+            color-scheme: dark;
+            --sky: #83d8ff;
+            --muted: #9eb4d1;
+            --edge: #355789;
+            --panel: #0c1932;
+            --mono: Consolas, "SFMono-Regular", monospace;
+        }
         body {
             margin: 0;
+            height: 100vh;
+            height: 100dvh;
             overflow: hidden;
-            display: flex;
-            justify-content: center;
-            align-items: center;
-            min-height: 100vh;
-            background-color: #0a0a2a; /* 深蓝色背景 */
-            touch-action: none;
-            font-family: 'Arial', sans-serif;
-            background-image: linear-gradient(to bottom, #0a0a2a, #000000); /* 渐变背景 */
-        }
-        canvas {
-            border: 3px solid #4a90e2;
-            border-radius: 10px;
-            max-width: 100vw;
-            max-height: 100vh;
-            box-shadow: 0 0 20px rgba(74, 144, 226, 0.5); /* 发光效果 */
-            background: #0a0a2a;
-        }
-        #gameInfo {
-            position: fixed;
-            top: 10px;
-            left: 10px;
-            color: #fff;
-            font-size: 16px;
-            font-family: 'Arial', sans-serif;
-            line-height: 1.5;
-            z-index: 100;
-            background: rgba(0, 0, 0, 0.6);
-            padding: 10px 15px;
-            border-radius: 10px;
-            border: 1px solid rgba(255, 255, 255, 0.2);
-            backdrop-filter: blur(5px);
-        }
-        #gameInfo div {
-            margin-bottom: 5px;
-        }
-        #gameInfo span {
-            font-weight: bold;
-            color: #4a90e2;
-        }
-        #lastModified {
-            position: fixed;
-            top: 10px;
-            right: 10px;
-            color: #fff;
-            font-size: 14px;
-            font-family: 'Arial', sans-serif;
-            background: rgba(0, 0, 0, 0.6);
-            padding: 5px 10px;
-            border-radius: 5px;
-            z-index: 100;
-        }
-        .game-controls {
-            position: fixed;
-            bottom: 20px;
-            left: 0;
-            right: 0;
-            display: grid;
-            grid-template-columns: repeat(5, 1fr);
-            gap: 10px;
-            padding: 10px;
-            z-index: 1000;
-        }
-        .control-btn {
-            background: rgba(74, 144, 226, 0.3);
-            border: 2px solid rgba(74, 144, 226, 0.7);
-            color: white;
-            padding: 15px;
-            border-radius: 50%; /* 圆形按钮 */
-            min-width: 50px;
-            height: 50px;
-            display: flex;
-            justify-content: center;
-            align-items: center;
-            font-size: 20px;
-            touch-action: none;
+            padding: max(8px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right))
+                     max(8px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+            background: radial-gradient(ellipse at 50% 34%, #142955, #070e24 55%, #030614);
+            color: #eef6ff;
+            font: 14px/1.5 "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
             user-select: none;
+            -webkit-user-select: none;
             -webkit-tap-highlight-color: transparent;
-            cursor: pointer;
-            transition: all 0.2s ease; /* 平滑过渡效果 */
         }
-        .control-btn:active {
-            background: rgba(74, 144, 226, 0.7);
-            transform: scale(0.95); /* 按下时缩小效果 */
+        body::before {
+            content: "";
+            position: fixed; inset: 0; pointer-events: none;
+            background:
+                radial-gradient(circle at 23% 36%, #90b4ff73 0.8px, transparent 1.4px) 0 0/193px 137px,
+                radial-gradient(circle at 53% 81%, #698ac759 0.7px, transparent 1.2px) 0 0/97px 149px,
+                radial-gradient(circle at 77% 55%, #b1dbff59 1px, transparent 1.6px) 0 0/289px 229px;
         }
-        .control-text {
-            font-size: 12px;
-            color: rgba(255, 255, 255, 0.7);
-            text-align: center;
-            margin-top: 5px;
+        button {
+            display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+            padding: 0 13px; min-height: 42px; border: 1px solid var(--edge);
+            border-radius: 9px; background: #14284a; color: #e7f4ff;
+            font: inherit; font-weight: 600; cursor: pointer; touch-action: manipulation;
+        }
+        button:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+        @media (hover: hover) {
+            button:hover { border-color: var(--sky); background-color: #1d3764; }
+        }
+        button:active { transform: translateY(1px); }
+        svg { display: block; flex-shrink: 0; }
+        [hidden], .hidden { display: none !important; }
+        #viewport { height: 100%; display: grid; place-items: center; container-type: size; }
+        #console {
+            width: min(100cqw, (100cqh - 148px) * 2 / 3, 480px);
+            display: grid; grid-template-columns: minmax(0, 1fr);
+        }
+        #gameInfo { display: grid; align-content: start; gap: 10px; height: 110px; }
+        .head, .actions, .status, .mission, .brand, .level, #lives { display: flex; align-items: center; }
+        .head, .mission { justify-content: space-between; }
+        .brand { margin: 0; gap: 9px; font-size: 22px; letter-spacing: 2px; font-weight: 800; }
+        .brand svg { width: 30px; height: 32px; filter: drop-shadow(0 1px 5px #5cabff55); }
+        .actions { gap: 8px; }
+        .actions button { padding: 0 10px; }
+        #pauseBtn { width: 44px; color: var(--sky); }
+        .status { gap: 14px; font: bold 15px var(--mono); }
+        #lives { gap: 3px; }
+        .heart {
+            display: block; width: 18px; height: 18px;
+            background: url("{{ base_path }}/images/heart.png") center/contain no-repeat;
+        }
+        .heart.empty { opacity: .24; }
+        .heart.half { mask-image: linear-gradient(to right, black 50%, #0004 50%); }
+        .level { flex: 1; gap: 10px; color: var(--sky); white-space: nowrap; }
+        #xpBarWrap, #bossTrack { flex: 1; height: 6px; background: #263c61; border-radius: 2px; overflow: hidden; }
+        #xpBar { height: 100%; width: 0; background: var(--sky); }
+        #time { font-variant-numeric: tabular-nums; }
+        .mission { gap: 12px; color: var(--muted); font-size: 13px; }
+        .mission b { font: bold 15px var(--mono); color: #fff; }
+        #bossTrack { height: 7px; background: #462338; }
+        #bossBar { height: 100%; background: #ff607b; }
+        #bossText { font: bold 14px var(--mono); color: #ff95a9; }
+        #field {
+            position: relative; aspect-ratio: 2/3; min-width: 0; width: 100%; align-self: center;
+            background: #0a0a2a; border-radius: 6px;
+            box-shadow: 0 0 0 1px #5585c6, 0 0 0 5px #142544, 0 12px 50px #010519aa;
+        }
+        #gameCanvas { display: block; width: 100%; height: 100%; border-radius: inherit; touch-action: none; }
+        #field::after {
+            content: ""; pointer-events: none; position: absolute; inset: -2px;
+            --corner: linear-gradient(var(--sky),var(--sky));
+            background: var(--corner) left top, var(--corner) left bottom,
+                        var(--corner) right top, var(--corner) right bottom;
+            background-repeat: no-repeat; background-size: 20px 3px;
+        }
+        .help {
+            height: 38px; display: flex; justify-content: center; align-items: end;
+            gap: 14px; color: var(--muted); font-size: 12px; white-space: nowrap;
+        }
+        kbd { border: 1px solid #324c72; border-radius: 4px; padding: 1px 4px; color: #d3e6ff; font: 12px var(--mono); }
+        .touch { display: none; }
+        @media (pointer: coarse) {
+            .keyboard { display: none; }
+            .touch { display: inline; }
+        }
+        @media (max-width: 365px), (max-height: 620px) {
+            #console { width: min(100cqw, (100cqh - 128px) * 2 / 3); }
+            #gameInfo { height: 98px; gap: 6px; }
+            .help { height: 30px; gap: 7px; }
+            .status { gap: 8px; font-size: 14px; }
+            .heart { width: 15px; height: 15px; }
+            .brand { font-size: 18px; gap: 5px; }
+        }
+        @media (orientation: landscape) and (max-height: 640px) {
+            #console {
+                grid-template-columns: min(36cqw, 190px) min(60cqw, 100cqh * 2 / 3);
+                width: auto; column-gap: 4cqw; align-items: center;
+            }
+            #field { grid-area: 1/2/3/3; }
+            #gameInfo { height: auto; gap: 16px; align-self: end; padding-bottom: 12px; }
+            .head { display: contents; }
+            .actions { order: 2; }
+            #codexBtn { flex: 1; }
+            .status { display: grid; grid-template-columns: 1fr auto; gap: 10px 4px; }
+            .level { grid-area: 2/1/3/3; }
+            .mission { gap: 5px; flex-wrap: wrap; }
+            .help { align-self: start; height: auto; flex-wrap: wrap; justify-content: start; }
+            @media (max-width: 530px), (max-height: 320px) {
+                .brand { font-size: 16px; }
+                .help { display: none; }
+                #gameInfo { grid-row: 1/3; align-self: center; gap: 10px; padding-bottom: 0; }
+                .heart { width: 13px; height: 13px; }
+                .mission { font-size: 12px; }
+            }
         }
 
-        /* ===== 肉鸽 P1: 升级浮窗 + 经验条 ===== */
-        #upgradePanel.hidden { display: none; }
-        #upgradePanel {
-            position: fixed; inset: 0; z-index: 2000;
-            background: rgba(0, 0, 0, 0.78);
-            display: flex; flex-direction: column;
-            justify-content: center; align-items: center;
-            color: #fff; font-family: Arial, sans-serif;
-            touch-action: manipulation;
+        .overlay {
+            position: fixed; inset: 0; z-index: 1;
+            display: flex; flex-direction: column; align-items: center;
+            overflow-y: auto; overscroll-behavior: contain;
+            padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
+                     max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+            background: #02071bcb; backdrop-filter: blur(4px);
         }
-        .upgrade-title {
-            font-size: 22px; margin-bottom: 20px;
-            color: #4a90e2; font-weight: bold; text-align: center;
+        .sheet {
+            margin: auto; width: min(100%, 340px); padding: 24px;
+            background: linear-gradient(155deg,#152b50,#091328 70%);
+            border: 1px solid #4571ae; border-radius: 16px; text-align: center;
+            box-shadow: 0 18px 80px #0008;
         }
+        .sheet h2 { margin: 0; font-size: 26px; letter-spacing: 3px; }
+        .summary { display: flex; justify-content: space-evenly; margin: 18px 0; color: var(--muted); font-size: 13px; }
+        .summary b { display: block; font: bold 22px var(--mono); color: white; }
+        .sheet .actions button { flex: 1; min-height: 46px; }
+        #continueBtn { background: var(--sky); border-color: transparent; color: #04132b; }
+        #lastModified, #breakHint, #debug { font-size: 12px; color: var(--muted); margin-top: 12px; }
+        #breakHint { color: #c1d9ff; }
+        #debug { position: fixed; bottom: 3px; left: 3px; pointer-events: none; }
+        .upgrade-title { margin: auto 0 16px; font-size: 21px; font-weight: 700; }
         .upgrade-cards {
-            display: flex; gap: 16px; flex-wrap: wrap;
-            justify-content: center; max-width: 92vw;
+            display: grid; width: min(100%, 618px); gap: 12px;
+            grid-template-columns: repeat(3, 1fr); margin-bottom: auto;
         }
         .upgrade-card {
-            background: rgba(74, 144, 226, 0.15);
-            border: 2px solid rgba(74, 144, 226, 0.7);
-            border-radius: 12px;
-            width: 150px; padding: 16px 12px;
-            color: #fff; cursor: pointer;
-            display: flex; flex-direction: column; align-items: center; gap: 8px;
-            transition: transform .15s ease, border-color .15s ease, background .15s ease;
-            -webkit-tap-highlight-color: transparent;
-            user-select: none;
+            display: grid; justify-items: center; align-content: start; gap: 10px;
+            background: var(--panel); padding: 18px 10px; border-radius: 12px;
         }
-        .upgrade-card:hover { transform: translateY(-4px); border-color: #fff; background: rgba(74, 144, 226, 0.3); }
-        .upgrade-card:active { transform: scale(0.97); }
-        .uc-icon { font-size: 34px; line-height: 1; }
-        .uc-name { font-size: 16px; font-weight: bold; text-align: center; }
-        .uc-desc { font-size: 12px; color: rgba(255, 255, 255, 0.8); text-align: center; }
-        .uc-type { font-size: 10px; color: #4a90e2; }
-        #xpBarWrap {
-            width: 130px; height: 8px;
-            background: rgba(255, 255, 255, 0.15);
-            border-radius: 4px; overflow: hidden; margin-top: 4px;
+        .uc-icon { font-size: 32px; line-height: 1.25; }
+        .uc-name { font-size: 16px; }
+        .uc-desc { font-size: 13px; font-weight: normal; color: #c0d3eb; }
+        .uc-type { font-size: 12px; color: var(--sky); grid-row: 1; }
+        @media (max-width: 540px) and (min-height: 421px), (max-width: 459px) {
+            .upgrade-cards { grid-template-columns: 1fr; max-width: 360px; gap: 10px; }
+            .upgrade-card {
+                text-align: left; grid-template-columns: 40px 1fr; gap: 3px 10px;
+                justify-items: start; padding: 12px;
+            }
+            .uc-icon { grid-area: 1/1/4/2; }
+            .uc-type { grid-column: 2; }
+            .uc-name { font-size: 15px; }
         }
-        #xpBar { height: 100%; width: 0%; background: #4a90e2; transition: width .2s ease; }
-
-        /* ===== 肉鸽 P1.5: 图鉴 ===== */
-        #codexBtn {
-            position: fixed; top: 10px; right: 10px; z-index: 101;
-            background: rgba(74, 144, 226, 0.3);
-            border: 2px solid rgba(74, 144, 226, 0.7);
-            color: #fff; padding: 6px 12px; border-radius: 8px;
-            font-size: 14px; font-family: Arial, sans-serif; cursor: pointer;
-            touch-action: manipulation; user-select: none;
-            -webkit-tap-highlight-color: transparent;
+        @media (max-height: 420px) {
+            .sheet { padding: 12px; }
+            .summary { margin: 10px 0; }
+            .upgrade-title { margin-bottom: 8px; font-size: 18px; }
+            .upgrade-card { gap: 4px; padding: 8px; }
+            .upgrade-cards { gap: 8px; }
+            .uc-name { font-size: 14px; }
+            .uc-desc { font-size: 12px; }
         }
-        #codexBtn:active { transform: scale(0.95); }
-        #codexPanel.hidden { display: none; }
-        #codexPanel {
-            position: fixed; inset: 0; z-index: 2000;
-            background: rgba(0, 0, 0, 0.85);
-            display: flex; flex-direction: column;
-            color: #fff; font-family: Arial, sans-serif;
-            overflow: hidden; touch-action: manipulation;
-        }
+        #codexPanel { background: #050c20f5; overflow: hidden; padding-bottom: 0; }
         .codex-header {
-            display: flex; justify-content: space-between; align-items: center;
-            padding: 14px 20px; border-bottom: 1px solid rgba(74, 144, 226, 0.4);
+            flex-shrink: 0; display: flex; justify-content: space-between; align-items: center;
+            width: min(100%, 680px); padding-bottom: 12px; border-bottom: 1px solid var(--edge);
         }
-        .codex-title { font-size: 22px; font-weight: bold; color: #4a90e2; }
-        .codex-close {
-            background: rgba(255, 255, 255, 0.1);
-            border: 1px solid rgba(255, 255, 255, 0.3);
-            color: #fff; padding: 6px 14px; border-radius: 6px;
-            cursor: pointer; font-size: 14px;
-        }
-        .codex-close:active { transform: scale(0.95); }
+        .codex-title { font-size: 21px; font-weight: bold; color: var(--sky); }
         .codex-body {
-            overflow-y: auto; -webkit-overflow-scrolling: touch;
-            padding: 16px 20px; max-width: 720px; margin: 0 auto; width: 100%; box-sizing: border-box;
+            width: min(100%, 680px); min-height: 0; overflow-y: auto;
+            padding: 16px 0 max(16px, env(safe-area-inset-bottom)); touch-action: pan-y;
         }
         .codex-section { margin-bottom: 24px; }
         .codex-section h3 {
@@ -204,28 +228,73 @@ title: "飞机大战小游戏"
     </style>
 </head>
 <body>
-    <div id="gameInfo">
-        <div>生命: <span id="lives">6/6</span></div>
-        <div>击杀数: <span id="kills">0</span></div>
-        <div>时间: <span id="time">0</span></div>
-        <div>分数: <span id="score">0</span></div>
-        <div>当前帧率: <span id="fps">0</span></div>
-        <div>等级: <span id="level">1</span></div>
-        <div>经验: <span id="xpText">0/20</span></div>
-        <div id="xpBarWrap"><div id="xpBar"></div></div>
+    <div id="viewport">
+        <main id="console">
+            <header id="gameInfo">
+                <div class="head">
+                    <h1 class="brand">
+                        <svg viewBox="0 0 22 22" aria-hidden="true" shape-rendering="crispEdges">
+                            <path fill="#ceeaff" d="M10 1h2v3h1v5h2v2h3v2h3v4h-5v-1h-3v2H9v-2H6v1H1v-4h3v-2h3V9h2V4h1z"/>
+                            <path fill="#489fff" d="M10 6h2v6h-2zM1 15h6v1H6v1H1zm14 0h6v2h-5v-1h-1zM8 16h6v2H8z"/>
+                            <path fill="#ffc863" d="M9 18h1v3H9zm3 0h1v3h-1z"/>
+                        </svg>飞机大战
+                    </h1>
+                    <div class="actions">
+                        <button id="codexBtn" title="图鉴 (G)">
+                            <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+                                <path d="M10 5Q6 2 2 4v12q4-2 8 1 4-3 8-1V4q-4-2-8 1v12"/>
+                            </svg>图鉴
+                        </button>
+                        <button id="pauseBtn" aria-label="暂停游戏" title="暂停游戏">
+                            <svg width="18" height="18" viewBox="0 0 18 18" fill="currentColor" aria-hidden="true">
+                                <path d="M3 2h4v14H3zm8 0h4v14h-4z"/>
+                            </svg>
+                        </button>
+                    </div>
+                </div>
+                <div class="status">
+                    <div id="lives" role="img"></div>
+                    <div class="level">
+                        <span>LV.<span id="level">1</span></span>
+                        <div id="xpBarWrap" role="progressbar" aria-label="经验"><div id="xpBar"></div></div>
+                    </div>
+                    <span id="time">00:00</span>
+                </div>
+                <div class="mission">
+                    <span>击杀 <b id="kills">0</b></span>
+                    <span id="nextBoss">距首领 <b id="remaining">25</b> 架</span>
+                    <span id="bossText" hidden>BOSS</span>
+                    <div id="bossTrack" hidden><div id="bossBar"></div></div>
+                </div>
+            </header>
+            <div id="field"><canvas id="gameCanvas" width="400" height="600" aria-label="飞机大战，方向键或拖动移动，自动开火"></canvas></div>
+            <footer class="help">
+                <span class="keyboard"><kbd>WASD</kbd> / <kbd>↑↓←→</kbd> 移动</span>
+                <span class="keyboard"><kbd>空格</kbd> 暂停</span>
+                <span class="keyboard"><kbd>G</kbd> 图鉴</span>
+                <span class="touch">在战场上拖动移动 · 自动开火</span>
+            </footer>
+        </main>
     </div>
-    <canvas id="gameCanvas"></canvas>
-    <div id="mobileControls">
-        <!-- Mobile controls will be created dynamically -->
+    <div id="breakPanel" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="breakTitle">
+        <div class="sheet">
+            <h2 id="breakTitle"></h2>
+            <div class="summary">
+                <span><b id="score"></b>分数</span>
+                <span><b id="finalKills"></b>击杀</span>
+                <span><b id="duration"></b>时间</span>
+            </div>
+            <div class="actions">
+                <button id="continueBtn"></button>
+                <button id="pauseCodex">图鉴</button>
+            </div>
+            <div id="breakHint" class="keyboard"></div>
+            <div id="lastModified">最后修改时间未知</div>
+        </div>
     </div>
-    <div id="upgradePanel" class="hidden">
-        <!-- 升级三选一浮窗，由 JS 动态生成 -->
-    </div>
-    <button id="codexBtn">📖 图鉴 (G)</button>
-    <div id="codexPanel" class="hidden">
-        <!-- 图鉴浮层，由 JS 动态生成 -->
-    </div>
-
+    <div id="upgradePanel" class="overlay hidden" role="dialog" aria-modal="true" aria-label="升级选择"></div>
+    <div id="codexPanel" class="overlay hidden" role="dialog" aria-modal="true" aria-label="图鉴"></div>
+    <div hidden id="debug"><span id="fps">0</span> FPS</div>
     <script>
         /*
          * ╔══════════════════════════════════════════════════════════════╗
@@ -241,37 +310,21 @@ title: "飞机大战小游戏"
          *
          * 核心原则:
          *   1. 单文件零依赖 — 纯原生 Canvas 2D，无引擎无框架
-         *   2. deltaTime 驱动 — 所有位移乘以 deltaTime*60，帧率无关
+         *   2. 战斗固定每秒 60 步，渲染、战斗和视口尺寸分离
          *   3. 难度平滑递增 — 敌机等级/速度/生成间隔随时间演化，无突变
          *   4. 像素艺术统一 — 玩家与敌机均用字符网格精灵绘制，调色板驱动
          *
          * 玩家操作:
          *   - PC: 方向键/WASD 移动，空格暂停/重开，子弹自动连发
-         *   - 移动端: 触摸拖动飞船（相对位移驱动 vx/vy），⏸️ 按钮暂停
+         *   - 移动端: 相对拖动飞船，暂停按钮打开菜单
          *
          * ============================================================
          * 二、游戏循环与状态机
          * ============================================================
          *
-         *   gameLoop(timestamp)  ── requestAnimationFrame 自递归
-         *     │
-         *     ├─ 计算 deltaTime（秒），异常值 (>0.5s 或 ≤0) 跳帧
-         *     │
-         *     ├─ if !gamePaused:
-         *     │    └─ if !gameOver:
-         *     │         更新 gameTime → updatePlayer → fireWeapons
-         *     │         → updateBullets → createEnemy → updateEnemies
-         *     │         → createXxxPowerUp ×3 → updateXxxPowerUps ×3
-         *     │         → updateExplosions → checkCollisions
-         *     │    (gameOver 时按空格/点击进入重置分支)
-         *     │
-         *     ├─ FPS 统计（每秒采样一次）
-         *     │
-         *     └─ 渲染: clearRect → 星空背景 drawStars → draw()
-         *
-         *   状态标志:
-         *     gameOver  — 生命归零，显示结算画面，等待重开输入
-         *     gamePaused — 空格切换，半透明遮罩 + 暂停图标，时间补偿
+         *   gameLoop 通过 requestAnimationFrame 累计时间，调用 stepBattle 后绘制。
+         *   暂停、失焦、选卡、图鉴与结算时冻结战斗。每步结算先判断死亡再进入选卡。
+         *   战斗步编号 battleTick 决定技能冷却、无敌、刷怪和击退，不依赖系统时间。
          *
          * ============================================================
          * 三、核心实体与数组
@@ -280,8 +333,8 @@ title: "飞机大战小游戏"
          * ┌─────────────────────────────────────────────────────────┐
          * │ player (单例对象)                                       │
          * │   x,y,width,height(40),speed(5,强化时8)                 │
-         * │   vx,vy — 触摸相对位移注入的速度                         │
-         * │   invincible / invincibleTime(2000ms) — 受伤后短暂无敌   │
+         * │   dragTarget — 按逻辑坐标计算的拖动目标                         │
+         * │   hurtUntil / shieldUntil — 受伤和盾牌分别计时   │
          * ├─────────────────────────────────────────────────────────┤
          * │ bullets[] — 玩家子弹                                   │
          * │   width4 height10, bulletSpeed=7, dx(斜射分量), color   │
@@ -294,7 +347,7 @@ title: "飞机大战小游戏"
          * │   vx — 随机水平速度(-1~1)，碰墙反弹，敌机间弹性碰撞    │
          * │   level — 每击中一次 -1，归零时销毁并 +100分/+1击杀     │
          * ├─────────────────────────────────────────────────────────┤
-         * │ 道具 ×3 (均为 20×20 方块，下落速度 2)                  │
+         * │ 道具 ×2 (均为 20×20 方块，下落速度 2)                  │
          * │   healthPowerUps[]   绿色十字    生命+1 (上限5)        │
          * │   (金色射击道具已折叠入永久武器 P5)                │
          * │   invinciblePowerUps[] 蓝色盾牌  3秒无敌              │
@@ -311,9 +364,9 @@ title: "飞机大战小游戏"
          *   敌机等级: min(100, 1 + floor(gameTime/10))  — 每10秒+1级
          *   敌机速度: max(minSpeed, maxSpeed - (level-1)*0.18 - gameTime*0.01)
          *             范围 [minEnemySpeed=1.2, maxEnemySpeed=4.5]
-         *   生成间隔: enemyInterval *= 0.995/帧, 下限 350ms
+         *   生成间隔: enemyInterval *= 0.995, 下限 350ms
          *             初始 1000ms，每生成一只递减
-         *   道具周期: 生命每23只 / 射击每13只 / 无敌每17只敌机
+         *   道具周期: 生命每23只 / 无敌每17只敌机
          *
          *   注: handleEnemyDamage 中敌机受伤后 speed 重算依赖 level，
          *       level 越高体积越大但下落越慢，给玩家击杀窗口。
@@ -342,47 +395,22 @@ title: "飞机大战小游戏"
          * 六、碰撞检测 (AABB)
          * ============================================================
          *
-         *   通用矩形相交四条件判断，分四类处理:
-         *     1. 子弹×敌机   → handleEnemyDamage(enemy, bullet)
-         *                     敌机 -1级，子弹施加向上冲量 + 水平扰动
-         *     2. 玩家×生命道具 → lives+1 (上限5)
-         *     3. 玩家×射击道具 → 5秒强化(三发散射+移速8)
-         *     4. 玩家×无敌道具 → 3秒无敌
-         *     5. 玩家×敌机   → 敌机受伤-1级; 玩家非无敌时 lives-1
-         *                     玩家受伤后 2秒无敌(闪烁渲染)
-         *
-         *   handleEnemyDamage(enemy, bullet?):
-         *     - level-- 后按新 level 重算 width/height/originalSpeed
-         *     - bullet 存在时: speed=-3 (向上阻碍), hitTime=Date.now()
-         *     - level≤0: 大爆炸 + 销毁 + score+100 + kills+1
+         *   子弹 → 拾取回血/无敌 → 撞机，接触同一敌机只结算一次。
+         *   撞机时敌机减 1 级，未受保护的玩家扣 2 HP 并获得 2 秒保护。
+         *   handleEnemyDamage 处理击退、计分和经验。1 心 = 2 HP。
          *
          * ============================================================
          * 七、输入与适配
          * ============================================================
          *
-         *   PC:
-         *     keys 状态对象(Arrow/WASD/Space)，keydown/keyup 维护
-         *     Space: 暂停切换(gameOver时空格重开)
-         *     gameOver 后 mousedown 画布也可重开
-         *
-         *   移动端 (navigator.userAgent 检测):
-         *     touchstart/move: 相对位移 → player.vx/vy (灵敏度1.0)
-         *     ⏸️ 按钮: 暂停切换
-         *     touchend (gameOver): 点击重开
-         *     禁止多指/滚动/双击缩放
-         *
-         *   画布尺寸:
-         *     setCanvasSize() — dpr 缩放，窗口<500px 时自适应宽度
-         *     resizeCanvas()  — 保持 400:600 比例，限制最大宽高
-         *     注意: 两套尺寸逻辑并存，resizeCanvas 会覆盖前者
+         *   键盘、鼠标和触屏共用 restartGame。失焦时自动暂停，回来后手动继续。
+         *   拖动由 Pointer Events 捕获；resizeCanvas 只改变固定 400×600 战场的投影。
          *
          * ============================================================
          * 八、UI 与状态显示
          * ============================================================
          *
-         *   #gameInfo (左上): 生命/击杀/时间/分数/FPS，蓝字高亮
-         *   #lastModified (右上): fetch 自响应头 last-modified
-         *   画布内: 生命爱心(images/heart.png)、暂停遮罩、结算画面
+         *   #gameInfo 始终在战场外；面板由 syncPanels 切换。?debug 显示 FPS。
          *
          * ============================================================
          * 九、修改指引（常见改动锚点）
@@ -391,7 +419,7 @@ title: "飞机大战小游戏"
          *   调难度     → 顶部 enemyInterval / Decay / minMaxSpeed / 等级公式
          *   调道具     → healthPowerUpsTimeInterval 等三个 interval
          *               / 各 duration 常量 / 道具 speed
-         *   调玩家     → player 对象 speed/invincibleTime / fireRateMul(射速)
+         *   调玩家     → player.speed / HURT_TICKS / fireRateMul(射速)
          *   调敌机     → createEnemy 等级公式 / handleEnemyDamage 速度重算
          *   换皮肤     → PLAYER_SPRITE/PALETTE / ENEMY_SPRITE / 调色板生成
          *   加新道具   → 仿 healthPowerUps 三件套(create/update/draw/collision)
@@ -470,28 +498,35 @@ title: "飞机大战小游戏"
         const livesElement = document.getElementById('lives');
         const killsElement = document.getElementById('kills');
         const timeElement = document.getElementById('time');
-        const scoreElement = document.getElementById('score');
-        const fpsElement = document.getElementById('fps'); // 新增：获取FPS元素
+        const fpsElement = document.getElementById('fps');
+        const WORLD_WIDTH = 400, WORLD_HEIGHT = 600;
+        const STEP_HZ = 60;
+        const HURT_TICKS = 2 * STEP_HZ, SHIELD_TICKS = 3 * STEP_HZ;
+        let battleTick = 0, accumulator = 0, lastFrameTime = null;
+        let needsRedraw = true;
 
-        // 设置画布大小
-        // 适配高分屏，自动缩放
-        function setCanvasSize() {
+        // 画布内容区由 CSS 等比布局，像素缓冲独立适配 DPR，实体一律用世界坐标。
+        function resizeCanvas() {
+            const rect = canvas.getBoundingClientRect();
             const dpr = window.devicePixelRatio || 1;
-            let width = 400;
-            let height = 600;
-            if (window.innerWidth < 500) {
-                width = Math.min(400, window.innerWidth - 10);
-                height = width * 1.5;
+            const width = Math.round(rect.width * dpr);
+            const height = Math.round(rect.height * dpr);
+            if (!width || !height) return;
+            if (canvas.width !== width || canvas.height !== height) {
+                clearInput();
+                canvas.width = width;
+                canvas.height = height;
             }
-            canvas.width = width * dpr;
-            canvas.height = height * dpr;
-            canvas.style.width = width + 'px';
-            canvas.style.height = height + 'px';
-            ctx.setTransform(1, 0, 0, 1, 0, 0);
-            ctx.scale(dpr, dpr);
+            ctx.setTransform(width / WORLD_WIDTH, 0, 0, height / WORLD_HEIGHT, 0, 0);
+            needsRedraw = true;
         }
-        setCanvasSize();
-        window.addEventListener('resize', setCanvasSize);
+
+        // 星空、尾焰、光束和粒子不消耗战斗随机数。
+        let fxSeed = 12345;
+        function randomFX() {
+            fxSeed = (Math.imul(fxSeed, 1664525) + 1013904223) >>> 0;
+            return fxSeed / 4294967296;
+        }
 
         // 游戏状态
         let score = 0;
@@ -500,11 +535,7 @@ title: "飞机大战小游戏"
         let gameTime = 0;
         let gameOver = false;
         let gamePaused = false; // 添加暂停状态变量
-        let startTime = Date.now();
-        let pauseStartTime = 0; // 暂停开始时间
-        let invinciblePowerUpActive = false; // 无敌特殊能力状态
-        let invinciblePowerUpTimeLeft = 0; // 无敌特殊能力剩余时间
-        let invinciblePowerUpDuration = 3000; // 无敌特殊能力持续3秒
+
         let enemyCounter = 0; // 敌人计数器
         let fireRateMul = 1; // 全局射速倍率(被动 fire_rate 设置, 越小越快; 乘在各武器冷却上)
         let damageBonus = 0; // 全子弹伤害加成(被动 damage)
@@ -514,10 +545,7 @@ title: "飞机大战小游戏"
         let regenTimer = 0;    // 回血计时器
         // 稀有度权重: 越稀有出现概率越低
         const RARITY_WEIGHT = { common: 1.0, uncommon: 0.5, rare: 0.25 };
-        let lastFrameTime = 0; // 用于计算 deltaTime
-        let fps = 0; // 新增：用于存储计算出的FPS
-        let framesThisSecond = 0; // 新增：用于计算每秒的帧数
-        let lastFpsUpdate = 0; // 新增：上次FPS更新的时间
+        let framesThisSecond = 0, lastFpsUpdate = 0;
 
         // ===== 肉鸽 P1: 经验/等级/三选一升级 =====
         let playerLevel = 1;
@@ -552,7 +580,7 @@ title: "飞机大战小游戏"
             { id:'pickup', name:'拾取范围', desc:'道具吸附范围 +30/级', icon:'🧲', type:'passive', maxLevel:3, level:0, rarity:'common',
               apply(lv){ pickupRange = UPGRADE_BASE.pickupRange + 30 * lv; } },
             { id:'max_lives', name:'最大生命', desc:'最大生命 +1/级 (上限5)', icon:'❤️', type:'passive', maxLevel:2, level:0, rarity:'uncommon',
-              apply(lv){ maxLives = Math.min(5, 3 + lv); maxHP = maxLives * 2; lives = maxHP; livesElement.textContent = lives + '/' + maxHP; } },
+              apply(lv){ maxLives = Math.min(5, 3 + lv); maxHP = maxLives * 2; lives = maxHP; } },
             { id:'regen', name:'回血', desc:'每 8/6/4 秒回 1 心', icon:'💚', type:'passive', maxLevel:3, level:0, rarity:'rare',
               apply(lv){ regenInterval = [0, 8, 6, 4][lv]; regenTimer = 0; } },
             // ── 武器 (P2) ──
@@ -602,7 +630,7 @@ title: "飞机大战小游戏"
             }},
         };
         let ownedWeapons = { main: 1 }; // 运行时: weaponId -> 等级 (main 默认拥有)
-        let weaponLastFire = {};        // 运行时: weaponId -> 上次发射时间
+        let weaponLastFire = {};        // weaponId -> 上次发射的战斗步
 
         // 主炮 Lv5 进化: 激光炮 (真·持续光束, 全屏穿透, 高频低伤)
         const LASER_COOLDOWN = 60;   // ms, 远短于主炮 300
@@ -629,7 +657,7 @@ title: "飞机大战小游戏"
         }
 
         function fireWeapons() {
-            const now = Date.now();
+            // 武器冷却以战斗步计时，首次进入战场立即开火。
             for (const id in ownedWeapons) {
                 const w = WEAPONS[id];
                 if (!w) continue;
@@ -640,8 +668,8 @@ title: "飞机大战小游戏"
                 const evolvedSide = (id === 'side' && lv >= 5);
                 const evolvedHeavy = (id === 'heavy' && lv >= 5);
                 const cd = (evolvedMain ? LASER_COOLDOWN : evolvedHeavy ? BLACKHOLE_COOLDOWN : w.cooldown) * fireRateMul;
-                if (now - (weaponLastFire[id] || 0) >= cd) {
-                    weaponLastFire[id] = now;
+                if (weaponLastFire[id] === undefined || (battleTick - weaponLastFire[id]) * 1000 >= cd * STEP_HZ) {
+                    weaponLastFire[id] = battleTick;
                     if (evolvedMain) { fireLaser(mods); continue; }
                     if (evolvedSpread) { fireArc(player, (b) => bullets.push(injectMods(b, mods))); continue; }
                     if (evolvedSide) { fireBoomerang(player, (b) => bullets.push(injectMods(b, mods))); continue; }
@@ -756,7 +784,7 @@ title: "飞机大战小游戏"
         function drawLaser() {
             if ((ownedWeapons.main || 0) < 5) return;
             const beamX = player.x + player.width / 2;
-            const flicker = 0.75 + Math.random() * 0.25;
+            const flicker = 0.75 + randomFX() * 0.25;
             const grad = ctx.createLinearGradient(beamX, 0, beamX, player.y);
             grad.addColorStop(0, 'rgba(255,215,0,0.15)');
             grad.addColorStop(1, 'rgba(255,235,80,0.95)');
@@ -990,7 +1018,10 @@ title: "飞机大战小游戏"
         function updateXPDisplay() {
             const need = xpToNext(playerLevel);
             document.getElementById('level').textContent = playerLevel;
-            document.getElementById('xpText').textContent = playerXP + '/' + need;
+            const bar = document.getElementById('xpBarWrap');
+            bar.setAttribute('aria-valuenow', playerXP);
+            bar.setAttribute('aria-valuemax', need);
+            bar.title = '经验 ' + playerXP + '/' + need;
             document.getElementById('xpBar').style.width =
                 (need > 0 ? Math.min(100, playerXP / need * 100) : 0) + '%';
         }
@@ -1004,7 +1035,7 @@ title: "飞机大战小游戏"
                 pendingLevelUps++;
             }
             updateXPDisplay();
-            if (pendingLevelUps > 0 && !awaitingUpgrade) showUpgradeChoices();
+            // 由 stepBattle 在检查致命伤后统一打开升级界面。
         }
 
         // 测试用开挂键: 立即升一级 (跳过 XP 攒取), 便于快速满级检查子弹效果
@@ -1075,17 +1106,12 @@ title: "飞机大战小游戏"
         }
 
         function showUpgradeChoices() {
-            if (pendingLevelUps <= 0) { awaitingUpgrade = false; return; }
-            const offers = buildOffers();
-            if (offers.length === 0) {
-                pendingLevelUps = 0; // 无可选项: 跳过
-                awaitingUpgrade = false;
-                return;
-            }
-            awaitingUpgrade = true;
-            // 按稀有度加权抽 3 张 (不足则取全部)
-            currentChoices = weightedPick(offers, Math.min(3, offers.length));
-            renderUpgradePanel();
+            const offers = pendingLevelUps > 0 ? buildOffers() : [];
+            if (offers.length === 0) pendingLevelUps = 0;
+            awaitingUpgrade = pendingLevelUps > 0;
+            currentChoices = awaitingUpgrade ? weightedPick(offers, Math.min(3, offers.length)) : [];
+            if (awaitingUpgrade) renderUpgradePanel();
+            syncPanels();
         }
 
         function renderUpgradePanel() {
@@ -1104,29 +1130,28 @@ title: "飞机大战小游戏"
                     '<div class="uc-icon">' + o.icon + '</div>' +
                     '<div class="uc-name">' + o.name + '</div>' +
                     '<div class="uc-desc">' + o.desc + '</div>' +
-                    '<div class="uc-type">' + o.typeLabel + ' · 按 ' + (idx + 1) + '</div>';
+                    '<div class="uc-type">' + o.typeLabel + '<span class="keyboard"> · 按 ' + (idx + 1) + '</span></div>';
                 card.addEventListener('click', () => pickUpgrade(idx));
                 cards.appendChild(card);
             });
             panel.appendChild(cards);
-            panel.classList.remove('hidden');
+            panel.scrollTop = 0;
         }
 
         function pickUpgrade(idx) {
+            if (!awaitingUpgrade || gameOver || codexOpen) return;
             const o = currentChoices[idx];
             if (!o) return;
+            const before = { ...ownedWeapons };
             o.apply();
+            // 新增、进化的武器沿用原有首发冷却。无关升级不再重置其他武器。
+            for (const [id, level] of Object.entries(ownedWeapons)) {
+                if (!before[id] || (before[id] < 5 && level === 5)) weaponLastFire[id] = battleTick;
+            }
             pendingLevelUps--;
             updateXPDisplay();
-            if (pendingLevelUps > 0) {
-                showUpgradeChoices();
-            } else {
-                awaitingUpgrade = false;
-                currentChoices = [];
-                document.getElementById('upgradePanel').classList.add('hidden');
-                // 升级浮窗期间真实时间流逝, 重置武器冷却避免恢复后立即开火(尤其重炮连发)
-                for (const id in ownedWeapons) weaponLastFire[id] = Date.now();
-            }
+            updateHud();
+            showUpgradeChoices();
         }
 
         function resetUpgrades() {
@@ -1144,7 +1169,6 @@ title: "飞机大战小游戏"
             maxLives = 3;
             maxHP = 6;
             lives = 6;
-            livesElement.textContent = lives + '/' + maxHP;
             regenInterval = 0;
             regenTimer = 0;
             ownedWeapons = { main: 1 };
@@ -1153,11 +1177,9 @@ title: "飞机大战小游戏"
             vortices = [];
             bossRef = null;
             nextBossAt = bossEveryKills;
-            document.getElementById('upgradePanel').classList.add('hidden');
+            document.getElementById('upgradePanel').replaceChildren();
             updateXPDisplay();
         }
-
-        updateXPDisplay(); // 初始化经验条显示
 
         // ===== 肉鸽 P1.5/P3: 图鉴 (武器/修饰/被动, 含已装修饰与槽位) =====
 
@@ -1165,7 +1187,7 @@ title: "飞机大战小游戏"
             const panel = document.getElementById('codexPanel');
             let html = '<div class="codex-header">'
                 + '<div class="codex-title">📖 图鉴</div>'
-                + '<button class="codex-close" id="codexCloseBtn">关闭 (G)</button>'
+                + '<button class="codex-close" id="codexCloseBtn">关闭<span class="keyboard"> (G)</span></button>'
                 + '</div><div class="codex-body">';
 
             // ── 武器 ──
@@ -1237,16 +1259,15 @@ title: "飞机大战小游戏"
             if (awaitingUpgrade) return; // 升级选择期间不打开图鉴
             codexOpen = true;
             renderCodex();
-            document.getElementById('codexPanel').classList.remove('hidden');
+            syncPanels();
         }
         function closeCodex() {
             codexOpen = false;
-            document.getElementById('codexPanel').classList.add('hidden');
+            syncPanels();
         }
         function toggleCodex() { codexOpen ? closeCodex() : openCodex(); }
 
-        // 图鉴内滚动不冒泡到 body (移动端 body 禁止 touchmove)
-        document.getElementById('codexPanel').addEventListener('touchmove', function (e) { e.stopPropagation(); });
+
         document.getElementById('codexBtn').addEventListener('click', toggleCodex);
 
         let explosions = []; // 爆炸效果数组
@@ -1255,11 +1276,11 @@ title: "飞机大战小游戏"
         let healthPowerUpsTimeInterval = 23; // 每23个敌人生成一个绿色方块
         let invinciblePowerUpsTimeInterval = 17; // 每17个敌人生成一个蓝色方块
         let enemyMaxLevel = 100; // 最大敌机等级
-        let lastEnemyTime = 0; // 上次生成敌机的时间
+        let lastEnemyTime = -Infinity; // 上次生成敌机的战斗步
         let enemyInterval = 1000; // 初始敌机生成间隔（毫秒）
         // 难度动态调整参数
         let minEnemyInterval = 350; // 最快生成间隔
-        let enemyIntervalDecay = 0.995; // 每帧递减
+        let enemyIntervalDecay = 0.995; // 每生成一架递减
         let minEnemySpeed = 1.2; // 敌机最小速度
         let maxEnemySpeed = 4.5; // 敌机最大速度
         // 敌机体型: 亚线性增长 + 封顶, 防止后期铺满屏幕
@@ -1285,10 +1306,10 @@ title: "飞机大战小游戏"
             this.x = x;
             this.y = y;
             this.size = size;
-            this.life = Math.random() * 5 + 3; // 3-8秒的生命周期
+            this.life = randomFX() * 5 + 3; // 3-8秒的生命周期
             this.age = 0;
-            this.twinkleSpeed = Math.random() * 5 + 3; // 随机闪烁速度
-            this.twinklePhase = Math.random() * Math.PI * 2; // 随机初始相位
+            this.twinkleSpeed = randomFX() * 5 + 3; // 随机闪烁速度
+            this.twinklePhase = randomFX() * Math.PI * 2; // 随机初始相位
         }
 
         // 绘制星星背景
@@ -1296,8 +1317,8 @@ title: "飞机大战小游戏"
             const starCount = 100;
             const gridX = 10;
             const gridY = 10;
-            const cellWidth = canvas.width / gridX;
-            const cellHeight = canvas.height / gridY;
+            const cellWidth = WORLD_WIDTH / gridX;
+            const cellHeight = WORLD_HEIGHT / gridY;
             const starsPerCell = Math.ceil(starCount / (gridX * gridY));
             
             // 更新现有星星
@@ -1330,10 +1351,10 @@ title: "飞机大战小游戏"
                     ).length;
                     
                     // 如果当前网格中的星星数量少于目标数量，添加新星星
-                    if (currentStarsInCell < starsPerCell && Math.random() < 0.1) { // 10%概率生成新星星
-                        const x = gx * cellWidth + Math.random() * cellWidth;
-                        const y = gy * cellHeight + Math.random() * cellHeight;
-                        const size = 1 + Math.random() * 2;
+                    if (currentStarsInCell < starsPerCell && randomFX() < 0.1) { // 10%概率生成新星星
+                        const x = gx * cellWidth + randomFX() * cellWidth;
+                        const y = gy * cellHeight + randomFX() * cellHeight;
+                        const size = 1 + randomFX() * 2;
                         stars.push(new Star(x, y, size));
                     }
                 }
@@ -1383,7 +1404,7 @@ title: "飞机大战小游戏"
             const size = Math.min(110, 50 + 10 * Math.sqrt(level));
             const speed = Math.max(minEnemySpeed, maxEnemySpeed - (level - 1) * 0.18 - gameTime * 0.01) * 0.55;
             const boss = {
-                x: Math.random() * (canvas.width - size),
+                x: Math.random() * (WORLD_WIDTH - size),
                 y: -size,
                 width: size, height: size,
                 level, spawnLevel: level, bossMaxLevel: level,
@@ -1399,8 +1420,8 @@ title: "飞机大战小游戏"
         // 创建敌机
         function createEnemy() {
             // 每隔一段时间或达到一定条件生成敌机
-            if (Date.now() - lastEnemyTime > enemyInterval) {
-                lastEnemyTime = Date.now();
+            if ((battleTick - lastEnemyTime) * 1000 > enemyInterval * STEP_HZ) {
+                lastEnemyTime = battleTick;
                 
                 // 根据游戏时间动态调整敌机等级，最大等级enemyMaxLevel是100级，每10秒增加1级，基础等级为1
                 const level = Math.min(enemyMaxLevel, 1 + Math.floor(gameTime / 10)); 
@@ -1414,7 +1435,7 @@ title: "飞机大战小游戏"
                 const enemySpeed = baseSpeed;
                 
                 enemies.push({
-                    x: Math.random() * (canvas.width - enemyWidth),
+                    x: Math.random() * (WORLD_WIDTH - enemyWidth),
                     y: -enemyHeight,
                     width: enemyWidth,
                     height: enemyHeight,
@@ -1437,7 +1458,7 @@ title: "飞机大战小游戏"
                 if (enemy.dead) return false; // 清除已死亡敌机(毒 DoT 等可能在本帧外标记)
                 // 速度恢复逻辑：被击中后1秒内逐渐恢复到原始速度
                 if (enemy.hitTime > 0) {
-                    const timeSinceHit = Date.now() - enemy.hitTime;
+                    const timeSinceHit = (battleTick - enemy.hitTime) * 1000 / STEP_HZ;
                     const recoveryTime = 1000; // 1秒恢复时间
 
                     if (timeSinceHit < recoveryTime) {
@@ -1475,15 +1496,15 @@ title: "飞机大战小游戏"
                 enemy.x += enemy.vx * speedMul * deltaTime * 60; // 水平移动(受减速)
 
                 // 左右墙壁反弹
-                if (enemy.x <= 0 || enemy.x + enemy.width >= canvas.width) {
+                if (enemy.x <= 0 || enemy.x + enemy.width >= WORLD_WIDTH) {
                     enemy.vx *= -1; // 反转水平方向
                 }
                 // 边界钳制 (防被打出屏外: 黑洞牵引/弹性碰撞/子弹冲量)
                 if (enemy.x < 0) enemy.x = 0;
-                else if (enemy.x + enemy.width > canvas.width) enemy.x = canvas.width - enemy.width;
+                else if (enemy.x + enemy.width > WORLD_WIDTH) enemy.x = WORLD_WIDTH - enemy.width;
                 if (enemy.y < -enemy.height) enemy.y = -enemy.height; // 顶部不高于生成位置
 
-                return enemy.y < canvas.height; // 移除超出屏幕底部的敌机
+                return enemy.y < WORLD_HEIGHT; // 移除超出屏幕底部的敌机
             });
 
 
@@ -1562,7 +1583,7 @@ title: "飞机大战小游戏"
                 if (bullet && !bullet.noImpulse) {
                     const impulseStrength = 3; // 减小冲量强度
                     enemy.speed = -impulseStrength; // 短暂向上
-                    enemy.hitTime = Date.now(); // 记录被击中时间
+                    enemy.hitTime = battleTick; // 记录被击中时间
 
                     // 稍微影响水平速度
                     if (typeof bullet.vx !== 'undefined') {
@@ -1600,8 +1621,6 @@ title: "飞机大战小游戏"
                     // 不管是不是子弹击中，都增加分数和击杀数
                     score += 100;
                     kills++;
-                    scoreElement.textContent = score;
-                    killsElement.textContent = kills;
                     gainXP(enemy.isBoss ? (50 + enemy.spawnLevel * 10) : (5 + (enemy.spawnLevel || 1) * 3)); // Boss 给大量经验
                 }
         }
@@ -1676,7 +1695,6 @@ title: "飞机大战小游戏"
                     healthPowerUps.splice(index, 1); // 移除道具
                     if (lives < maxHP) { // 回血上限为 maxHP
                         lives = Math.min(maxHP, lives + 2); // +1 整心
-                        livesElement.textContent = lives + '/' + maxHP;
                     }
                 }
             });
@@ -1690,37 +1708,22 @@ title: "飞机大战小游戏"
                     // 移除蓝色方块
                     invinciblePowerUps.splice(index, 1);
                     // 激活无敌特殊能力
-                    invinciblePowerUpActive = true;
-                    invinciblePowerUpTimeLeft = invinciblePowerUpDuration; // 3秒无敌时间
-                    player.invincible = true; // 设置玩家为无敌状态
+                    player.shieldUntil = battleTick + SHIELD_TICKS;
                 }
             });
 
-            // 敌机撞击玩家
-            for (let i = enemies.length - 1; i >= 0; i--) {
-                const enemy = enemies[i];
+            // 从分离变为接触时才结算。护盾和受伤保护只影响玩家，不阻止撞击敌机。
+            for (const enemy of enemies) {
                 if (enemy.dead) continue;
-                if (player.x < enemy.x + enemy.width &&
-                    player.x + player.width > enemy.x &&
-                    player.y < enemy.y + enemy.height &&
-                    player.y + player.height > enemy.y) {
-                    
-                    handleEnemyDamage(enemy); // 调用辅助函数处理敌机伤害，不用传入子弹颜色
-                    
-                    // 只有在非无敌状态下才受到伤害
-                    if (!player.invincible) {
-                        lives -= 2; // 撞击扣 1 整心 (2 HP)
-                        livesElement.textContent = lives + '/' + maxHP;
-                        if (lives <= 0) {
-                            gameOver = true;
-                        } else {
-                            // 设置无敌状态
-                            player.invincible = true;
-                            setTimeout(() => {
-                                player.invincible = false;
-                            }, player.invincibleTime);
-                        }
-                    }
+                const touching = player.x < enemy.x + enemy.width && player.x + player.width > enemy.x &&
+                                 player.y < enemy.y + enemy.height && player.y + player.height > enemy.y;
+                const entered = touching && !enemy.touchingPlayer;
+                enemy.touchingPlayer = touching;
+                if (!entered) continue;
+                handleEnemyDamage(enemy);
+                if (!player.invincible) {
+                    lives = Math.max(0, lives - 2);
+                    player.hurtUntil = battleTick + HURT_TICKS;
                 }
             }
             // 统一清除本帧标记为死亡的敌机 (穿透/分裂不再即时 splice, 避免扰乱循环)
@@ -1732,7 +1735,7 @@ title: "飞机大战小游戏"
             // 只在enemyCounter是23的倍数，且大于0时创建一个绿色方块
             if (enemyCounter % healthPowerUpsTimeInterval === 0 && enemyCounter > 0 && healthPowerUps.length === 0) {
                 healthPowerUps.push({
-                    x: Math.random() * (canvas.width - 20),
+                    x: Math.random() * (WORLD_WIDTH - 20),
                     y: -20,
                     width: 20,
                     height: 20,
@@ -1746,7 +1749,7 @@ title: "飞机大战小游戏"
             // 只在enemyCounter是17的倍数，且大于0时创建一个蓝色方块
             if (enemyCounter % invinciblePowerUpsTimeInterval === 0 && enemyCounter > 0 && invinciblePowerUps.length === 0) {
                 invinciblePowerUps.push({
-                    x: Math.random() * (canvas.width - 20),
+                    x: Math.random() * (WORLD_WIDTH - 20),
                     y: -20,
                     width: 20,
                     height: 20,
@@ -1774,7 +1777,7 @@ title: "飞机大战小游戏"
             healthPowerUps = healthPowerUps.filter(powerUp => {
                 powerUp.y += powerUp.speed * deltaTime * 60;
                 applyPickupMagnet(powerUp);
-                return powerUp.y < canvas.height;
+                return powerUp.y < WORLD_HEIGHT;
             });
         }
 
@@ -1783,113 +1786,148 @@ title: "飞机大战小游戏"
             invinciblePowerUps = invinciblePowerUps.filter(powerUp => {
                 powerUp.y += powerUp.speed * deltaTime * 60;
                 applyPickupMagnet(powerUp);
-                return powerUp.y < canvas.height;
+                return powerUp.y < WORLD_HEIGHT;
             });
-        
-            // 更新无敌特殊能力时间
-            if (invinciblePowerUpActive) {
-                invinciblePowerUpTimeLeft = Math.max(0, invinciblePowerUpTimeLeft - deltaTime * 1000); // 假设60fps，约16ms每帧
-                if (invinciblePowerUpTimeLeft <= 0) {
-                    invinciblePowerUpActive = false;
-                    player.invincible = false; // 无敌状态结束
-                }
-            }
         }
 
-        // 玩家飞机
         const player = {
-            x: canvas.width / 2,
-            y: canvas.height - 50,
-            width: 40,
-            height: 40,
-            speed: 5,
-            vx: 0, // Added for touch movement
-            vy: 0, // Added for touch movement
-            invincible: false,
-            invincibleTime: 2000 // 无敌时间2秒
+            width: 40, height: 40, speed: UPGRADE_BASE.playerSpeed,
+            x: 0, y: 0, hurtUntil: 0, shieldUntil: 0,
+            get invincible() {
+                return battleTick < Math.max(this.hurtUntil, this.shieldUntil);
+            }
         };
 
-        // 按键状态
-        const keys = {
-            ArrowLeft: false,
-            ArrowRight: false,
-            ArrowUp: false,
-            ArrowDown: false,
-            Space: false,
-            KeyA: false,
-            KeyD: false,
-            KeyW: false,
-            KeyS: false
-        };
+        // 输入只在战斗步内改变飞机位置。拖动结束后保留尚未消费的最后一次位移。
+        const keys = new Set();
+        const movement = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'KeyA', 'KeyD', 'KeyW', 'KeyS'];
+        let drag = null;
+        let dragTarget = null;
 
-        // 监听键盘事件
-        document.addEventListener('keydown', (e) => {
-            // G 键: 切换图鉴
-            if (e.code === 'KeyG') { toggleCodex(); return; }
-            // 图鉴打开期间: Esc 关闭, 屏蔽其余按键
-            if (codexOpen) {
-                if (e.code === 'Escape') closeCodex();
-                return;
-            }
-            // 测试用开挂键: L 键立即升一级 (屏蔽按住连发)
-            if (e.code === 'KeyL' && !e.repeat) { cheatGrantLevel(); return; }
-            // 升级选择期间: 1/2/3 选卡, 屏蔽其余按键
-            if (awaitingUpgrade) {
-                if (e.code === 'Digit1' || e.code === 'Numpad1') pickUpgrade(0);
-                else if (e.code === 'Digit2' || e.code === 'Numpad2') pickUpgrade(1);
-                else if (e.code === 'Digit3' || e.code === 'Numpad3') pickUpgrade(2);
-                return;
-            }
-            if (e.code in keys) {
-                keys[e.code] = true;
-
-                // 空格键用于暂停/继续游戏
-                if (e.code === 'Space' && !gameOver) {
-                    gamePaused = !gamePaused;
-
-                    // 如果继续游戏，更新开始时间以避免时间跳跃
-                    if (!gamePaused) {
-                        const pauseDuration = Date.now() - pauseStartTime;
-                        startTime += pauseDuration;
-                    } else {
-                        pauseStartTime = Date.now();
-                    }
-                }
-            }
-        });
-
-        document.addEventListener('keyup', (e) => {
-            if (e.code in keys) {
-                keys[e.code] = false;
-            }
-        });
-
-        // 更新玩家位置
-        function updatePlayer(deltaTime) {
-            // 键盘控制
-            if (keys.ArrowLeft) {
-                player.x -= player.speed * deltaTime * 60;
-            }
-            if (keys.ArrowRight) {
-                player.x += player.speed * deltaTime * 60;
-            }
-            if (keys.ArrowUp) {
-                player.y -= player.speed * deltaTime * 60;
-            }
-            if (keys.ArrowDown) {
-                player.y += player.speed * deltaTime * 60;
-            }
-
-            // 触摸控制
-            player.x += player.vx * deltaTime * 60; // player.vx 是由 touchmove 设置的
-            player.y += player.vy * deltaTime * 60; // player.vy 是由 touchmove 设置的
-
-            // 防止玩家出界
-            player.x = Math.max(0, Math.min(canvas.width - player.width, player.x));
-            player.y = Math.max(0, Math.min(canvas.height - player.height, player.y));
+        function clearInput() {
+            keys.clear();
+            dragTarget = null;
+            if (drag && canvas.hasPointerCapture(drag.id)) canvas.releasePointerCapture(drag.id);
+            drag = null;
         }
 
-        // 创建子弹: 已由 fireWeapons() 接管 (见 P2 武器系统)
+        function isPlaying() {
+            return !gameOver && !gamePaused && !awaitingUpgrade && !codexOpen && !document.hidden;
+        }
+
+        function syncPanels() {
+            // 对话框打开前的按键和真实时间不能带入恢复后的第一步。
+            clearInput();
+            lastFrameTime = null;
+            const onBreak = (gamePaused || gameOver) && !codexOpen && !awaitingUpgrade;
+            document.getElementById('console').inert = !isPlaying();
+            document.getElementById('gameInfo').style.visibility = awaitingUpgrade ? 'hidden' : '';
+            document.getElementById('codexPanel').classList.toggle('hidden', !codexOpen);
+            document.getElementById('upgradePanel').classList.toggle('hidden', !awaitingUpgrade);
+            document.getElementById('breakPanel').classList.toggle('hidden', !onBreak);
+            if (onBreak) {
+                document.getElementById('breakTitle').textContent = gameOver ? '游戏结束' : '游戏暂停';
+                document.getElementById('continueBtn').textContent = gameOver ? '重新开始' : '继续飞行';
+                document.getElementById('breakHint').textContent = gameOver ? '按空格键重新开始' : '按空格键继续';
+                document.getElementById('score').textContent = score;
+                document.getElementById('finalKills').textContent = kills;
+                document.getElementById('duration').textContent = formatTime(gameTime);
+                document.getElementById('lastModified').hidden = gameOver;
+            }
+        }
+
+        function togglePause() {
+            if (codexOpen || awaitingUpgrade || document.hidden) return;
+            if (gameOver) return restartGame();
+            gamePaused = !gamePaused;
+            syncPanels();
+        }
+
+        function pauseOnLeave() {
+            if (!gameOver) gamePaused = true;
+            syncPanels();
+        }
+
+        window.addEventListener('blur', pauseOnLeave);
+        document.addEventListener('visibilitychange', () => {
+            if (document.hidden) pauseOnLeave();
+        });
+        document.getElementById('pauseBtn').addEventListener('click', togglePause);
+        document.getElementById('continueBtn').addEventListener('click', togglePause);
+        document.getElementById('pauseCodex').addEventListener('click', openCodex);
+        // 只接受结算之后新开始的点击，不能用撞机时恰好抬起的手指重开。
+        document.getElementById('breakPanel').addEventListener('pointerdown', e => {
+            if (gameOver && e.isPrimary && e.button === 0 && !e.target.closest('button')) restartGame();
+        });
+
+        document.addEventListener('keydown', e => {
+            if (e.altKey || e.ctrlKey || e.metaKey || e.isComposing || document.hidden) return;
+            const code = e.code;
+            if (code === 'KeyG' || (codexOpen && code === 'Escape')) {
+                if (!e.repeat) toggleCodex();
+                return;
+            }
+            if (codexOpen) return;
+            if (awaitingUpgrade) {
+                if (!e.repeat && /^(Digit|Numpad)[1-3]$/.test(code)) pickUpgrade(Number(code.slice(-1)) - 1);
+                return;
+            }
+            if (code === 'Space') {
+                e.preventDefault();
+                if (!e.repeat) togglePause();
+                return;
+            }
+            if (!isPlaying()) return;
+            if (code === 'KeyL' && !e.repeat) cheatGrantLevel();
+            if (movement.includes(code)) {
+                e.preventDefault();
+                if (!e.repeat) keys.add(code);
+            }
+        });
+        document.addEventListener('keyup', e => keys.delete(e.code));
+
+        canvas.addEventListener('pointerdown', e => {
+            if (!isPlaying() || !e.isPrimary || e.button !== 0 || drag) return;
+            const rect = canvas.getBoundingClientRect();
+            const origin = dragTarget || player;
+            drag = { id: e.pointerId, startX: e.clientX, startY: e.clientY, x: origin.x, y: origin.y,
+                     scaleX: WORLD_WIDTH / rect.width, scaleY: WORLD_HEIGHT / rect.height };
+            canvas.setPointerCapture(e.pointerId);
+        });
+
+        function trackDrag(e) {
+            if (drag?.id !== e.pointerId) return;
+            dragTarget = {
+                x: drag.x + (e.clientX - drag.startX) * drag.scaleX,
+                y: drag.y + (e.clientY - drag.startY) * drag.scaleY
+            };
+        }
+        canvas.addEventListener('pointermove', trackDrag);
+        canvas.addEventListener('pointerup', e => {
+            if (drag?.id !== e.pointerId) return;
+            trackDrag(e);
+            drag = null;
+        });
+        for (const type of ['pointercancel', 'lostpointercapture']) {
+            canvas.addEventListener(type, e => {
+                if (drag?.id === e.pointerId) clearInput();
+            });
+        }
+
+        function updatePlayer(deltaTime) {
+            if (dragTarget) {
+                player.x = dragTarget.x;
+                player.y = dragTarget.y;
+                dragTarget = null;
+            } else if (!drag) {
+                const dx = Number(keys.has('ArrowRight') || keys.has('KeyD')) - Number(keys.has('ArrowLeft') || keys.has('KeyA'));
+                const dy = Number(keys.has('ArrowDown') || keys.has('KeyS')) - Number(keys.has('ArrowUp') || keys.has('KeyW'));
+                player.x += dx * player.speed * deltaTime * 60;
+                player.y += dy * player.speed * deltaTime * 60;
+            }
+            player.x = Math.max(0, Math.min(WORLD_WIDTH - player.width, player.x));
+            player.y = Math.max(0, Math.min(WORLD_HEIGHT - player.height, player.y));
+        }
 
         // 更新子弹位置
         function updateBullets(deltaTime) {
@@ -1905,7 +1943,7 @@ title: "飞机大战小游戏"
                     bullet.spin = (bullet.spin || 0) + deltaTime * 14;   // 刃体自旋
                     const ccx = bullet.x + bullet.width / 2;
                     // 抵达左右边界则折返 (仅一次)
-                    if (!bullet.turned && (bullet.x <= 10 || bullet.x + bullet.width >= canvas.width - 10)) {
+                    if (!bullet.turned && (bullet.x <= 10 || bullet.x + bullet.width >= WORLD_WIDTH - 10)) {
                         bullet.vx = -bullet.vx;
                         bullet.vy = -bullet.vy;   // 纵向也反向, 支持扇形燕刃折返
                         bullet.turned = true;
@@ -1977,24 +2015,17 @@ title: "飞机大战小游戏"
                 // 反射: 撞侧墙反弹 (仅左右, 避免子弹向下飞)
                 if (bullet.bounce > 0) {
                     if (bullet.x <= 0) { bullet.x = 0; bullet.vx = Math.abs(vx); bullet.bounce--; }
-                    else if (bullet.x + bullet.width >= canvas.width) {
-                        bullet.x = canvas.width - bullet.width; bullet.vx = -Math.abs(vx); bullet.bounce--;
+                    else if (bullet.x + bullet.width >= WORLD_WIDTH) {
+                        bullet.x = WORLD_WIDTH - bullet.width; bullet.vx = -Math.abs(vx); bullet.bounce--;
                     }
                 }
                 // 燕返由 age/maxLife 控制, 不受边界
                 if (bullet.boom) return true;
                 // 子弹在画布范围内才保留 (含侧炮横向飞出)
-                return bullet.y > -20 && bullet.x > -20 && bullet.x < canvas.width + 20;
+                return bullet.y > -20 && bullet.x > -20 && bullet.x < WORLD_WIDTH + 20;
             });
         }
 
-        // 在draw函数中更新子弹绘制，要提前加载小爱心图片
-        let heartImage = new Image();
-        let heartImageLoaded = false;
-        heartImage.src = 'images/heart.png'; // 请确保图像路径正确
-        heartImage.onload = () => {
-            heartImageLoaded = true;
-        };
 
         // ===== 像素艺术系统 =====
 
@@ -2069,7 +2100,7 @@ title: "飞机大战小游戏"
             drawPixelSprite(PLAYER_SPRITE, player.x, player.y, player.width, player.height, PLAYER_PALETTE);
 
             // 引擎火焰 (双发喷流，匹配战斗机双引擎)
-            const flameHeight = 8 + Math.random() * 5;
+            const flameHeight = 8 + randomFX() * 5;
             const flameGradient = ctx.createLinearGradient(
                 player.x + player.width / 2, player.y + player.height * 0.95,
                 player.x + player.width / 2, player.y + player.height + flameHeight
@@ -2103,53 +2134,9 @@ title: "飞机大战小游戏"
         }
 
         function draw() {
-            // Background and stars are now drawn directly in gameLoop before this call
-
-            // 绘制生命值爱心 (半心制: 满心/半心/空槽)
-            if (heartImageLoaded) {
-                const heartSize = 25;
-                const heartSpacing = 30;
-                for (let i = 0; i < maxLives; i++) {
-                    const x = canvas.width - 20 - heartSize - (maxLives - 1 - i) * heartSpacing;
-                    const slotHP = lives - i * 2; // 该心槽剩余 HP (2=满, 1=半, <=0=空)
-                    if (slotHP >= 2) {
-                        ctx.drawImage(heartImage, x, 20, heartSize, heartSize);
-                    } else if (slotHP === 1) {
-                        // 半心: 左半实心 + 右半暗影
-                        ctx.save();
-                        ctx.beginPath();
-                        ctx.rect(x, 20, heartSize / 2, heartSize);
-                        ctx.clip();
-                        ctx.drawImage(heartImage, x, 20, heartSize, heartSize);
-                        ctx.restore();
-                        ctx.globalAlpha = 0.2;
-                        ctx.drawImage(heartImage, x, 20, heartSize, heartSize);
-                        ctx.globalAlpha = 1;
-                    } else {
-                        // 空槽: 暗影占位 (显示容量)
-                        ctx.globalAlpha = 0.2;
-                        ctx.drawImage(heartImage, x, 20, heartSize, heartSize);
-                        ctx.globalAlpha = 1;
-                    }
-                }
-            }
-
-            // Boss 血条 (顶部居中)
-            if (bossRef && !bossRef.dead && bossRef.y < canvas.height) {
-                const bw = 220, bh = 12, bx = (canvas.width - bw) / 2, by = 50;
-                ctx.fillStyle = 'rgba(0,0,0,0.6)';
-                ctx.fillRect(bx - 2, by - 2, bw + 4, bh + 4);
-                const pct = Math.max(0, bossRef.level / bossRef.bossMaxLevel);
-                ctx.fillStyle = '#f44';
-                ctx.fillRect(bx, by, bw * pct, bh);
-                ctx.strokeStyle = '#fff'; ctx.lineWidth = 1;
-                ctx.strokeRect(bx, by, bw, bh);
-                ctx.fillStyle = '#fff'; ctx.font = 'bold 12px Arial'; ctx.textAlign = 'center';
-                ctx.fillText('👑 BOSS', canvas.width / 2, by - 6);
-            }
 
             // 绘制玩家（无敌状态闪烁）
-            if (!player.invincible || Math.floor(Date.now() / 100) % 2) {
+            if (!player.invincible || Math.floor(gameTime * 10) % 2) {
                 drawPlayer();
             }
         
@@ -2263,7 +2250,7 @@ title: "飞机大战小游戏"
                 ctx.fillStyle = healthGradient;
 
                 // 绘制闪烁的十字形状
-                const time = Date.now() / 200;
+                const time = gameTime * 5;
                 const scale = 0.9 + Math.sin(time) * 0.1; // 脉动效果
 
                 ctx.save();
@@ -2291,7 +2278,7 @@ title: "飞机大战小游戏"
                 ctx.fillStyle = invincibleGradient;
                 
                 // 绘制闪烁的盾牌形状
-                const time = Date.now() / 200;
+                const time = gameTime * 5;
                 const scale = 0.9 + Math.sin(time) * 0.1; // 脉动效果
                 
                 ctx.save();
@@ -2316,56 +2303,7 @@ title: "飞机大战小游戏"
 
             // 绘制漩涡
             drawVortices();
-            if (gamePaused && !gameOver) {
-                ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
-                ctx.fillRect(0, 0, canvas.width, canvas.height);
-                
-                // 绘制暂停文字
-                ctx.fillStyle = '#fff';
-                ctx.font = 'bold 48px Arial';
-                ctx.textAlign = 'center';
-                ctx.fillText('游戏暂停', canvas.width / 2, canvas.height / 2);
-                
-                // 绘制继续提示
-                ctx.font = '24px Arial';
-                ctx.fillText('按空格键继续', canvas.width / 2, canvas.height / 2 + 40);
-                
-                // 绘制暂停图标
-                ctx.strokeStyle = '#fff';
-                ctx.lineWidth = 5;
-                ctx.beginPath();
-                ctx.arc(canvas.width / 2, canvas.height / 2 - 80, 40, 0, Math.PI * 2);
-                ctx.stroke();
-                
-                ctx.fillStyle = '#fff';
-                ctx.fillRect(canvas.width / 2 - 15, canvas.height / 2 - 100, 10, 40);
-                ctx.fillRect(canvas.width / 2 + 5, canvas.height / 2 - 100, 10, 40);
-            }
-        
-            // 游戏结束
-            if (gameOver) {
-                ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
-                ctx.fillRect(0, 0, canvas.width, canvas.height);
-                
-                // 绘制游戏结束文字
-                ctx.fillStyle = '#ff0000';
-                ctx.font = 'bold 48px Arial';
-                ctx.textAlign = 'center';
-                ctx.fillText('游戏结束', canvas.width / 2, canvas.height / 2 - 50);
-                
-                // 绘制得分信息
-                ctx.fillStyle = '#fff';
-                ctx.font = '24px Arial';
-                ctx.fillText(`最终得分: ${score}`, canvas.width / 2, canvas.height / 2);
-                ctx.fillText(`击杀数: ${kills}`, canvas.width / 2, canvas.height / 2 + 30);
-                ctx.fillText(`游戏时间: ${gameTime.toFixed(2)}秒`, canvas.width / 2, canvas.height / 2 + 60);
-                
-                // 绘制重新开始提示
-                ctx.fillStyle = '#4a90e2';
-                ctx.fillText('按空格键或点击屏幕重新开始', canvas.width / 2, canvas.height / 2 + 100);
-            }
         }
-
 
 
         // 创建爆炸效果
@@ -2373,10 +2311,10 @@ title: "飞机大战小游戏"
             const particleCount = 20 + Math.floor(size / 5);
             
             for (let i = 0; i < particleCount; i++) {
-                const angle = Math.random() * Math.PI * 2;
-                const speed = 1 + Math.random() * 3;
-                const radius = 1 + Math.random() * 3;
-                const life = 30 + Math.random() * 20;
+                const angle = randomFX() * Math.PI * 2;
+                const speed = 1 + randomFX() * 3;
+                const radius = 1 + randomFX() * 3;
+                const life = 30 + randomFX() * 20;
                 
                 explosions.push({
                     x: x,
@@ -2401,327 +2339,158 @@ title: "飞机大战小游戏"
             });
         }
         
-        // 游戏循环
-        function gameLoop(timestamp) {
-            if (!lastFrameTime) { // 第一次调用 gameLoop
-                lastFrameTime = timestamp; // 初始化 lastFrameTime
-                requestAnimationFrame(gameLoop); // 请求下一帧，当前帧不进行计算和绘制
-                return; // 退出当前帧的处理
-            }
+        // 同一入口处理首次启动和所有重开请求。只在页面初始化时启动一次动画循环。
+        function restartGame() {
+            gameOver = gamePaused = codexOpen = false;
+            battleTick = gameTime = accumulator = 0;
+            framesThisSecond = 0;
+            lastFpsUpdate = 0;
+            score = kills = enemyCounter = 0;
+            enemyInterval = 1000;
+            lastEnemyTime = -Infinity;
+            bullets = [];
+            enemies = [];
+            healthPowerUps = [];
+            invinciblePowerUps = [];
+            explosions = [];
+            stars = [];
+            needsRedraw = true;
+            player.x = (WORLD_WIDTH - player.width) / 2;
+            player.y = WORLD_HEIGHT - player.height - 10;
+            player.hurtUntil = player.shieldUntil = 0;
+            resetUpgrades();
+            syncPanels();
+            updateHud();
+        }
 
-            const deltaTime = (timestamp - lastFrameTime) / 1000; // deltaTime in seconds
-            lastFrameTime = timestamp; // 更新 lastFrameTime 供下一帧使用
+        function formatTime(seconds) {
+            return String(Math.floor(seconds / 60)).padStart(2, '0') + ':' +
+                   String(Math.floor(seconds % 60)).padStart(2, '0');
+        }
 
-            // 安全校验：如果deltaTime异常，可以设置一个上限或者跳过该帧
-            if (deltaTime <= 0 || deltaTime > 0.5) { // 例如，如果deltaTime为0、负数或过大（可能因为页面失焦后恢复）
-                // console.warn("Abnormal deltaTime:", deltaTime, "Skipping frame or using default.");
-                // deltaTime = 1/60; // 可以选择使用一个默认值，或者直接跳过更新
-                requestAnimationFrame(gameLoop);
-                return; // 跳过这一帧的更新和绘制，避免潜在问题
-            }
+        function bossAlive() {
+            return bossRef && !bossRef.dead && bossRef.y < WORLD_HEIGHT;
+        }
 
-            // console.log("deltaTime:", deltaTime); // 调试时可以取消注释
-
-            if (!gamePaused && !awaitingUpgrade && !codexOpen) {
-                if (!gameOver) { // Game logic updates only if not game over
-                    gameTime += deltaTime;
-                    timeElement.textContent = Math.floor(gameTime);
-
-                    // 回血 (被动 regen, 每次 +半心)
-                    if (regenInterval > 0 && lives < maxHP) {
-                        regenTimer += deltaTime;
-                        if (regenTimer >= regenInterval) {
-                            regenTimer -= regenInterval;
-                            lives = Math.min(maxHP, lives + 1);
-                            livesElement.textContent = lives + '/' + maxHP;
-                        }
-                    }
-
-                    // Game logic updates
-                    updatePlayer(deltaTime);
-                    fireWeapons();
-                    updateBullets(deltaTime);
-                    createEnemy();
-                    // 小 Boss: 击杀数达标且当前无存活 Boss 时生成
-                    const bossAlive = bossRef && !bossRef.dead && bossRef.y < canvas.height;
-                    if (kills >= nextBossAt && !bossAlive) { spawnBoss(); nextBossAt = kills + bossEveryKills; }
-                    updateEnemies(deltaTime);
-                    createHealthPowerUp();
-                    createInvinciblePowerUp();
-                    updateHealthPowerUps(deltaTime);
-                    updateInvinciblePowerUps(deltaTime);
-                    updateExplosions();
-                    updateVortices(deltaTime);
-                    checkCollisions();
-                    // updateTime(); // Effectively removed as its logic is integrated above
+        function updateHud() {
+            const hp = lives + '/' + maxHP;
+            if (livesElement.title !== hp) {
+                livesElement.title = hp;
+                livesElement.setAttribute('aria-label', '生命 ' + hp);
+                livesElement.replaceChildren();
+                for (let i = 0; i < maxLives; i++) {
+                    const heart = document.createElement('span');
+                    const points = lives - 2 * i;
+                    heart.className = 'heart' + (points >= 2 ? '' : points === 1 ? ' half' : ' empty');
+                    livesElement.appendChild(heart);
                 }
+            }
+            const time = formatTime(gameTime);
+            if (timeElement.textContent !== time) timeElement.textContent = time;
+            if (killsElement.textContent !== String(kills)) killsElement.textContent = kills;
+            const active = !!bossAlive();
+            const next = document.getElementById('nextBoss');
+            if (next.hidden !== active) {
+                next.hidden = active;
+                document.getElementById('bossTrack').hidden = !active;
+                document.getElementById('bossText').hidden = !active;
+            }
+            if (active) {
+                document.getElementById('bossBar').style.width = 100 * bossRef.level / bossRef.bossMaxLevel + '%';
+            } else {
+                const remaining = document.getElementById('remaining');
+                const count = String(Math.max(0, nextBossAt - kills));
+                if (remaining.textContent !== count) remaining.textContent = count;
+            }
+        }
 
-                // 计算FPS
+        function stepBattle() {
+            battleTick++;
+            gameTime = battleTick / STEP_HZ;
+            const dt = 1 / STEP_HZ;
+            if (regenInterval > 0 && lives < maxHP) {
+                if (++regenTimer >= regenInterval * STEP_HZ) {
+                    regenTimer = 0;
+                    lives++;
+                }
+            }
+            updatePlayer(dt);
+            fireWeapons();
+            updateBullets(dt);
+            createEnemy();
+            if (kills >= nextBossAt && !bossAlive()) {
+                spawnBoss();
+                nextBossAt = kills + bossEveryKills;
+            }
+            updateEnemies(dt);
+            createHealthPowerUp();
+            createInvinciblePowerUp();
+            updateHealthPowerUps(dt);
+            updateInvinciblePowerUps(dt);
+            updateExplosions();
+            updateVortices(dt);
+            checkCollisions();
+
+            // 整步伤害与击杀都已入账，再决定唯一的前台界面。
+            if (lives === 0) {
+                gameOver = true;
+                pendingLevelUps = 0;
+                syncPanels();
+            } else if (pendingLevelUps > 0) {
+                showUpgradeChoices();
+            }
+        }
+
+        function gameLoop(timestamp) {
+            const elapsed = lastFrameTime === null ? 0 : timestamp - lastFrameTime;
+            lastFrameTime = timestamp;
+            let steps = 0;
+            if (isPlaying()) {
+                // 累计单位为毫秒 × 步频，1000 对应一个完整战斗步。
+                accumulator += Math.max(0, Math.min(250, elapsed)) * STEP_HZ;
+                while (accumulator >= 1000 - 1e-6) {
+                    accumulator = Math.max(0, accumulator - 1000);
+                    stepBattle();
+                    steps++;
+                    // 选卡可能落在一帧的两个战斗步之间，保留已经累计的余量。
+                    if (!isPlaying()) break;
+                }
+                if (steps) updateHud();
+            }
+            if (!debug.hidden) {
                 framesThisSecond++;
-                if (timestamp > lastFpsUpdate + 1000) { // 每秒更新一次FPS
-                    fps = framesThisSecond;
+                if (timestamp - lastFpsUpdate >= 1000) {
+                    fpsElement.textContent = Math.round(framesThisSecond * 1000 / (timestamp - lastFpsUpdate));
                     framesThisSecond = 0;
                     lastFpsUpdate = timestamp;
-                    if (fpsElement) fpsElement.textContent = fps; // 更新FPS显示
                 }
-            } else if (!codexOpen && gameOver && (keys.Space || isMobile)) { // Restart logic
-                // 重置游戏
-                score = 0;
-                lives = 6;
-                kills = 0;
-                gameTime = 0;
-                startTime = Date.now();
-                enemyCounter = 0; // 重置敌人计数器
-                scoreElement.textContent = score;
-                livesElement.textContent = lives + '/' + maxHP;
-                killsElement.textContent = kills;
-                timeElement.textContent = gameTime;
-                player.x = canvas.width / 2;
-                player.invincible = false;
-                bullets = [];
-                enemies = [];
-                invinciblePowerUps = [];
-                gameOver = false;
-                gamePaused = false;
-                enemyInterval = 1000; // 重置难度
-                resetUpgrades(); // 肉鸽: 复位等级/升级
             }
-
-            // 清除画布
-            ctx.clearRect(0, 0, canvas.width, canvas.height);
-
-            // 绘制星空背景
-            ctx.fillStyle = '#0a0a2a';
-            ctx.fillRect(0, 0, canvas.width, canvas.height);
-            
-            // 绘制一些随机的星星
-            drawStars(deltaTime); // Pass deltaTime
-
-            // 绘制游戏画面
-            draw();
-
-            // 继续游戏循环
+            if (steps || needsRedraw) {
+                ctx.fillStyle = '#0a0a2a';
+                ctx.fillRect(0, 0, WORLD_WIDTH, WORLD_HEIGHT);
+                drawStars(steps / STEP_HZ);
+                draw();
+                needsRedraw = false;
+            }
             requestAnimationFrame(gameLoop);
         }
 
-        // 开始游戏
-        gameLoop();
-
-        // 检测是否为移动设备
-        const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
-
-        // 调整画布大小
-        function resizeCanvas() {
-            const maxWidth = window.innerWidth - 20;
-            const maxHeight = window.innerHeight - 150;
-            const ratio = 400 / 600;
-
-            let newWidth = maxWidth;
-            let newHeight = maxWidth / ratio;
-
-            if (newHeight > maxHeight) {
-                newHeight = maxHeight;
-                newWidth = maxHeight * ratio;
-            }
-
-            canvas.width = newWidth;
-            canvas.height = newHeight;
-
-            // 调整玩家位置
-            player.x = canvas.width / 2;
-            player.y = canvas.height - 50;
-        }
-
-        // 监听窗口大小变化
-        window.addEventListener('resize', resizeCanvas);
+        const debug = document.getElementById('debug');
+        debug.hidden = !new URLSearchParams(location.search).has('debug');
+        restartGame();
         resizeCanvas();
-
-        // 移动设备控制
-        if (isMobile) {
-            const mobileControls = document.getElementById('mobileControls');
-            mobileControls.innerHTML = '';
-            mobileControls.className = 'game-controls';
-            
-            // 创建暂停按钮
-            const pauseBtn = document.createElement('button');
-            pauseBtn.className = 'control-btn';
-            pauseBtn.id = 'pauseBtn';
-            pauseBtn.innerHTML = '⏸️';
-            mobileControls.appendChild(pauseBtn);
-            
-            let touchStartX = 0;
-            let touchStartY = 0;
-            
-            // 触摸控制
-            const handleTouchStart = (e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                
-                // 如果点击暂停按钮
-                if (e.target === pauseBtn) {
-                    if (!gameOver && !awaitingUpgrade) {
-                        gamePaused = !gamePaused;
-                        if (!gamePaused) {
-                            const pauseDuration = Date.now() - pauseStartTime;
-                            startTime += pauseDuration;
-                        } else {
-                            pauseStartTime = Date.now();
-                        }
-                    }
-                    return;
-                }
-                
-                // 记录触摸起始位置
-                touchStartX = e.touches[0].clientX;
-                touchStartY = e.touches[0].clientY;
-                
-                // 清除所有按键状态
-                keys['ArrowLeft'] = false;
-                keys['ArrowRight'] = false;
-                keys['ArrowUp'] = false;
-                keys['ArrowDown'] = false;
-            };
-            
-            const handleTouchMove = (e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                
-                if (e.target === pauseBtn) return;
-                
-                const touchX = e.touches[0].clientX;
-                const touchY = e.touches[0].clientY;
-                
-                // 计算触摸点移动的距离
-                const deltaX = touchX - touchStartX;
-                const deltaY = touchY - touchStartY;
-                
-                // 根据移动距离设置玩家飞机的速度 (可以调整缩放因子 1.0)
-                player.vx = deltaX * 1.0; // <--- 这里的 1.0 是一个灵敏度因子
-                player.vy = deltaY * 1.0; // <--- 这里的 1.0 是一个灵敏度因子
-                
-                // 更新触摸起始位置，以便下一次计算相对移动
-                touchStartX = touchX;
-                touchStartY = touchY;
-            };
-            
-            const handleTouchEnd = () => {
-                // 清除移动状态
-                player.vx = 0;
-                player.vy = 0;
-            };
-            
-            // 添加触摸事件监听
-            canvas.addEventListener('touchstart', handleTouchStart);
-            canvas.addEventListener('touchmove', handleTouchMove);
-            canvas.addEventListener('touchend', handleTouchEnd);
-            canvas.addEventListener('touchcancel', handleTouchEnd);            
-            pauseBtn.addEventListener('touchstart', handleTouchStart);
-            
-            // 隐藏移动端双击缩放
-            document.documentElement.addEventListener('touchstart', (e) => {
-                if (e.touches.length > 1) {
-                    e.preventDefault();
-                }
-            }, { passive: false });
-
-            // 禁止页面滚动
-            document.body.addEventListener('touchmove', (e) => {
-                e.preventDefault();
-            }, { passive: false });
-
-            // 游戏结束后点击屏幕快速重开
-            canvas.addEventListener('touchend', function(e) {
-                if (gameOver) {
-                    // 重置游戏
-                    score = 0;
-                    lives = 6;
-                    kills = 0;
-                    gameTime = 0;
-                    startTime = Date.now();
-                    enemyCounter = 0;
-                    scoreElement.textContent = score;
-                    livesElement.textContent = lives + '/' + maxHP;
-                    killsElement.textContent = kills;
-                    timeElement.textContent = gameTime;
-                    player.x = canvas.width / 2;
-                    player.invincible = false;
-                    bullets = [];
-                    enemies = [];
-                    invinciblePowerUps = [];
-                    gameOver = false;
-                    gamePaused = false;
-                    enemyInterval = 1000;
-                    resetUpgrades(); // 肉鸽: 复位等级/升级
-                }
-            });
-        } else {
-            // 在非移动设备上隐藏控制按钮
-            document.getElementById('mobileControls').style.display = 'none';
-            // PC端也支持点击画布重开
-            canvas.addEventListener('mousedown', function(e) {
-                if (gameOver) {
-                    score = 0;
-                    lives = 6;
-                    kills = 0;
-                    gameTime = 0;
-                    startTime = Date.now();
-                    enemyCounter = 0;
-                    scoreElement.textContent = score;
-                    livesElement.textContent = lives + '/' + maxHP;
-                    killsElement.textContent = kills;
-                    timeElement.textContent = gameTime;
-                    player.x = canvas.width / 2;
-                    player.invincible = false;
-                    bullets = [];
-                    enemies = [];
-                    invinciblePowerUps = [];
-                    gameOver = false;
-                    gamePaused = false;
-                    enemyInterval = 1000;
-                    resetUpgrades(); // 肉鸽: 复位等级/升级
-                }
-            });
-        }
+        new ResizeObserver(resizeCanvas).observe(canvas);
+        window.addEventListener('resize', resizeCanvas);
+        requestAnimationFrame(gameLoop);
+    </script>
+    <script>
+        fetch(location.href, { method: 'HEAD' }).then(response => {
+            const value = response.headers.get('last-modified');
+            if (value) {
+                document.getElementById('lastModified').textContent = '最后修改时间 ' +
+                    new Date(value).toLocaleString('sv-SE', { dateStyle: 'short', timeStyle: 'short' });
+            }
+        }).catch(() => { /* 离线时保留“未知” */ });
     </script>
 </body>
 </html>
-
-<style>
-    #lastModified {
-        position: fixed;
-        top: 48px;
-        right: 10px;
-        color: #fff;
-        font-size: 14px;
-        font-family: Arial, sans-serif;
-        background: rgba(0, 0, 0, 0.5);
-        padding: 5px 10px;
-        border-radius: 5px;
-        z-index: 100;
-    }
-</style>
-
-<!-- 在 gameInfo div 后添加 -->
-<div id="lastModified"></div>
-
-<script>
-// 在游戏循环开始前添加
-const lastModifiedElement = document.getElementById('lastModified');
-
-// 获取并显示最后修改时间
-fetch(window.location.href)
-    .then(response => {
-        const lastModified = response.headers.get('last-modified');
-        if (lastModified) {
-            const date = new Date(lastModified);
-            const formattedDate = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-            const formattedTime = `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
-            lastModifiedElement.textContent = `最后修改时间: ${formattedDate} ${formattedTime}`;
-        } else {
-            lastModifiedElement.textContent = '最后修改时间未知';
-        }
-    })
-    .catch(() => {
-        lastModifiedElement.textContent = '最后更新时间未知';
-    });
-</script>
