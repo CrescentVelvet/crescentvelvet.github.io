@@ -5762,15 +5762,7 @@ title: 字符演歌
     g.restore();
   }
 
-  // ===== 80.00–96.03：红瞳 → 血玫瑰 → 红教堂 → 字卡 → 镰刃 =====
-  // 对应 MV 90.6–106.6（MV t ≈ 歌曲 t + 10.6，与 96.03→106.4 同源）。
-  // 旧稿是本段最早的自创戏：一个 16 秒不动的人物站在土黄柱廊里，左侧一轮"淬火轮盘"
-  // 读成一块金色门框，末段"血蔷薇"是十几条红线交叉成的格子。MV 里没有殿堂加轮盘，
-  // 实际是五段硬切：红瞳极特写 → 黑暗里一朵玫瑰被点亮、推近到铺满 → 一片花瓣落下 →
-  // 红教堂里长桌后的身影 → 巨型字卡 → 红色机械特写。
-  // ⚠️ 暗部一律"什么都不画"（空格），不用深色字符：G/K/D 在黑底上会泛土黄绿，
-  // 那正是 64–103 看起来脏的唯一原因。
-
+  // 96.85 秒起的红厅透视。
   var LU_NAVE = {cx: 60, cy: 17, k: 5.9, eye: 3.8, wall: 13};
 
   // 一点透视：世界 Y 从地面起算，EYE 是视高 ⇒ 地面永远在灭点下方、拱顶在上方。
@@ -5783,64 +5775,6 @@ title: 字符演歌
     var d = 0.5 - s, q = 0.25 - d * d;
     return (q > 0 ? Math.sqrt(q) : 0) * 2 * rise;
   }
-
-  // ① 红瞳。立绘放不到这么大（源图一只眼才 4×4 像素，放大三十倍就是马赛克），只能画。
-  // 关键不是"红"，是**眼白要比虹膜淡**：上一版虹膜和眼白都填 █ R，整只眼是一团平红，
-  // 只看得见两个红斑。眼白用 ░ W（点状奶油 → 浅灰），红瞳才跳得出来。
-  function luEye(c, ex, ey, w, h, k) {
-    var EK = k || 1;
-    var x, y, u, s, ch, col;
-    for (x = -w; x <= w; x++) {
-      u = x / w;
-      s = Math.sqrt(Math.max(0, 1 - u * u));
-      if (s <= 0) continue;
-      var yTop = ey - h * s, yBot = ey + h * 0.62 * s;
-      for (y = Math.round(yTop); y <= Math.round(yBot); y++) {
-        var dy = (y - ey) * 2, d = Math.sqrt(x * x + dy * dy);
-        // 上睑：**挖黑**而不是画亮线。睫毛和虹膜同色的话，眼睛就是一团红。
-        if (y - yTop < 1.0) { c.put(ex + x, y, ' ', R); continue; }
-        if (d < 7.2 * EK) { ch = '█'; col = R; }              // 虹膜
-        else if (d < 8.8 * EK) { ch = '▓'; col = R; }         // 角膜缘
-        // ⚠️ 眼白必须用 █（满格）而不是 ▒：▒ 是 50% 网点，W 的黑底混色后
-        // 是 #7f7f6b —— 一整个"橄榄灰"，正是全片最脏的那个调子。
-        else { ch = '█'; col = W; }
-        c.put(ex + x, y, ch, col);
-        if (d < 2.9 * EK) c.put(ex + x, y, ' ', R);           // 瞳孔
-        if ((Math.abs(dy) < 1 && x > -5 * EK && x < 5 * EK) || (Math.abs(x) < 1 && Math.abs(dy) < 3.4 * EK))
-          c.put(ex + x, y, '█', W);                            // 十字高光
-      }
-    }
-    // 眼周红光
-    for (y = Math.round(ey - h * 1.6); y <= Math.round(ey + h * 1.6); y++)
-      for (x = Math.round(ex - w * 1.2); x <= Math.round(ex + w * 1.2); x++) {
-        var gx = x - ex, gy = (y - ey) * 2;
-        var gr = Math.sqrt(gx * gx + gy * gy) / (w * 1.02);
-        if (gr < 1.0 || gr > 1.42) continue;
-        if (hash16(x * 53 + y * 29) % 100 < (1.42 - gr) * 62) c.put(x, y, '·', R);
-      }
-  }
-
-  // 血色横扫：一次对不上焦的甩镜。中间一条白热核，两侧拉成横条，
-  // 靠"越靠边越稀"收口，不用画框也不会显得像一整块红砖。
-  function luSmear(c, top, bt, u) {
-    var x, y, core = 4 + u * 112;
-    for (y = top; y < bt; y++) {
-      var v = 1 - Math.abs(y - 19) / 19;
-      if (v <= 0) continue;
-      var skew = (y - 19) * 1.1;
-      for (x = 2; x < c.w - 2; x++) {
-        var I = v * v * (1 - Math.abs(x - core + skew) / (24 + 34 * v));
-        if (I <= 0) continue;
-        if (I > 0.62) c.put(x, y, '█', N);          // 核心用橙：纯白 W 在暗红场里
-                                                    // 读成"过曝的洞"，非常刺眼（截图坐实）
-        else if (I > 0.34) c.put(x, y, '█', R);
-        else if (I > 0.14) c.put(x, y, '▓', R);
-        else if (hash16(x * 13 + y * 7) % 100 < 58 * v) c.put(x, y, '░', R);
-      }
-    }
-  }
-
-
 
   // ③ 红教堂。相机在殿内：近处的柱子出画外，远处的柱列收敛到灭点 (60,17)。
   // 旧稿的柱廊是等距平移的（越远两根柱子离得越开），所以读成一排贴纸；
@@ -5940,37 +5874,8 @@ title: 字符演歌
     }
   }
 
-
-
-  // ④ 桌面特写（虚焦）。MV 102.6 是一团红里晃过桌角，本来就该读不清：
-  // 全场唯一一次"看不清"是转场，不是失误，所以只留轮廓和烛火。
-  // ⚠️ 旧版用「径向衰减」当背景，等值线把画面切成一个巨大的粉色三角（V 形），
-  // 读成"发光的金字塔"而不是"一团红的桌面"。改成：上半=压暗的红噪点（失焦），
-  // 中间=一条桌沿，下半=纯黑，两支烛立在桌沿上。这样"桌"和"烛"两样都立得住。
-
-
-  // ⑤ 字卡。5×7 点阵，TIME 用 3×2 的大刻度、STEP IN 用 2×1，
-  // 顶面一行换 N 当受光面——一整块同色的字读成色块，压不出金属感。
-
-  // 点阵方块必须是**正方**的：一格 18×36px，所以横向 4 格才等于纵向 2 格。
-  // 上一版用 3×2，方块是 54×72 的竖条，字读出来又高又瘦像霓虹灯管。
-
-
-
-
-  // ⑥ 镰刃特写。离脸最近的一刀：整片烧红的背景 + 一把横过画面的刀刃。
-  // 黑画不出来（调色板里没有近黑色），只能把已经画上的红擦成空格——这正是逆光。
-  // ⚠️ 上一版是三条"机械爪"，半径按行算没按屏幕算，落下来是三片撑满画面的黑楔子。
-
-
-  // ===== 80.00–96.03（MV 80.0–96.0）：红门框 / 金穹 / 冷阶 / 脸 / 玫瑰 =====
-  // ⚠️ 时间轴勘误（2026-11-05）：MV 烧录字幕三处对照（88.4 "Link link…"、96.4 "Link"、
-  // 103.4 "It's time to step in"）＋ 188s 处是绝区零 logo，都指向 **MV t = 歌曲 t**。
-  // 此前按「MV t = 歌曲 t + 10.6」排的 s6/s7 整体提前了 10.6 秒，这一段据此重排。
-
-  // ① 红门框（MV 80.0–83.8）：黑场里一扇发光的红框，缓慢横移并侧倾，框内一道竖梯。
-  // ⚠️ 逐行填"上下边 + 左右条"会在四角留缺口（框读成四根断开的棍）；
-  // 改用**旋转矩形环**的局部坐标判定：开口条件 q>0、外缘 ax≤hw+TH，四角天然闭合。
+  // ===== 80.00–96.03：一根线贯穿心跳、水面、眼睑和花藤 =====
+  // 上一段在 79.47 秒就会取这扇门的首帧。保留相同的图案和落点。
   function lu_s6_door(c, t, top, bt, e) {
     var u = clamp01(e / 3.8), x, y, i;
     // ⚠️ hw/hh 单位不同：hw 是"格"，hh 是**视觉单位**（= 2 格）。第一版 hw=15/hh=8.4
@@ -6021,261 +5926,419 @@ title: 字符演歌
     c.center(bt, e < 1.9 ? 'A DOOR THAT WAS NOT THERE' : 'AND A LADDER BEHIND IT', B);
   }
 
-  // ② 黄铜机械（MV 83.8–87.6）：一台钟形/圆柱状机械斜置在暖色虚化里，端面有同心
-  // 雕花环与中心孔，外缘挂一圈齿，2.6s 后中心孔张开、露出里面烧红的东西。
-  // ⚠️ 我前两版都按"教堂金穹顶"画（同心环 / 经纬网格）—— 回看 MV 实拍帧才知道
-  // **它根本不是建筑，是一台黄铜机械**：环状→靶盘、网格→蜘蛛网，两次都读不出来。
-  // 现在按实拍重画：圆柱身（沿轴凸环 + 圆柱明暗）+ 椭圆端面（三道同心雕花）+ 中心孔 + 齿轮。
-  function lu_s6_dome(c, t, top, bt, e) {
-    var u = clamp01(e / 3.8), x, y, i, k;
-    var cx = 80 - u * 5, cy = 17.2 + Math.cos(u * 2.0) * 0.9;
-    var rx = 15 + u * 8, ry = 6.6 + u * 3.6;
-    var xL = 2, tiltY = 2.4;
-    var sd = Math.round(t * 9);
-    for (y = top; y < bt; y++) for (x = 1; x < c.w - 1; x++)          // 暖色虚化的底
-      if (hash16(x * 11 + y * 7 + sd) % 100 < 5) c.put(x, y, '·', N);
-    for (i = 0; i < 24; i++) {                                       // 背景 bokeh
-      var hs = hash16(i * 197 + 23);
-      var bxp = 5 + hs % 110, byp = top + 2 + ((hs >> 5) % (bt - top - 5)), br = 1 + (hs >> 9) % 3;
-      for (x = bxp - br; x <= bxp + br; x++) for (y = byp - br; y <= byp + br; y++) {
-        if (x < 1 || x > c.w - 2 || y < top + 1 || y > bt - 1) continue;
-        var q2 = ((x - bxp) * (x - bxp) + (y - byp) * (y - byp) * 3) / (br * br + 0.5);
-        if (q2 <= 1) c.put(x, y, q2 < 0.4 ? '▒' : '░', N);
-      }
-    }
-    // 柱身：越靠端面越粗（近大远小），沿轴一串凸环，圆柱面靠 cos 明暗立起来
-    for (x = xL; x <= cx; x++) {
-      var f = (x - xL) / (cx - xL);
-      var hw = ry * (0.60 + 0.40 * f), mid = cy + tiltY * (1 - f);
-      for (y = Math.round(mid - hw); y <= Math.round(mid + hw); y++) {
-        if (y < top + 1 || y > bt - 1) continue;
-        var ny = (y - mid) / hw;
-        // ⚠️ 突环周期不能太短：0.92 弧度 ⇒ 每 6.8 格一道，整根柱读成"斑马/百叶窗"。
-        // 拉长到 0.40（约 15 格一道）。高光不能靠抬基线（0.80 就整根柱过曝成白板），
-        // 改成**轴线上一道窄高光**：core 只在 |ny|<0.24 时有值。
-        var core = Math.max(0, 1 - Math.abs(ny) * 7.0);
-        var rng = 0.5 + 0.5 * Math.cos((x - xL) * 0.40);
-        var I = Math.cos(ny * 1.42) * (0.60 + 0.20 * rng) + core * 0.20 * (0.72 + 0.28 * rng);
-        if (I > 0.80) c.put(x, y, '█', W);
-        else if (I > 0.56) c.put(x, y, '▓', B);
-        else if (I > 0.34) c.put(x, y, '▒', N);
-        else if (I > 0.16) c.put(x, y, '▓', G);
-        else c.put(x, y, ' ', D);
-      }
-    }
-    // 端面：椭圆 + 三道同心雕花 + 中心孔（孔随 u 张开，里面透出红色）
-    var hole = 0.12 + clamp01((e - 2.4) / 1.4) * 0.46;
-    for (y = Math.round(cy - ry); y <= Math.round(cy + ry); y++)
-      for (x = Math.round(cx - rx); x <= Math.round(cx + rx); x++) {
-        var dx = (x - cx) / rx, dy = (y - cy) / ry, d2 = dx * dx + dy * dy;
-        if (d2 > 1) continue;
-        var dd = Math.sqrt(d2);
-        if (dd < hole) {
-          c.put(x, y, ' ', D);
-          if (hash16(x * 29 + y * 41 + sd) % 100 < 26) c.put(x, y, '·', R);
-          continue;
-        }
-        var I2 = 0.94 - dd * 0.26;
-        // 雕花环要细：0.055 的宽度在 rx≈17 上折算成近 2 格，三道环会连成一片白板
-        if (Math.abs(dd - 0.88) < 0.030 || Math.abs(dd - 0.62) < 0.028 || Math.abs(dd - 0.36) < 0.032)
-          I2 += 0.20;
-        if (dd < hole + 0.055) { c.put(x, y, '▓', N); continue; }    // 孔口金属反光
-        if (dd > 0.93) { c.put(x, y, '█', B); continue; }            // 圆盘外缘亮边（否则端面与柱身糊成一片）
-        if (I2 > 1.04) c.put(x, y, '█', W);
-        else if (I2 > 0.82) c.put(x, y, '▓', B);
-        else if (I2 > 0.62) c.put(x, y, '▒', N);
-        else if (I2 > 0.44) c.put(x, y, '▓', G);
-        else c.put(x, y, '▒', G);
-      }
-    for (i = 0; i < 26; i++) {                                       // 端面外缘一圈齿
-      var aa = i / 26 * TAU + t * 0.16;
-      c.put(Math.round(cx + Math.cos(aa) * (rx + 1.5)), Math.round(cy + Math.sin(aa) * (ry + 1.0)),
-            '●', i % 2 ? N : B);
-    }
-    for (k = 0; k < 2; k++) {                                        // 右下两只副齿轮
-      var gx3 = 100 + k * 11 + u * 3, gy3 = 26 - k * 7, gr = 5.0 - k * 1.1;
-      for (i = 0; i < 16; i++) {
-        var a3 = i / 16 * TAU + t * (k ? -0.45 : 0.35);
-        c.put(Math.round(gx3 + Math.cos(a3) * gr), Math.round(gy3 + Math.sin(a3) * gr * 0.55), '●', N);
-      }
-      for (i = 0; i < 5; i++) {
-        var a4 = i / 5 * TAU - t * 0.3;
-        c.put(Math.round(gx3 + Math.cos(a4) * gr * 0.5), Math.round(gy3 + Math.sin(a4) * gr * 0.3), '·', B);
-      }
-    }
-    for (i = 0; i < 40; i++) {                                       // 金尘
-      var hs2 = hash16(i * 131 + 17);
-      c.put(4 + hs2 % 112, top + 2 + ((hs2 >> 5) % (bt - top - 4)),
-            hs2 % 5 ? '.' : '+', hs2 % 3 ? B : W);
-    }
-    clearRect(c, 0, top, c.w, 1); clearRect(c, 0, bt, c.w, 1);
-    c.put(3, top, '38 / THE BRASS ENGINE', N);
-    c.put(c.w - 22, top, 'GEARS / STILL WARM', B);
-    c.center(bt, e < 2.6 ? 'NOT A CHURCH / A MACHINE' : 'AND IT IS STILL / TURNING', B);
+  // 延续上一句的半秒节拍。字幕独占上下两行，正文只用字符图集里的字。
+  function luVerseLine(c, top, bt, title, state, line) {
+    clearRect(c, 0, top, c.w, 1);
+    clearRect(c, 0, bt, c.w, 1);
+    c.put(3, top, title, N);
+    c.put(c.w - state.length - 3, top, state, R);
+    c.center(bt, line, B);
   }
 
-  // ③ 冷阶（MV 87.6–89.9）：冷调石阶，人影沿阶而下。
-  // 全片唯一一段"不红"的镜头，靠它给后面的红做反差（调色板没有蓝，只能靠"低饱和的暗 + 一道奶油冷光"）。
-  // ⚠️ 两版都是**侧视剖面**：踏面 17 格宽、竖板 2 行高，比例 17:4 —— 太扁，
-  // 整段读成"一条上升的折线 / 心电图"，怎么加竖板都不像楼梯。
-  // 定案：改**正面透视**。一串横带（近宽远窄、近疏远密）+ 两条向灭点收拢的栏杆，
-  // 这是"站在楼梯口往下看"的唯一稳的读法。
-  function lu_s6_stair(c, t, top, bt, e) {
-    var u = clamp01(e / 2.3), x, y, i;
-    // ⚠️ 关键数字：踏板宽 : 竖板高 = 8.4 格 : 2.6 行（视觉 8.4:5.2 ≈ 1.6:1）。
-    // 前两版是 17 格 : 2.35 行 ≈ 3.6:1 —— 锯齿几乎看不出，整段读成"一条上升的斜线/心电图"。
-    // 也试过"正面透视"：台阶对称收窄 + 居中 ⇒ 读成**阶梯金字塔**。侧视才是对的。
-    var SX = 6, SY = bt - 4, DX = 8.4, DY = -2.6, NS = 9;
-    for (y = top + 1; y < bt; y++) for (x = 1; x < c.w - 1; x++) {     // 背景冷雾
-      var m = 1 - Math.abs(x - 62) / 50;
-      if (m > 0 && hash16(x * 13 + y * 7) % 100 < m * 14) c.put(x, y, '·', K);
+  // 字模只决定轮廓。笔画里的词跟着亮边扫过，字下方保留一层刻痕。
+  function luVerseWord(c, text, y, ink, sweep) {
+    var x0 = 85 - (text.length * 6 - 1);
+    for (var i = 0; i < text.length; i++) {
+      var glyph = TITLE_FONT[text[i]];
+      for (var v = 0; v < 10; v++) for (var u = 0; u < 10; u++) {
+        if (glyph[v >> 1][u >> 1] !== '1') continue;
+        var px = x0 + i * 12 + u, py = y + v;
+        var glint = Math.abs(px - sweep + v * 0.6) < 3;
+        c.put(px + 1, py + 1, '/', ink === R ? G : R);
+        c.put(px, py, glint ? '@' : v === 0 || v === 9 ? text[(u + i) % text.length] : '#',
+              glint ? W : v === 0 ? B : ink);
+      }
     }
-    for (i = 0; i < NS; i++) {
-      var x0 = Math.round(SX + i * DX - u * 4), y0 = Math.round(SY + i * DY + u * 6);
-      var x1 = x0 + Math.round(DX);
-      if (y0 < top + 2 || y0 > bt - 1) continue;
-      // ⚠️ 每级必须是**一个有厚度的实心块**（顶面亮边 + 4 行厚的踏身）。
-      // 之前只画"一行白横条 + 右端一列红竖条"，两者不连，整幅读成一排悬空的红白方块。
-      for (x = x0; x < x1; x++) {
-        if (x < 2 || x > c.w - 3) continue;
-        c.put(x, y0, '▓', W);
-        // ⚠️ 踏身必须用半实心 ▒：用 ░（点阵）在暗场里几乎看不见，
-        // 每级就只剩顶面那条白线 ⇒ 又变回"一排悬空的白条"。
-        for (y = y0 + 1; y <= y0 + 4; y++) {
-          if (y >= bt) break;
-          c.put(x, y, '▒', N);
+  }
+
+  // 80–84：门收成直线，失去脉搏的心向两边剥落。金色波头从右向左缝回断口。
+  function lu_s6_salvage(c, t, top, bt, e) {
+    if (e === 0) return lu_s6_door(c, 80, top, bt, 0);
+    var x, y, i, beat = luLinkBeat(e);
+    var open = luEase((e - 0.17) / 0.45), save = luEase((e - 1.65) / 0.5);
+    var move = luEase((e - 3.40) / 0.60), cx = 30 + 30 * move;
+    var front = 119 - 90 * clamp01((e - 1.36) / 0.64);
+    if (e < 0.52) {
+      var door = new CCanvas(c.w, c.h), shut = luEase(e / 0.52);
+      lu_s6_door(door, 80, top, bt, 0);
+      for (y = top; y <= bt; y++) for (x = 0; x < c.w; x++) {
+        var cell = door.cells[y][x];
+        if (cell[0] === ' ') continue;
+        if (y === top || y === bt) { c.put(x, y, cell[0], cell[1]); continue; }
+        c.put(Math.round(mix(x, 60 + (x - 50) * 4, shut)), Math.round(mix(y, 18, shut)),
+              shut < 0.14 ? cell[0] : shut < 0.8 ? '#=:/+'[(x + y) % 5] : '-', cell[1]);
+      }
+      if (e < 0.17) return;
+    }
+    var live = e >= 2, kick = live ? beat : 0;
+    for (i = 0; i < 80; i++) {
+      var dust = hash16(i * 83);
+      var decay = mod(dust / 713 + e * (5 + dust % 11), 24);
+      c.put(3 + dust % 114, live ? 30 - decay : 6 + decay,
+            i % 11 ? '.' : '+', i % 11 ? G : live ? B : R);
+    }
+    var r = (17 + 2.7 * kick) * open;
+    // 破面只沿原来的字符移动，碎片在复苏时按原路归位。
+    var heart = new CCanvas(c.w, c.h);
+    luLinkHeart(heart, 30, 18, r, live ? 0 : -1, kick);
+    var split = (1 - save) * (1.1 + 1.8 * luEase((e - 0.4) / 1.15));
+    if (live) {
+      luLinkDial(c, cx, -1, e, 21 + beat, beat);
+      if (e < 2.72) {
+        var rays = new CCanvas(c.w, c.h);
+        luLinkStrike(rays, e - 2, 0.94);
+        for (y = 5; y < bt; y++) for (x = 0; x < 60; x++) {
+          var spark = rays.cells[y][x + 30];
+          if (spark[0] !== ' ') c.put(x, y, spark[0], spark[1]);
         }
       }
-      for (y = y0; y <= y0 + 4; y++) {                                // 竖板：本级左端那块立面
-        if (y >= bt || y < top || x0 < 2 || x0 > c.w - 3) continue;
-        c.put(x0, y, '▓', N);
+    }
+    for (y = 7; y <= 29; y++) for (x = 9; x <= 51; x++) {
+      var dot = heart.cells[y][x];
+      if (dot[0] === ' ') continue;
+      var fissure = 30 + Math.round(2.8 * Math.sin(y * 0.94));
+      var side = x < fissure ? -1 : 1;
+      var seed = hash16(x * 181 + y * 23);
+      var drift = seed % 9 === 0 ? (seed % 12) * (1 - save) * open * e : 0;
+      c.put(Math.round(cx + x - 30 + side * (split + drift)),
+            Math.round(y + side * split * 0.18 + drift * 0.48),
+            drift > 1 ? '.+:'[seed % 3] : dot[0], !live && seed % 4 === 0 ? G : dot[1]);
+      if (!live && x === fissure) c.put(Math.round(cx + x - 30 + split), y, '*', e < 1.67 ? R : W);
+    }
+    var sy = 10 + Math.round(24 * move);
+    if (open > 0.4 && move < 0.65) {
+      var word = live ? 'ALIVE' : 'DEAD';
+      luVerseWord(c, word, sy, live ? B : R, live ? 47 + (e - 2) * 69 : front);
+      c.put(56, sy - 3, live ? 'PULSE    120 / MIN' : 'PULSE    --- / MIN', live ? B : R);
+      c.put(104, sy - 3, live ? '[ ONLINE ]' : '[ SILENT ]', live ? W : G);
+      for (i = 0; i < 29; i++) {
+        var n = mod(beat * 6 + i * 0.23, 8);
+        c.put(56 + 2 * i, sy + 18, live && n < 5 ? '|' : '.', live ? N : G);
       }
     }
-    // 扶手：一条从台阶端点上方向右上升的斜线（跟台阶平行，只高 5 行）
-    for (i = 0; i < 110; i++) {
-      var hx = 4 + i, hy = Math.round(SY - 5 - (hx - SX) * (-DY) / DX + u * 6);
-      if (hx > c.w - 3 || hy < top + 1 || hy > bt - 2) continue;
-      c.put(hx, hy, '─', B);
+    // 同一条直线先从门滑落到字下，再被金色脉冲激活。
+    var base = Math.round(mix(18, 24, open));
+    var prev = base;
+    if (e < 3.79) for (x = 3; x <= 116; x++) {
+      var d = live ? mod(x - 30 - (e - 2) * 76 + 19, 38) - 19 : x - front;
+      var dy = e < 1.36 ? 0 : Math.round(2 * Math.exp(-Math.pow((d + 3) / 1.5, 2))
+          - 4 * Math.exp(-d * d / 3) + 2 * Math.exp(-Math.pow((d - 3) / 1.7, 2)));
+      var py = base + dy + sy - 10;
+      if (x > 53 || !live) {
+        var hot = live || (e >= 1.36 && x >= front);
+        if (x > 3 && py !== prev)
+          c.line(x - 1, prev, x, py, py < prev ? '/' : '\\', W);
+        else c.put(x, py, hot ? '=' : '-', hot ? B : R);
+      }
+      prev = py;
     }
-    for (i = 0; i < NS; i += 2) {                                     // 扶手立柱
-      var px = Math.round(SX + i * DX + DX * 0.5 - u * 4);
-      var py = Math.round(SY - 5 + i * DY + u * 6);
-      for (y = py + 1; y <= py + 5; y++)
-        if (y > top && y < bt - 1 && px > 1 && px < c.w - 2) c.put(px, y, '│', G);
-    }
-    // 人：站在第 3 级踏面上（暗红实心 + 头顶一点亮）
-    // ⚠️ 之前是 10 行高 × 4 格宽（视觉 1:5）⇒ 读成"一根红柱子/一束花"。
-    // 7 行高 × 8 格宽（视觉 1:2.3）才是人的比例。
-    var fx = Math.round(SX + 2 * DX + DX * 0.5 - u * 4), fy = Math.round(SY + 2 * DY + u * 6);
-    for (i = 0; i <= 6; i++) {
-      var ry = fy - 6 + i, hw3;
-      if (ry < top + 1 || ry >= bt) continue;
-      if (i < 2) hw3 = 1.4;                                           // 头
-      else if (i === 2) hw3 = 0.7;                                    // 颈
-      else hw3 = 1.9 + (i - 3) * 0.78;                                // 裙摆往外张
-      for (x = Math.round(fx - hw3); x <= Math.round(fx + hw3); x++)
-        c.put(x, ry, Math.abs(x - fx) > hw3 - 0.9 ? '▓' : '▒',
-              Math.abs(x - fx) > hw3 - 0.9 ? R : N);
-    }
-    c.put(fx, fy - 6, '▓', W);                                        // 头顶高光
-    clearRect(c, 0, top, c.w, 1); clearRect(c, 0, bt, c.w, 1);
-    c.put(3, top, '39 / DOWN THE STEPS', B);
-    c.put(c.w - 22, top, 'COLD / NO FIRE HERE', K);
-    c.center(bt, 'SHE COMES DOWN / ALONE', K);
+    luVerseLine(c, top, bt, '37 / SECOND BREATH', live ? 'PULSE / RESTORED' : 'PULSE / LOST',
+                live ? 'YOU BROUGHT ME BACK' : 'LEFT FOR DEAD');
   }
 
-  // ④ 脸（MV 89.9–92.3）：用户提供的 120×68 真彩 ANSI 肖像板**满幅 cover 铺入**。
-  // ⚠️ 上一版这里是字符手绘的脸（超椭圆 + almond 眼 + 鼻嘴），1:2 格子里永远读成
-  //    一张"贴纸脸"，用户判定太丑，这一版不再画脸。
-  // 关于"不抠图"的决定（用户定的调子，已实证）：
-  //   · 这张图不是抠好的立绘：46% 的格子透明、不透明部分铺满 120 宽，中央 x50–78 /
-  //     y24–50 一团亮部，四周是斜向暗红纹理底，红点缀还散在 x0–25 与 x85–105。
-  //   · 形态学抠图出来边缘只会更难看；而它的背景本来就是红黑色，与本段一致。
-  //   ⇒ 不抠图，靠**满幅溢出 + 上下渐变压线**把边界推到画面外（见 luRenderRedEye）。
-  // 分工：肖像板承担画面主体；字符层只负责红雾与角落字幕，不再画人。
-  // ⚠️ 也**不能**用 luActorY 按"底部对齐"贴（那是给抠像立绘用的）。
-  function lu_s6_face(c, t, top, bt, e) {
-    var u = clamp01(e / 2.4), x, y;
-    var sd = Math.round(t * 10);
-    // 底：红雾。比肖像板的暗红纹理底再暗一档，肖像板压上去才有"从雾里浮出"的层次。
-    for (y = top; y < bt; y++) for (x = 1; x < c.w - 1; x++) {
-      var bgd = 14 - Math.abs(y - 20) * 0.5;
-      if (hash16(x * 7 + y * 13 + sd) % 100 < bgd) c.put(x, y, '·', R);
+  // 84–88：熔心坠向自己的倒影。两秒处入水，溅起的两束浪花退回同一根水平线。
+  function lu_s6_quench(c, t, top, bt, e) {
+    var beat = luLinkBeat(e), heat = clamp01(beat * 0.64 + pulseAt(t) * 2);
+    var fall = Math.pow(clamp01((e - 1.49) / 0.51), 2), age = e - 2;
+    var cool = luEase(age / 1.1), settle = luEase((age - 1.4) / 0.6);
+    var water = 28 - 5 * luEase(e / 0.57) - 5 * cool;
+    var cy = 18 - 3.8 * luEase(e / 0.8) + 10 * fall + 6 * cool;
+    var radius = 17 + 2.7 * beat - 3 * luEase(e / 0.65) - 5 * fall;
+    var fill = luEase(e / 0.58), x, y, i;
+    var forge = new CCanvas(c.w, c.h);
+    // 每根火舌有固定根部和独立摆幅，外缘用标点，白热芯用高密度字母。
+    var burn = fill * (1 - luEase(age / 0.53));
+    if (burn > 0) {
+      // 火舌重叠时保留最热的一层，否则后画的暗边会盖住亮芯。
+      var fire = new Float32Array(120 * 29);
+      for (i = 0; i < 17; i++) {
+        var seed = hash16(i * 181 + 7);
+        var root = (i - 8) * 5.0, sway = e * 6 + seed;
+        var h = burn * (8 + 4 * Math.cos(root * 0.065) + (i % 2) * 5
+                      + 2.8 * Math.sin(sway) + 2 * heat);
+        for (var j = 0; j < h; j++) {
+          var v = j / h, x0 = 60 + root + Math.sin(sway - v * 6) * 3.2 * v;
+          var width = (7 + 1.8 * Math.sin(sway - v * 12)) * (1 - v);
+          for (x = Math.ceil(x0 - width); x <= x0 + width; x++) {
+            var a = (1 - v * 0.78) * (1 - 0.6 * Math.abs(x - x0) / width);
+            var id = (Math.round(water) - j) * 120 + x;
+            if (a > fire[id]) fire[id] = a;
+          }
+        }
+      }
+      for (i = 0; i < 68; i++) {
+        var ember = hash16(i * 83);
+        var phase = mod(e * (0.50 + (ember % 7) * 0.13) + ember / 781, 1);
+        forge.put(60 + ((ember % 90) - 45) * (1 + 0.13 * phase), water - 20 * phase * burn,
+                  i % 3 ? '.' : '*', i % 4 ? R : B);
+      }
+      for (y = 5; y < water; y++) for (x = 7; x <= 113; x++) {
+        var f = Math.sqrt(fire[y * 120 + x]);
+        if (f > 0.13) forge.put(x, y, '.,:/+x%#@'[Math.floor(f * 8)],
+          f > 0.91 ? W : f > 0.77 ? B : f > 0.6 ? N : R);
+      }
     }
-    // 取景窗必须与源图**同宽高比**（fw = fh = k），否则 drawImage 会把脸横向拉伸；
-    // 且窗口要 clamp 在 [0, 1-k] 内，否则 sw/sh 会大于源图（踩过：w=1.22）。
-    // ⚠️ 推镜幅度实测：k 收到 0.64 时下巴已贴到字幕线（截图坐实），
-    //    收到 0.55 整张脸溢出画面。0.80 是"仍看得出在推近、但五官完整"的边界。
-    var k = 1.0 - 0.20 * luEase(u);               // 2.4s 从整幅轻推到 0.80 倍窗
-    var cxN = 0.471, cyN = 0.475;                 // 双眼簇中心（源图归一化）
-    var winX = Math.min(Math.max(cxN - k / 2, 0), 1 - k);
-    var winY = Math.min(Math.max(cyN - k / 2, 0), 1 - k);
-    // 满幅 cover：宽固定 120 格 ⇒ 高 = 120 格 × (CW/CH) × (68/120) = 34 行，
-    // 比舞台 28 行多 6 行，上下各溢出 3 行由 clip 裁掉。
-    // ⚠️ y 的推导：要让取景窗中心（≈眼睛）落在舞台中心 row 18 ⇒ y = 18 - h/2 = 1。
-    var hRows = 120 * (CW / CH) * (68 / 120);     // = 34
-    c.redeye = {
-      cx: 60,
-      wCells: 120,
-      y: 18 - hRows / 2,
-      src: { x: winX, y: winY, w: k, h: k },
-      t: t,
-      reveal: clamp01(e / 0.25),
-    };
-    clearRect(c, 0, top, c.w, 1); clearRect(c, 0, bt, c.w, 1);
-    c.put(3, top, '40 / HER EYES', N);
-    c.put(c.w - 20, top, 'RED / NOT ANGRY', R);
-    c.center(bt, e < 1.4 ? 'SHE LOOKS AT YOU' : 'AND DOES NOT BLINK', B);
+    if (age < 0.40) {
+      for (y = 5; y < water; y++) {
+        var k = (y - cy) * 2 / radius;
+        if (Math.abs(k) < 1.04) {
+          var half = Math.round((radius + 2) * Math.sqrt(1 - k * k * 0.91));
+          clearRect(forge, 60 - half, y, 2 * half + 1, 1);
+        }
+      }
+      luLinkHeart(forge, 60, cy, radius, 0, heat);
+    }
+    // 水面之上保留火光，下方逐行反采样。入水以后相位向两岸传播。
+    var level = Math.round(water);
+    for (y = 5; y < bt; y++) for (x = 2; x < c.w - 2; x++) {
+      var depth = y - level, dist = Math.abs(x - 60);
+      var wave = 0.19 * dist - 9 * e + depth * 1.6;
+      if (depth < 0) {
+        var pix = forge.cells[y][x];
+        if (pix[0] !== ' ') c.put(x, y, pix[0], pix[1]);
+      } else if (depth === 0) {
+        c.put(x, y, settle > 0.7 ? '=' : Math.cos(wave) > 0 ? '~' : '-',
+              dist < 30 ? W : x < 60 ? R : B);
+      } else {
+        var xx = Math.round(x + (depth + 1) * Math.sin(wave));
+        var ref = forge.cells[level - depth][xx];
+        if (ref && ref[0] !== ' ' && mod(x + Math.floor(4 * e), 5) !== 0)
+          c.put(x, y, '=~:.'[Math.min(3, depth >> 1)], depth < 3 ? N : R);
+        else if (Math.sin(wave) > 0.48 + 0.05 * depth + settle)
+          c.put(x, y, '~', age > 0 && depth < 4 ? B : G);
+      }
+    }
+    // 同一阵冲击，近处是弹道水珠，远处是向外扩散的椭圆波纹。
+    if (age >= 0) {
+      for (var side = -1; side <= 1; side += 2) for (i = 0; i < 78; i++) {
+        var hs = hash16(i * 149 + side), a0 = age - (hs % 21) / 100;
+        var rise = a0 * (26 + (hs >> 4) % 40 - 65 * a0);
+        if (a0 < 0 || rise < 0) continue;
+        var run = 3 + a0 * (8 + hs % 47);
+        c.put(Math.round(60 + side * run), Math.round(water - rise),
+              a0 > 0.47 ? '.' : i % 4 ? (side > 0 ? '/' : '\\') : '*', i % 3 ? W : B);
+      }
+      for (i = 0; i < 4; i++) {
+        var rx = (age - 0.18 * i) * 52;
+        if (rx > 0 && rx < 66) for (x = -Math.floor(rx); x <= rx; x++) {
+          var dr = Math.sqrt(rx * rx - x * x) * 0.13;
+          c.put(60 + x, Math.round(water + dr), i % 2 ? '.' : '=', i < 2 ? B : N);
+        }
+      }
+    }
+    // 入水的余热重新聚成一点。先见倒影，再见水滴，触水一刻回到眼睑中线。
+    if (age > 0.42) {
+      var flight = clamp01((age - 0.56) / 1.42);
+      var lift = 4 * flight * (1 - flight);
+      var dropY = level - Math.round(lift * 9);
+      var rad = 1 + lift * (4 + beat);
+      for (var j2 = 0; j2 < 68; j2++) {
+        var key = hash16(j2 * 31);
+        var p = mod(e * 1.6 + key / 811, 1);
+        var spread = (1 - p) * lift * 36;
+        c.put(60 + spread * Math.sin(key), level - p * lift * 9, j2 % 6 ? '.' : '+', j2 % 4 ? R : B);
+      }
+      for (y = -5; y <= 3; y++) for (x = -7; x <= 7; x++) {
+        var w = rad * (1 + Math.min(0, y) * 0.23);
+        var dist2 = (x * x + 3 * y * y) / (w * w);
+        if (w <= 0 || dist2 > 1 || dropY + y >= level) continue;
+        c.put(60 + x, dropY + y, dist2 > 0.58 ? '@' : '#', dist2 < 0.36 ? W : y > 0 ? R : B);
+        if (mod(y, 2) === 0)
+          c.put(60 + x + Math.round(2 * Math.sin(e * 10 + y)), 2 * level - dropY - y, '~', N);
+      }
+      if (lift > 0.45) c.put(60, dropY - 3, '^', W);
+    }
+    // 炉壁的热量刻度随水温退去。
+    var bars = Math.round((6 + fill * (11 + heat * 3)) * (1 - cool));
+    for (i = 0; i < 20 && settle < 0.95; i++) {
+      var mark = i < bars ? i < 12 ? '====' : '####' : ' .. ';
+      var st = i < bars ? i < 12 ? B : R : G;
+      c.put(4, 27 - i, mark, st);
+      c.put(112, 27 - i, mark, st);
+    }
+    luVerseLine(c, top, bt, '38 / QUENCH', age < 0 ? 'HEAT / RISING' : 'HEAT / FALLING',
+                age < 0 ? 'MOLTEN' : 'STILL BURNING UNDERNEATH');
   }
 
-  // ⑤ 玫瑰（MV 92.3–96.0）：一朵暗红玫瑰从右侧漂进来 → 长开 → 怼满屏 → 最后 0.4s 甩成横条。
-  // ⚠️ 花不再是字符手绘：前九版（放射椭圆 / 极坐标环带 / 对数螺旋 / 圆并集 / 楔形瓣…）
-  //    全部读成风车、蜗轮、卷心菜或骰子五点 —— 在 1:2 的字符格上，一百来格的宽度
-  //    根本长不出"层叠花瓣"。现在改用用户提供的 120×110 红黑像素玫瑰（透明底抠像），
-  //    走 fine 层 drawImage，见 luRenderRose。
-  //    代价：花不占字符格 ⇒ 字符墨量骤降，底雾必须补足（见下）。
-  function lu_s6_rose(c, t, top, bt, e) {
-    var SPAN = 3.73, y0 = top;
-    var amb = clamp01(e / 2.0);
-    // ⚠️ 玫瑰现在是**图像**（fine 层），不再占字符格 ⇒ 字符墨量骤降（79–119，门槛 220）。
-    //    底雾不能只是"点缀"，得是真正托住画面的空气：ad 用 0.65 次方而不是平方，
-    //    让红雾铺到画面四角，而不是只在中心一小团（体检查过：平方时 92.3 只有 79 格）。
-    for (var ay = top; ay < bt; ay++) for (var ax = 1; ax < c.w - 1; ax++) {
-      var adx = (ax - 60) / 62, ady = (ay - 21) / 19;
-      var ad = 1 - clamp01(Math.sqrt(adx * adx + ady * ady));
-      if (ad <= 0) continue;
-      var nz = luNoise2(ax * 0.13, ay * 0.30, 61);
-      var pd = Math.pow(ad, 0.65) * (12 + 12 * amb) * (0.55 + nz);
-      if (hash16(ax * 23 + ay * 47) % 100 < pd) c.put(ax, ay, '·', R);
+  // 水纹在 88 秒处翻开成眼睑。虹膜内圈的字符随拍转动，瞳孔重新跳起来。
+  function luVerseEye(c, e, beat) {
+    var open = luEase(e / 0.63) * (1 - 0.92 * luEase((e - 1.50) / 0.24));
+    var iris = 13 + 8 * luEase((e - 0.55) / 0.97);
+    for (var x = 3; x <= 117; x++) {
+      var dx = x - 60, u = dx / 57, lid = open * Math.cos(u * Math.PI / 2);
+      var upper = 18 - 12 * lid, lower = 18 + 10.5 * lid;
+      for (var y = Math.round(upper); y <= Math.round(lower); y++) {
+        var dy = 2 * (y - 18), d = Math.sqrt(dx * dx + dy * dy) / iris;
+        var a = Math.atan2(dy, dx) + e * 0.8;
+        var rib = Math.cos(28 * a + d * 1.7);
+        if (d < 0.57) continue;
+        if (d < 1.04) {
+          var rim = d > 0.95 || d < 0.65;
+          c.put(x, y, rim ? '@' : 'LINK*UP'[mod(Math.floor(a * 31), 7)],
+                rim && dx < 0 ? W : rib > 0.32 ? B : R);
+        } else {
+          var shade = Math.min(y - upper, lower - y);
+          if (shade < 2.3) c.put(x, y, ':', R);
+          else if (mod(x + 2 * y, 4) === 0) c.put(x, y, '.', N);
+        }
+      }
+      var gold = Math.abs(dx) < 12 + 37 * mod(e * 2, 1);
+      c.put(x, Math.round(upper), gold ? '=' : '-', gold ? W : N);
+      c.put(x, Math.round(lower), '=', dx < 0 ? R : B);
+      if (lid > 0.08) {
+        c.put(x, Math.round(upper) - 1, dx < 0 ? '/' : '\\', R);
+        if (lid > 0.4) c.put(x, Math.round(lower) + 1, '.', N);
+        if (x % 5 === 0) {
+          var lash = Math.min(upper - 5, (1.7 + Math.abs(u) * 4) * open);
+          c.line(x, upper - 1, x + u * lash, upper - lash, u < 0 ? '\\' : '/', B);
+        }
+      }
     }
-    if (e < 2.55) {
-      // ⚠️ 线性 u=e/2.55 会让前 1.2 秒的花只有 10–12 格宽，"花"和"红点"分不开。
-      //    曲线改成快出慢停：0.1s 到 30%、0.5s 到 62%，再用两秒慢慢推近。
-      var u = Math.pow(clamp01(e / 1.40), 0.45);
-      c.rose = {
-        cx: 74 - u * 13,
-        cy: 15.6 + u * 1.9,
-        w: 24 + 18 * Math.pow(u, 1.2),              // 24 → 42 格（高 11 → 19 行）
-        rot: Math.sin(t * 0.42) * 0.045,
-        reveal: clamp01(e / 0.18),
-      };
-    } else if (e < 3.33) {
-      var v = clamp01((e - 2.55) / 0.78);
-      c.rose = {
-        cx: 61 - v,
-        cy: 17.5 + v * 0.8,
-        w: 42 + 14 * v,                             // 推到 56 格（高 25.7 行）
-        rot: Math.sin(t * 0.42) * 0.045,
-        reveal: 1,
-      };
-    } else {
-      c.rose = { cx: 60, cy: 18.3, w: 58, rot: Math.sin(t * 0.42) * 0.045, reveal: 1 };
-      luSmear(c, y0, bt, clamp01((e - 3.33) / 0.40));            // MV 95.6 那道红色甩镜
+    luLinkHeart(c, 60, 18, (iris * 0.45 + beat * 1.4) * open, 0, beat);
+    if (open > 0.65) {
+      var glintX = Math.round(60 - iris * 0.48);
+      c.put(glintX - 1, 13, ' + ', W);
+      c.put(glintX - 2, 14, '-@@@-', W);
+      c.put(glintX - 1, 15, ' + ', W);
     }
-    clearRect(c, 0, top, c.w, 1); clearRect(c, 0, bt, c.w, 1);
-    c.put(3, top, '41 / A ROSE IN THE DARK', N);
-    c.put(c.w - 20, top, 'BLOOM / SLOW', R);
-    c.center(bt, e < 3.33 ? 'ONE PETAL / ONE MEMORY' : 'AND THEN / IT LETS GO', B);
+  }
+
+  // 从原始 ANSI 色板提取亮度字形，不读回 canvas。相同的采样点随时间依次离开肖像、聚入花心。
+  function luVerseInk(data, x, y) {
+    if (!data || !data.rows[y]) return 0;
+    var index = data.alphabet.indexOf(data.rows[y].charAt(x));
+    if (index <= 0) return 0;
+    var color = parseInt(data.palette[index].slice(1), 16);
+    return Math.max(color >> 16, (color >> 8) & 255);
+  }
+  function luVersePortrait(c, t, e) {
+    // 保留原肖像的满幅取景，中心对准双眼。窗口宽高同倍率，最紧仍留 80%。
+    var k = 1 - 0.20 * luEase((e - 1.8) / 1.94);
+    var sx = clamp(0.471 - k / 2, 0, 1 - k), sy = clamp(0.475 - k / 2, 0, 1 - k);
+    var exit = luEase((e - 3.51) / 0.88);
+    var ink = window.__LU_REDEYE_ANSI;
+    if (e < 2.22 || e > 3.4) for (var y = 5; y < 32; y++) for (var x = 0; x < 120; x++) {
+      var v = luVerseInk(ink, Math.floor(sx * 120 + x * k), Math.floor(sy * 68 + (y - 1) * k * 2));
+      if (v < 52) continue;
+      var seed = hash16(x * 211 + y * 17);
+      var p = luEase((exit - (seed % 23) * 0.01) / 0.77);
+      var a = p * (2.3 + (seed % 13) * 0.064), dx = x - 60, dy = (y - 18) * 2;
+      var r = (1 - p) * luEase((e - 1.61) / 0.32);
+      if (p > 0.42) {
+        var spiral = (seed % 3) * TAU / 3 + 5.2 * p;
+        var radius = 108 * (p - 0.42) * (1 - p);
+        dx += Math.cos(spiral) * radius; dy += Math.sin(spiral) * radius;
+      }
+      c.put(Math.round(60 + r * (dx * Math.cos(a) - dy * Math.sin(a))),
+            Math.round(18 + 0.5 * r * (dx * Math.sin(a) + dy * Math.cos(a))),
+            v > 180 ? '#@%'[seed % 3] : v > 105 ? '+' : ':', v > 180 && p < 0.4 ? N : R);
+    }
+    if (e > 1.85 && e < 3.81) c.redeye = {cx: 60, wCells: 120, y: 1, t: t, src: {x: sx, y: sy, w: k, h: k},
+                reveal: luEase((e - 1.85) / 0.4) * (1 - luEase((e - 3.36) / 0.45))};
+  }
+  function lu_s6_gaze(c, t, top, bt, e) {
+    var beat = luLinkBeat(e);
+    if (!window.__LU_REDEYE_ANSI) luVerseEye(c, Math.min(1.48, e), beat);
+    else {
+      if (e < 1.77) luVerseEye(c, e, beat);
+      if (e > 1.66) luVersePortrait(c, t, e);
+    }
+    for (var side = -1; side <= 1; side += 2) {
+      for (var i = 0; i < 4; i++) {
+        var lit = i <= Math.floor(mod(e, 2) * 2);
+        c.put(58 + side * (48 - 7 * i), 29, lit ? '<==>' : '<..>', lit ? side < 0 ? R : B : G);
+      }
+    }
+    luVerseLine(c, top, bt, e < 1.74 ? '39 / EYE TO EYE' : '40 / HER EYES',
+                e < 1.74 ? 'SIGNAL / FOUND' : 'LINK / HELD', 'I SEE YOU');
+  }
+
+  // 玫瑰两边的荆棘从花心出发，绕成同一个横卧的 8。亮点在两条曲线上相向而行。
+  function luVerseThorns(c, e, beat) {
+    var reach = Math.min(1, e / 1.18), shine = mod(e * 0.5, 1);
+    for (var side = -1; side <= 1; side += 2) {
+      for (var i = 0; i <= 156 * reach; i++) {
+        var u = i / 156, a = u * Math.PI;
+        var x = 60 + side * 57 * Math.sin(a);
+        var y = 18 + side * (8.5 + 0.8 * beat) * Math.sin(2 * a) + 1.06 * Math.sin(7 * a + e * 2);
+        var gap = mod(shine - u, 1);
+        var color = gap < 0.05 ? W : gap < 0.13 ? B : side > 0 ? N : R;
+        var tip = Math.cos(2 * a) > 0 ? 1 : -1;
+        var ch = Math.abs(Math.cos(a)) < 0.2 ? '|' : Math.abs(Math.cos(2 * a)) < 0.48 ? '=' :
+                 tip * Math.cos(a) < 0 ? '/' : '\\';
+        c.put(Math.round(x), Math.round(y), ch, color);
+        var s = y < 18 ? -1 : 1;
+        if (i % 10 === 2) c.put(Math.round(x), Math.round(y) + s, s < 0 ? '^' : 'v', B);
+        if (i % 22 === 10 && Math.abs(y - 18) > 4) {
+          var dir = x < 60 ? 1 : -1;
+          c.put(Math.round(x) + dir - 1, Math.round(y) + s, dir * s < 0 ? '/#' : '#\\', color);
+          c.put(Math.round(x) + dir * 3 - 1, Math.round(y) + s * 2, dir * s < 0 ? '/@*' : '*@\\', R);
+          c.put(Math.round(x) + dir * 5, Math.round(y) + s * 3, '.', B);
+        }
+      }
+    }
+  }
+
+  // 两边沿用第一次副歌的字模，缩窄 LINK，给花瓣留出空隙。
+  function luBloomWord(c, first, last, x0, scale, e) {
+    var sweep = mod(e * 1.25, 1) * 40 - 5;
+    var x = x0;
+    for (var i = first; i <= last; i++) {
+      var glyph = LU_LINK_TYPE[i][1];
+      for (var y = 0; y < glyph.length; y++) for (var j = 0; j < glyph[y].length * scale; j++) {
+        if (glyph[y][Math.floor(j / scale)] !== '1') continue;
+        var lit = Math.abs(x + j - x0 - sweep + y * 0.5) < 2;
+        c.put(x + j, 15 + y, lit ? '@' : '#', lit || y === 0 ? W : first ? R : B);
+      }
+      x += glyph[0].length * scale + 2;
+    }
+  }
+
+  // 旧色板保留花瓣边缘的暗红。先以字符勾边，再显出同一姿态的像素花。
+  function lu_s6_bloom(c, t, top, bt, e) {
+    var beat = luLinkBeat(e), open = Math.pow(luEase(e / 1.48), 0.48);
+    var cut = luEase((e - 3.42) / 0.58);
+    if (e < 0.39 && window.__LU_REDEYE_ANSI) luVersePortrait(c, t, e + 4);
+    // 余烬从肖像两侧飞出，弯向花心，再随花瓣向外散去。
+    for (var i = 0; i < 128; i++) {
+      var key = hash16(i * 117 + 9), u = mod(e * 0.36 + key / 580, 1);
+      var a = u * 3.7 + i * 2.4, r = (0.10 + u) * 62;
+      var px = 60 + r * Math.cos(a), py = 18 + r * Math.sin(a) * 0.44;
+      c.put(px, py, i % 7 ? '.' : '*', i % 7 ? R : N);
+    }
+    if (e >= 0.25 && e < 0.97) luLinkStrike(c, e - 0.25, 1.05);
+    luVerseThorns(c, e, beat);
+    var w = 12 + 30 * open + 8 * luEase((e - 1.94) / 1.42) + beat * 1.5;
+    var ink = window.__LU_ROSE_ANSI;
+    if (!ink) luLinkHeart(c, 60, 18, w * 0.42, -1, beat);
+    var x, y;
+    if (ink && (e < 1.14 || e >= 3.26)) for (y = 5; y < bt; y++) for (x = 2; x < 118; x++) {
+      var dx = x - 60, dy = (y - 18) * 2;
+      if (Math.abs(dx) > w / 2 || Math.abs(dy) > w / 2) continue;
+      var v = luVerseInk(ink, Math.floor(60 + dx * 120 / w), Math.floor(55 + dy * 120 / w));
+      if (v < 32) continue;
+      var seed = hash16(x * 191 + y * 61);
+      var drift = cut * (20 + seed % 56);
+      c.put(Math.round(x + drift), Math.round(y - drift * 0.4 + 0.07 * drift * (seed % 7)),
+            cut > 0.1 ? '/+*'[seed % 3] : v > 153 ? '@' : v > 85 ? '#' : '.',
+            v > 178 ? B : R);
+    }
+    if (ink && e > 0.26 && e < 3.65) c.rose = {cx: 60, cy: 18, w: w, rot: 0, glow: 1 + pulseAt(t),
+              reveal: luEase((e - 0.26) / 0.88) * (1 - luEase((e - 3.26) / 0.39))};
+    if (e >= 1.5) luBloomWord(c, 0, 3, 6, 1, e);
+    if (e >= 2) luBloomWord(c, 4, 5, 85, 2, e);
+    luVerseLine(c, top, bt, '41 / BLOOD ROSE', 'LINK / IN BLOOM', 'TWO HEARTS / ONE BLOOM');
+    if (cut > 0) {
+      // 刀锋沿对角线掠过，字符落到下一镜的原始轮廓上，最后一帧与镰刃首帧相同。
+      var blade = new CCanvas(c.w, c.h);
+      lu_s7_crescent(blade, 96.03, top, bt, 0);
+      for (y = top; y <= bt; y++) for (x = 0; x < c.w; x++) {
+        var d = x + (bt - y) * 1.8 - cut * 176;
+        if (y === top || y === bt) { if (cut > 0.83) c.cells[y][x] = blade.cells[y][x]; }
+        else if (d < 0) c.cells[y][x] = blade.cells[y][x];
+        else if (d < 3) c.put(x, y, '/', d < 1 ? W : R);
+      }
+    }
   }
 
   // ===== 96.03–106.40（MV 96.0–106.4）：镰刃 / 红厅 / 石台 / TIME / STEP IN / 剪影 / 爪 =====
@@ -8665,11 +8728,10 @@ title: 字符演歌
         { a: 64.40,  b: 68.09,  f: lu_s4_oath },
         { a: 68.09,  b: 72.01,  f: lu_s4_call },
         { a: 72.01,  b: 80.00,  f: lu_s5_link },
-        { a: 80.00,  b: 83.80,  f: lu_s6_door },
-        { a: 83.80,  b: 87.60,  f: lu_s6_dome },
-        { a: 87.60,  b: 89.90,  f: lu_s6_stair },
-        { a: 89.90,  b: 92.30,  f: lu_s6_face },
-        { a: 92.30,  b: 96.03,  f: lu_s6_rose },
+        { a: 80.00,  b: 84.00,  f: lu_s6_salvage },
+        { a: 84.00,  b: 88.00,  f: lu_s6_quench },
+        { a: 88.00,  b: 92.00,  f: lu_s6_gaze },
+        { a: 92.00,  b: 96.03,  f: lu_s6_bloom },
         { a: 96.03,  b: 96.85,  f: lu_s7_crescent },
         { a: 96.85,  b: 101.20, f: lu_s7_hall },
         { a: 101.20, b: 103.10, f: lu_s7_slab },
