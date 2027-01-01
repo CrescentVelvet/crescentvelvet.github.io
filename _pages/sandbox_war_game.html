@@ -1571,6 +1571,50 @@ permalink: /sandbox_war_game.html
         @media (max-width: 700px) {
             #codexDrawer { width: 100vw; border-left-width: 2px; }
         }
+        #marchTrack {
+            min-height:0; width:100%; line-height:16px; border-radius:0; border:0;
+            padding: 5px 16px; display:flex; align-items:center; justify-content:center;
+            gap: 14px; background:#0f1c24; color:var(--soft); font-size:12px;
+            border-bottom:1px solid var(--rim); white-space:nowrap;
+        }
+        #marchTrack:hover { background:#1b303a; }
+        #marchTrack small { font-size:inherit; color:var(--pixel-primary); }
+        #marchTrack span { display:flex; align-items:center; gap:7px; }
+        #marchTrack span::before { content:''; width:6px; height:6px; border:1px solid currentColor; transform:rotate(45deg); }
+        #marchTrack span + span::before { margin-left:3px; }
+        #marchTrack span.done { color:var(--pixel-primary); }
+        #marchTrack span.done::before { background:currentColor; }
+        #marchTrack span[aria-current] { color:var(--pixel-accent); font-weight:bold; }
+        #marchTrack span[aria-current]::before { background:currentColor; box-shadow:0 0 7px #ffcc7888; }
+        #marchTrack i { width:clamp(16px,5vw,88px); height:1px; background:var(--rim); }
+        #marchTally { color:var(--pixel-text); padding-left:9px; border-left:1px solid var(--rim); font-weight:normal; }
+        #marchNote {
+            position:absolute; pointer-events:none; z-index:200; left:50%; transform:translateX(-50%);
+            top:6%; width:max-content; max-width:94%; padding:10px 19px; text-align:center;
+            color:#f8eed8; background:#11222bed; border:1px solid #c7b48178;
+            box-shadow:0 5px 17px #09111a38; border-radius:4px; font-size:13px;
+        }
+        #marchNote b { display:block; font-size:16px; margin-bottom:3px; color:var(--pixel-accent); }
+        @media (max-width:700px) {
+            #marchTrack { font-size:11px; gap:6px; padding:4px; }
+            #marchTrack span { gap:4px; }
+            #marchTrack i { width:9px; }
+            #marchTally { padding-left:5px; }
+            #marchNote { font-size:11px; padding:6px 10px; }
+            #marchNote b { font-size:13px; }
+        }
+        @media (max-height:510px) and (orientation:landscape) {
+            #marchTrack { padding:1px 5px; font-size:11px; }
+            #marchNote { top:3%; padding:3px 10px; }
+            #marchNote b { display:inline; margin-right:12px; }
+        }
+        @media (max-width:380px) {
+            #marchTrack { gap:5px; }
+            #marchTrack i { width:5px; }
+            #marchTrack span::before { width:4px; height:4px; }
+            #marchTrack small { font-size:0; }
+            #marchTrack small::after { content:'›'; font-size:16px; }
+        }
         #missionBar {
             display: flex;
             gap: 14px;
@@ -1672,6 +1716,18 @@ permalink: /sandbox_war_game.html
             color: var(--pixel-text);
             padding: 20px;
         }
+        #marchMap { display:block; width:100%; margin:14px auto 0; border:1px solid var(--rim); border-radius:4px; }
+        #missionDialog:has(#marchMap:not([hidden])) #missionRules { white-space:pre-line; line-height:2; color:var(--pixel-text); }
+        #missionDialog:has(#marchMap:not([hidden])) #missionTip { font-size:13px; }
+        #missionDialog:has(#marchMap:not([hidden])) #missionTip ~ p { display:none; }
+        @media (max-width:480px) {
+            #missionDialog { width:94vw; padding:14px; font-size:13px; }
+        }
+        @media (max-height:460px) {
+            #missionDialog { max-height:94dvh; padding:10px 16px; font-size:12px; }
+            #missionDialog p { margin:5px 0; }
+            #marchMap { display:none; }
+        }
         #missionDialog::backdrop { background: #0a161c88; }
         #missionDialog h3 { margin: 0; font-size: 18px; color: var(--pixel-accent); }
         #missionDialog p { color: var(--soft); line-height: 1.8; }
@@ -1716,6 +1772,7 @@ permalink: /sandbox_war_game.html
                 <option value="ningyuan_west">宁远西门 · 攻城战</option>
                 <option value="winter_loop">科尔孙 · 雪夜突围</option>
                 <option value="funchilin">长津湖 · 水门桥</option>
+                <option value="chosin">长津湖 · 全程战役</option>
                 <option value="stalingrad">斯大林格勒保卫战 (PVE)</option>
                 <option value="prokhorovka">普罗霍罗夫卡 (PVE)</option>
                 <option value="normandy">诺曼底滩头 (PVE)</option>
@@ -1769,6 +1826,10 @@ permalink: /sandbox_war_game.html
             <time id="missionTime" title="任务剩余时间"></time>
             <button id="missionBrief" aria-label="任务说明" title="任务说明">?</button>
         </section>
+        <button id="marchTrack" aria-label="查看战役行程与战报" title="查看行程与分段战报" hidden>
+            <span>柳潭里</span><i></i><span>下碣隅里</span><i></i><span>古土里</span><i></i><span>水门桥</span>
+            <b id="marchTally"></b><small>行程 ›</small>
+        </button>
         </div>
         <div class="battlefield-viewport" id="bfViewport" aria-label="战场">
             <div class="battlefield" id="battlefield">
@@ -1782,7 +1843,8 @@ permalink: /sandbox_war_game.html
                 <div id="deployZone" hidden></div>
                 <div id="landing" hidden></div>
             </div>
-            <div id="actionHint" role="status" hidden></div>
+            <div id="marchNote" hidden><b></b><span></span></div>
+        <div id="actionHint" role="status" hidden></div>
         </div>
         <section class="unit-dock" id="unitDock" aria-label="兵力与地图">
             <div class="unit-picker">
@@ -1839,9 +1901,10 @@ permalink: /sandbox_war_game.html
     </dialog>
     <dialog id="missionDialog" aria-labelledby="missionTitle">
         <h3 id="missionTitle"></h3>
+        <canvas id="marchMap" width="700" height="232" role="img" aria-label="长津湖西线南撤行程示意，非等比例" hidden></canvas>
         <p id="missionRules"></p>
         <p id="missionTip"></p>
-        <p>开局有 10 点兵力。第 6 秒起每 9 秒补给 6 点，共 5 批。自动增援只用新补给，没用完的点数留给你。切到手动可攒点自行投兵。</p>
+        <p id="supplyHelp">开局有 10 点兵力。第 6 秒起每 9 秒补给 6 点，共 5 批。自动增援只用新补给，没用完的点数留给你。切到手动可攒点自行投兵。</p>
         <p>点「观战」收起兵种栏。可随时暂停、查看任务或返回部署。</p>
         <footer>
             <button id="missionCancel">返回</button>
@@ -5943,14 +6006,17 @@ permalink: /sandbox_war_game.html
         const PASS_ROAD=[[0,404],[129,404],[238,349],[315,349],[423,405],[507,375],[725,375],
             [799,301],[864,301],[942,407],[912,477],[844,505],[851,541],[1021,566],[1100,527]];
         // 桥区是平直路段，用沿路里程排队，车距不随弯道和屏幕方向变化。
-        function passRoad(s) {
-            for (let i=1;i<PASS_ROAD.length;i++) {
-                const [x,y]=PASS_ROAD[i-1],[a,b]=PASS_ROAD[i];
+        function passRoad(s,road=PASS_ROAD) {
+            for (let i=1;i<road.length;i++) {
+                const [x,y]=road[i-1],[a,b]=road[i];
                 const len=Math.hypot(a-x,b-y);
-                if (s<=len || i===PASS_ROAD.length-1)
+                if (s<=len || i===road.length-1)
                     return {x:x+s*(a-x)/len,y:y+s*(b-y)/len,angle:Math.atan2(b-y,a-x)};
                 s-=len;
             }
+        }
+        function roadLength(road) {
+            return road.slice(1).reduce((d,[x,y],i)=>d+Math.hypot(x-road[i][0],y-road[i][1]),0);
         }
         const PASS_OFFSET=PASS_ROAD.slice(1,6).reduce((d,[x,y],i)=>
             d+Math.hypot(x-PASS_ROAD[i][0],y-PASS_ROAD[i][1]),0)-507;
@@ -6003,12 +6069,97 @@ permalink: /sandbox_war_game.html
             };
         }
 
+        // 同一支车队沿西线南下。各章的局部坐标按公路展开，保留从北向南的地名次序。
+        const CHOSIN_LEGS=[
+            {name:'柳潭里',date:'12 月 1—4 日',mode:'snow',heading:'风雪突围',caption:'前队争夺德洞山口，后卫掩护伤员车。'},
+            {name:'下碣隅里',date:'12 月 1—5 日',mode:'air',heading:'机场后送',caption:'航班已经开始。车队陆续到达，担架队在雪地等候。'},
+            {name:'古土里',date:'12 月 6—7 日',mode:'valley',heading:'河谷夜行',caption:'车灯沿河谷向南，前队折返，接应受阻的后卫。'},
+            {name:'水门桥',date:'12 月上旬',mode:'pass',heading:'断桥与撤离',caption:'回看山口断桥。车队等候空投桥材运抵。'}
+        ];
+        // 冰岸碰撞和两张地图沿用同一条岸线，避免步兵穿进湖面。
+        function lakeEdge(x) {
+            return Math.round(262-.31*x+13*Math.sin(x/47)+8*Math.cos(x/23)-Math.max(0,x-448)*1.61);
+        }
+        const CHOSIN_ROADS={
+            snow:[[0,372],[159,372],[301,429],[435,429],[555,342],[626,342],[738,444],[822,444],[950,366],[1100,366]],
+            air:[[0,536],[338,536],[464,474],[657,474],[810,530],[1100,530]],
+            valley:[[0,421],[151,421],[236,368],[358,368],[460,438],[533,438],[661,318],[751,318],[887,413],[1100,413]]
+        };
+
+        function chosinScenario(escort=false,index=0) {
+            const mode=CHOSIN_LEGS[index].mode;
+            const base=funchilin(escort);
+            base.id='chosin';
+            base.name='长津湖 · 全程战役';
+            base.historicalBrief=CHOSIN_LEGS[index].date+' · '+CHOSIN_LEGS[index].heading+
+                (escort?' · 蓝方美军护送':' · 蓝方志愿军阻击')+'。沿柳潭里、下碣隅里、古土里至水门桥连续推演。';
+            if (mode==='pass') return base;
+            const obstacles=[], us=[], cpv=[], air=mode==='air', lake=mode==='snow';
+            const blocks=(art,list)=>list.forEach(([x,y,w,h])=>obstacles.push({x,y,w,h,type:'wall',art}));
+            const group=(list,type,x,y,count,angle,role)=>list.push({
+                type,x,y,count,angle,role,formation:'line',spacing:type==='tank'?42:22
+            });
+            if (lake) {
+                blocks('channel',Array.from({length:20},(_,i)=>[25*i,0,25,lakeEdge(25*i+12)]));
+                blocks('ridge',[[65,517,152,125],[310,595,153,155],[455,143,98,118],[685,0,128,171],
+                    [811,222,107,93],[533,481,146,153],[704,579,103,135],[927,537,173,100]]);
+                blocks('fir',[[228,230,78,43],[232,470,52,41],[395,286,70,43],[589,180,51,36],
+                    [644,261,64,33],[824,499,53,43],[877,77,125,48],[982,654,65,57]]);
+                blocks('hut',[[59,291,54,38],[122,304,45,34],[73,426,60,45],[166,442,44,29],[994,278,57,38],[1008,429,49,32]]);
+            } else if (air) {
+                blocks('ridge',[[0,0,190,103],[356,28,133,103],[775,0,168,122],[984,64,116,132],
+                    [36,639,160,111],[361,609,121,96],[734,597,126,150],[959,650,141,100]]);
+                blocks('fir',[[195,179,73,53],[621,102,64,37],[940,247,68,31],[858,579,67,48],[265,695,69,55]]);
+                blocks('hut',[[113,395,61,42],[190,415,56,35],[278,393,47,51],[704,406,51,43],
+                    [813,397,59,38],[891,415,45,39],[991,423,68,42],[589,542,63,38],[510,573,50,41]]);
+            } else {
+                blocks('channel',[[0,497,154,31],[154,462,188,30],[342,512,197,28],[539,459,119,30],
+                    [658,396,136,35],[794,462,97,30],[891,487,209,29]]);
+                blocks('ridge',[[0,37,152,183],[204,92,162,94],[374,206,117,95],[562,0,128,151],
+                    [817,74,129,130],[979,206,121,121],[92,596,202,154],[391,578,99,120],[616,531,145,143],[934,639,166,111]]);
+                blocks('fir',[[144,271,65,43],[276,207,69,34],[406,61,73,53],[559,248,48,38],
+                    [753,195,53,55],[831,560,95,41],[497,664,86,49]]);
+                blocks('hut',[[51,297,54,35],[221,279,44,26],[948,308,52,40],[1004,339,49,32],[913,562,57,39],[1002,547,55,34]]);
+            }
+            if (air) {
+                group(us,'soldier',392,226,6,0,'screen');
+                group(us,'soldier',696,204,5,0,'screen');
+                group(us,'soldier',519,431,5,90,'rear');
+                group(us,'tank',325,237,1,0,'screen');
+                group(us,'tank',745,469,1,0,'rear');
+                group(cpv,'soldier',295,88,7,180,'screen');
+                group(cpv,'soldier',693,65,6,180,'screen');
+                group(cpv,'antitank',535,57,2,180,'screen');
+                group(cpv,'soldier',630,669,6,0,'rear');
+            } else {
+                group(us,'soldier',404,lake?412:398,5,90,'lead');
+                group(us,'tank',310,lake?409:360,2,90,'lead');
+                group(us,'soldier',147,lake?376:410,5,90,'rear');
+                group(us,'soldier',886,lake?387:416,4,270,'relief');
+                group(us,'tank',962,lake?366:388,1,270,'relief');
+                group(cpv,'soldier',554,lake?283:179,5,180,'ridge');
+                group(cpv,'soldier',786,lake?345:270,6,180,'cut');
+                group(cpv,'antitank',675,lake?194:213,2,180,'cut');
+                group(cpv,'soldier',304,lake?557:320,4,lake?0:180,'rear');
+            }
+            base.terrain={type:mode};
+            base.obstacles=obstacles;
+            base.objectives={type:'mission',modes:[mode]};
+            base.playerZone=escort?{x:22,y:air?363:304,w:415,h:210}:
+                {x:lake?385:178,y:14,w:lake?666:771,h:air?177:280};
+            base.playerForce={defaultLayout:escort?us:cpv};
+            base.enemyForce=escort?cpv:us;
+            base.availableUnits=escort?['soldier','tank']:['soldier','antitank','artillery'];
+            return base;
+        }
+
         const SCENARIOS = {
             machine_works: machineWorks(),
             twin_bridges: frontScenario('bridges'),
             ningyuan_west: frontScenario('siege'),
             winter_loop: winterLoop(),
             funchilin: funchilin(),
+            chosin: chosinScenario(),
             prokhorovka: {
                 id: 'prokhorovka',
                 name: '普罗霍罗夫卡',
@@ -6630,8 +6781,9 @@ permalink: /sandbox_war_game.html
         // 每次加载战役时确定世界朝向。转屏只调整镜头，不重建单位或弹丸。
         let portraitStage = false;
         function warIsPortrait() { return portraitStage; }
-        function scenarioForCurrentOrientation(id,escort=false) {
-            const raw = id==='funchilin' && escort ? funchilin(true) : SCENARIOS[id];
+        function scenarioForCurrentOrientation(id,escort=false,campaign=null) {
+            const raw = campaign ? {...chosinScenario(escort,campaign.index),campaign} :
+                id==='funchilin' && escort ? funchilin(true) : SCENARIOS[id];
             if (!portraitStage) return raw;
             const swap = r => ({ ...r, x: r.y, y: r.x, w: r.h, h: r.w });
             const group = f => ({ ...f, x: f.y, y: f.x, angle: (630 - (f.angle ?? 0)) % 360 });
@@ -7934,6 +8086,68 @@ permalink: /sandbox_war_game.html
         }
 
         // 水门桥架在四条高压水管上。上侧为闸室，下侧为深谷，只有窄路可通车。
+        // 三段公路共用雪地材质，分别标出冰湖、野战跑道和铁路河谷。
+        function paintChosinGround(mode,box,path,rand,paper) {
+            const dark='#243e54', rim='#f6f7e9';
+            if (mode==='snow') {
+                for (let x=0;x<500;x+=5) {
+                    const y=lakeEdge(x)+rand(10)-5;
+                    box(x,0,5,y+9,rim);
+                    box(x,0,5,y+4,'#526e7f');
+                    box(x,0,5,y,paper?'#94bac2':'#82adc6');
+                    if (!paper) {
+                        box(x,0,5,y-12-rand(7),'#aacddc');
+                        box(x,0,5,Math.round(y*.61)+rand(10),'#8fb9d0');
+                    }
+                }
+                if (!paper) for (let i=0;i<65;i++) {
+                    const x=rand(427),y=rand(lakeEdge(x)-50);
+                    box(x,y,rand(56)+8,2,'#deffff8e');
+                    if (i%6===1) path([[x,y],[x+19,y+8],[x+22,y+17],[x+41,y+24]],'#5384a0',2);
+                }
+            } else if (mode==='air') {
+                box(43,276,1014,118,paper?'#807d66':'#7d939a');
+                box(49,281,1002,108,'#e3e5e2');
+                box(51,287,998,94,'#707a7f');
+                if (paper) return;
+                for(let i=0;i<720;i++) box(54+rand(924),289+rand(88),rand(70)+4,2,i%4?'#aab1b170':'#38474f66');
+                for (let x=70;x<1010;x+=44) {
+                    box(x,332,22,4,'#f1e7c9');
+                    for (const y of [277,384]) {
+                        box(x,y,7,9,dark);box(x+1,y+1,5,4,'#ffc980');
+                    }
+                }
+                for (const x of [79,991]) for (let i=0;i<6;i++) box(x,296+i*14,31,7,rim);
+                for (const x of [365,421,477,533,589,645]) {
+                    box(x,406,46,34,'#39494570');box(x-3,401,45,33,dark);
+                    box(x,403,39,28,'#76765a');box(x,403,39,12,'#b0b093');
+                    box(x,402,39,4,rim);box(x+14,422,10,9,'#382f2c');
+                    box(x+15,407,10,9,rim);box(x+19,408,2,7,'#ad4642');box(x+16,411,8,2,'#ad4642');
+                }
+                box(743,254,36,22,dark);box(746,258,30,9,'#f9d38c');box(732,250,57,6,rim);
+                box(758,212,3,40,dark);
+                for (let i=0;i<5;i++) box(761+i*6,214+i,6,13-2*i,i%2?rim:'#bf4f38');
+            } else {
+                const river=[[0,512],[150,512],[175,477],[319,477],[372,526],[516,526],[560,474],[635,474],
+                    [680,411],[770,411],[832,474],[869,474],[919,501],[1100,501]];
+                path(river,paper?'#80a2b3':'#486a7a',35);
+                path(river,'#91bacb',26);
+                path(river,'#d7e8ee',14);
+                const rail=[[0,244],[320,245],[540,363],[689,236],[1100,244]];
+                path(rail,'#615043',paper?10:17);
+                if (!paper) {
+                    for(let s=0;s<1140;s+=8) {
+                        const p=passRoad(s,rail);
+                        box(p.x-2,p.y-11,4,23,'#453a32');
+                    }
+                    for(const dy of [-5,5]) path(rail.map(([x,y])=>[x,y+dy]),'#b9bab3',3);
+                    for(let x=28;x<184;x+=44) {
+                        box(x,232,41,26,dark);box(x+2,235,37,18,'#8a5944');box(x+4,236,34,6,rim);
+                    }
+                }
+            }
+        }
+
         function paintPass(renderer,c,paper=false) {
             let seed=19501207;
             const rand=n=>Math.floor(((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)*n);
@@ -7977,6 +8191,12 @@ permalink: /sandbox_war_game.html
                         box(a+2,b,s+3,s,'#415a7040');box(a,b,s,s,'#677f95');box(a-1,b-1,s+1,2,ice);
                     }
                 }
+            }
+            const mode=renderer.scenario.terrain.type;
+            const road=CHOSIN_ROADS[mode] || PASS_ROAD;
+            if (mode!=='funchilin') paintChosinGround(mode,box,path,rand,paper);
+            else if (paper) box(578,0,104,750,'#847968');
+            else {
                 // 崖壁上的层积冰与水管的投影。
                 for (let y=0;y<750;y+=5) {
                     const w=y<320?49:53+Math.floor(Math.max(0,y-430)*.17);
@@ -8002,15 +8222,15 @@ permalink: /sandbox_war_game.html
                 for (let y=442;y<760;y+=89) {
                     box(567,y,125,12,dark); box(567,y,125,5,'#b6c1ca'); box(565,y,75,3,ice);
                 }
-            } else box(578,0,104,750,'#847968');
+            }
             // 实际桥面由任务层覆盖。清空任务后保留完整公路。
-            path(PASS_ROAD,paper?'#816f55':'#8fa6b6',paper?22:65);
-            path(PASS_ROAD,paper?'#fff5da':'#eff4ee',paper?13:60);
+            path(road,paper?'#816f55':'#8fa6b6',paper?22:65);
+            path(road,paper?'#fff5da':'#eff4ee',paper?13:60);
             if (!paper) {
-                path(PASS_ROAD,'#a39482',49);
-                path(PASS_ROAD,'#b9b1a3',44);
-                for (let d=1;d<PASS_END+42;d+=4) {
-                    const {x,y,angle}=passRoad(d);
+                path(road,'#a39482',49);
+                path(road,'#b9b1a3',44);
+                for (let d=1,end=roadLength(road);d<end;d+=4) {
+                    const {x,y,angle}=passRoad(d,road);
                     for (const side of [-19,-10,-6,8,12,22]) {
                         const t=side+rand(3);
                         box(x-t*Math.sin(angle),y+t*Math.cos(angle),5,3,
@@ -8112,7 +8332,7 @@ permalink: /sandbox_war_game.html
 
             render() {
                 this.resize();
-                if (this.scenario.terrain.type==='funchilin') return paintPass(this,this.terrainCtx);
+                if (this.scenario.terrain.type==='funchilin'||CHOSIN_ROADS[this.scenario.terrain.type]) return paintPass(this,this.terrainCtx);
                 if (this.scenario.terrain.type==='winter') return paintWinter(this,this.terrainCtx);
                 if (this.scenario.terrain.type==='bridges' || this.scenario.terrain.type==='siege') return paintFront(this,this.terrainCtx);
                 if (this.scenario.terrain.type === 'works') {
@@ -8425,7 +8645,7 @@ permalink: /sandbox_war_game.html
 
             // 底图和纸图共享道路与铁轨。竖屏时与掩体一起转置。
             drawRoutes(ctx, paper = false) {
-                if (this.scenario.terrain.type==='funchilin') return paintPass(this,ctx,paper);
+                if (this.scenario.terrain.type==='funchilin'||CHOSIN_ROADS[this.scenario.terrain.type]) return paintPass(this,ctx,paper);
                 if (this.scenario.terrain.type==='winter') return paintWinter(this,ctx,paper);
                 if (this.scenario.terrain.type==='bridges' || this.scenario.terrain.type==='siege') return paintFront(this,ctx,paper);
                 if (this.scenario.terrain.type === 'works') return paintWorks(this, ctx, paper);
@@ -9273,6 +9493,21 @@ permalink: /sandbox_war_game.html
 
         // 任务按战斗时钟推进。所有坐标从横屏设计稿映射至本局世界。
         const MISSION_RULES = {
+            snow: {
+                name:'柳潭里 · 风雪突围',limit:44,goal:'穿越山口',
+                rules:'同一支车队经下碣隅里、古土里到水门桥。蓝方可换边重开。全程以撤出的车辆与后送的伤员结算。风雪限制射程，德洞山口与车尾会同时交火。',
+                tip:'落后会推迟伤员到达机场。点地名行程看各段战报，点车尾或山口移镜。每段结束自动转场，保留兵力点与部分在场人员。'
+            },
+            air: {
+                name:'下碣隅里 · 机场后送',limit:38,goal:'空运伤员',
+                rules:'机场有两次飞行窗口，每架 C-47 最多载走两组伤员。雪幕或跑道受压时暂停进场与装载，飞离地图才计入空运。未赶上航班的伤员随车南撤。',
+                tip:'守住跑道和救护站。机场在车队抵达前已启用，本段回看同期的后送。伤员只作救护统计，不作为攻击目标。'
+            },
+            valley: {
+                name:'古土里 · 河谷夜行',limit:46,goal:'护送南下',
+                rules:'两列车队错时出发。随车伤员越多，后队装车越久。志愿军沿铁路与山谷分批阻击。先头车抵达后护卫北返接应，最迟第 30 秒折返。赶到古土里的车辆越少，下一段等候整队的时间越长。',
+                tip:'留意第二列尾车。过路时受到阻击会减速或停车。到时仍在路上的车辆分批赶到下一段。'
+            },
             pass: {
                 name:'长津湖 · 水门桥', limit:96, goal:'拦住车队', quota:6,
                 rules:'8 辆车沿山路南撤，限时内至少 6 辆抵达真兴里方向的出口，美军获胜，否则志愿军获胜。过桥不算撤出。桥头和弯道的兵力对比会影响施工与通行。',
@@ -9318,14 +9553,15 @@ permalink: /sandbox_war_game.html
         class MissionReserves {
             constructor(mission) {
                 this.m = mission;
-                this.points = 10;
+                this.points = mission.campaign?.points ?? 10;
+                this.times = mission.campaign && mission.mode!=='pass'?[6,17,28]:SUPPLY_TIMES;
                 this.wave = 0;
                 this.report = '';
                 this.reportUntil = 0;
                 this.arrivedAt = -Infinity;
             }
 
-            get next() { return SUPPLY_TIMES[this.wave]; }
+            get next() { return this.times[this.wave]; }
 
             // 援军从集结区内接应。前线缺人时补步兵，敌方装甲集中时改派反坦克组。
             plan(blue,red) {
@@ -9402,6 +9638,8 @@ permalink: /sandbox_war_game.html
                 this.b = battle;
                 this.mode = mode;
                 this.config = MISSION_RULES[mode];
+                this.campaign=battle.currentScenario.campaign;
+                this.startedAt=this.campaign?battle.elapsed:0;
                 this.reserves = new MissionReserves(this);
                 this.held = 0;
                 this.dark = 0;
@@ -9410,7 +9648,7 @@ permalink: /sandbox_war_game.html
                 this.serial = 0;
             }
 
-            get time() { return this.b.elapsed; }
+            get time() { return this.b.elapsed-this.startedAt; }
             point(x,y) { return portraitStage ? {x:y,y:x} : {x,y}; }
             get event() { return this.events[0]; }
             near(u,p,r) {
@@ -9502,6 +9740,7 @@ permalink: /sandbox_war_game.html
             }
 
             status() {
+                if (this.campaign) showMarch(this);
                 const remaining = Math.max(0,Math.ceil(this.config.limit-this.time-1e-8));
                 ui('missionTime').textContent = Math.floor(remaining/60)+':'+String(remaining%60).padStart(2,'0');
                 const upcoming = this.event ? this.event.name+' '+Math.max(0,Math.ceil(this.event.at-this.time-1e-8))+'s' : '';
@@ -10086,9 +10325,510 @@ permalink: /sandbox_war_game.html
             }
         }
 
+        function routeControl(b,p,units,radius) {
+            let score=0;
+            for (const u of units) {
+                if (u.isSupport) continue;
+                const q=b.tactics.center(u);
+                if (b.tactics.distance(q,p)>radius) continue;
+                if (b.navigation.trace(q.x,q.y,p.x,p.y,0,true)===Infinity) score+=u.type==='tank'?2:1;
+            }
+            return score;
+        }
+
+        // 车头亮灯、帆布车厢、伤员车白顶、履带牵引车与载桥材的工程车。
+        function drawTruck(c,box,mini,p,v,load=false) {
+            const ink='#132330',ice='#f1f8f6',gold='#ffd276';
+            c.save();c.translate(Math.round(p.x),Math.round(p.y));c.rotate(p.angle);
+            if (mini) {
+                box(-16,-11,32,22,ink); box(-13,-8,26,16,v.medical?ice:gold);
+            } else {
+                const stopped=!load && v.waiting;
+                box(-18,-6,39,20,'#18243566');
+                if (!stopped) {
+                    for (let i=0;i<9;i++) {
+                        const r=6+i;
+                        box(17+i*4,-r,4,2*r,'rgba(255,235,156,'+((9-i)*.043)+')');
+                    }
+                }
+                for (const x of [-16,-7,8]) box(x,-11,7,22,ink);
+                box(-19,-9,37,18,ink);box(5,-7,12,14,'#566449');
+                box(6,-6,4,12,'#88bdc9');box(7,0,4,1,ink);
+                box(15,-7,3,4,'#fff6c1');box(15,4,3,4,'#fff6c1');
+                box(-17,-8,20,16,v.medical?ice:'#716f50');box(-17,-8,20,3,'#e1e2ca');
+                box(-17,5,20,3,'#3e473c');
+                if (v.medical) {
+                    box(-13,-3,12,4,'#b6382e');box(-9,-7,4,12,'#b6382e');
+                } else if (load) {
+                    for (const y of [-7,1]) {
+                        box(-23,y,26,6,ink);box(-23,y,26,2,ice);
+                    }
+                } else if (v.tractor) {
+                    for (let j=-18;j<13;j+=4) box(j,-11,3,22,'#363b33');
+                    box(-12,-7,16,14,'#bc9359');box(-9,-4,9,7,ink);
+                } else {
+                    for (let j=-15;j<3;j+=6) box(j,-6,2,11,'#aba987');
+                }
+                box(-19,-7,2,3,stopped?'#ff643c':'#a23528');
+                box(-19,4,2,3,stopped?'#ff643c':'#a23528');
+            }
+            c.restore();
+        }
+
+        // 双发运输机在跑道中部接人，滑跑时影子贴近机身，离场时逐渐分开。
+        function drawTransport(c,box,flight,t,mini,reduced) {
+            const d=(flight.run-4)/4;
+            const x=537+680*d*Math.abs(d), h=d*d*46;
+            c.save();
+            c.translate(Math.round(x),332);
+            if (mini) {
+                box(-60,-11,120,22,'#1d3943');box(-5,-63,19,126,'#1d3943');
+                c.restore();
+                return;
+            }
+            const ink='#192e38', green='#555f4a',metal='#9ca99b',light='#fbf1d0';
+            box(-77+h,1+h,153,23,'#172a395c');box(6+h,-85+h,35,194,'#172a395c');
+            c.translate(0,-h*.4);
+            for (const side of [-1,1]) {
+                c.save();
+                c.scale(1,side);
+                for(let i=0;i<93;i+=3) {
+                    const a=Math.round(i*.16), w=49-Math.round(i*.31);
+                    box(-14+a,i,w,4,ink);box(-12+a,i,w-5,3,i>83?'#c5b168':green);
+                    box(-11+a,i,2,3,'#828b7d');
+                    if (i%15===0) box(-10+a,i,w-8,1,'#384640');
+                }
+                box(-68,4,27,24,ink);box(-65,4,21,21,green);box(-59,28,12,6,ink);
+                box(1,24,46,19,ink);box(5,26,34,15,green);box(21,27,17,3,metal);
+                box(40,25,7,17,'#778686');box(47,30,6,7,ink);
+                const r=reduced?15:Math.round(9+15*Math.abs(Math.sin(t*37)));
+                box(52,34-r,3,r*2,'#192836ae');box(52,32,5,4,light);
+                box(6,89,6,4,side<0?'#ff8b57':'#9aedb6');
+                c.restore();
+            }
+            for(let i=0;i<148;i+=3) {
+                const r=Math.min(14,Math.round(4+i*.13),Math.round(6+(148-i)*.3));
+                box(i-76,-r,4,2*r,ink);box(i-76,2-r,4,2*r-4,green);box(i-76,3-r,4,3,metal);
+            }
+            box(49,-10,8,20,ink);box(50,-8,5,7,'#90ccde');box(50,1,5,6,'#73a7be');
+            box(-65,-3,31,6,ink);box(-62,-3,25,3,metal);
+            for(let i=-21;i<30;i+=8) box(i,-8,4,3,ink);
+            box(-16,4,14,7,ink);
+            for(let i=0;i<flight.loaded;i++) box(6+9*i,0,6,6,light);
+            c.restore();
+        }
+
+        const defaultSupplyHelp=ui('supplyHelp').textContent;
+        // 横轴表示行程，不代表方位或等比例距离。
+        function drawMarchMap(index,finished) {
+            const ctx=ui('marchMap').getContext('2d');
+            ctx.setTransform(2,0,0,2,0,0);
+            const box=(x,y,w,h,color)=>{ctx.fillStyle=color;ctx.fillRect(x,y,w,h);};
+            box(0,0,350,116,'#142933');
+            for(let x=0;x<350;x+=16) box(x,0,1,116,'#1c323c');
+            for(let y=0;y<116;y+=16) box(0,y,350,1,'#1c323c');
+            // 湖湾、山脊与机场。
+            for (const [x,y,w,h] of [[95,0,26,23],[119,0,18,53],[134,32,12,16],[138,19,10,19],[148,10,17,14],[104,17,20,20]])
+                box(x,y,w,h,'#376578');
+            for(const [x,y] of [[15,14],[64,17],[202,19],[225,27],[307,18],[263,83],[278,88],[86,88],[12,92]]) {
+                for(let i=0;i<5;i++) box(x-3*i,y+3*i,4+6*i,3,i<2?'#91b0bb':'#435e68');
+            }
+            const way=[[33,42],[135,69],[226,58],[315,70]];
+            const bright='#ffce80',done='#61d3ed',dim='#adc2cb';
+            ctx.lineWidth=2;
+            for(let i=1;i<way.length;i++) {
+                const [x,y]=way[i-1],[u,v]=way[i];
+                ctx.strokeStyle=i<=index?done:dim;
+                ctx.setLineDash(i<=index?[]:[4,4]);
+                ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+21,y);ctx.lineTo(u-22,v);ctx.lineTo(u,v);ctx.stroke();
+            }
+            ctx.setLineDash([]);
+            ctx.textAlign='center';ctx.font='bold 12px sans-serif';
+            way.forEach(([x,y],i)=>{
+                const color=i<index || finished?done:i===index?bright:dim;
+                box(x-6,y-6,13,13,'#0e2029');box(x-4,y-4,9,9,color);
+                if (i>index) box(x-2,y-2,5,5,'#0e2029');
+                ctx.fillStyle=color;
+                ctx.fillText(CHOSIN_LEGS[i].name,x,y+(i%2?25:-12));
+            });
+            ctx.font='10px sans-serif';ctx.fillStyle='#cee1ea';
+            ctx.fillText('长津湖',120,16);ctx.fillText('德洞山口',78,42);
+            ctx.fillText('南撤方向  →',200,102);
+        }
+
+        function showMarch(m) {
+            const c=m.campaign, leg=CHOSIN_LEGS[c.index];
+            const track=ui('marchTrack');
+            track.querySelectorAll('span').forEach((el,i)=>{
+                el.classList.toggle('done',i<c.index);
+                if (i===c.index) el.setAttribute('aria-current','step');
+                else el.removeAttribute('aria-current');
+            });
+            const carried=c.convoy.reduce((n,v)=>n+(v.out?v.patients:0),0);
+            const saved=c.flown+(c.index===3?carried:0);
+            const tally='后送 '+saved+'/'+c.wounded;
+            if (ui('marchTally').textContent!==tally) ui('marchTally').textContent=tally;
+            const note=ui('marchNote');
+            note.hidden=m.time>5 || !!m.result;
+            if (!note.hidden) {
+                const title=leg.date+'　'+leg.name+' · '+leg.heading;
+                if (note.firstElementChild.textContent!==title) {
+                    note.firstElementChild.textContent=title;
+                    note.lastElementChild.textContent=c.index?c.reports.at(-1)+'　'+leg.caption:leg.caption;
+                }
+                note.style.opacity=clamp(5-m.time,0,1);
+            }
+        }
+
+        // 战役跨图只带走记录，不把上一段的 DOM、目标指针和弹丸带到新地形。
+        function startMarch() {
+            return {
+                index:0,points:10,detachments:[],reports:[],wounded:4,flown:0,
+                convoy:Array.from({length:8},(_,id)=>({id,tractor:id===2,patients:id===1||id===6?2:0,late:0}))
+            };
+        }
+
+        function positionConvoy(campaign,head) {
+            for (const v of campaign.convoy) {
+                v.s=head-49*v.id;
+                v.out=v.passed=false;
+                v.waiting=true;
+                v.medical=v.patients>0;
+            }
+            return campaign.convoy;
+        }
+
+        class MarchMission extends BattleMission {
+            constructor(b,mode) {
+                super(b,mode);
+                this.escort=b.currentScenario.escort;
+                this.us=this.escort?'ally':'enemy';
+                this.cpv=this.escort?'enemy':'ally';
+                this.air=mode==='air';
+                this.lake=mode==='snow';
+                this.road=CHOSIN_ROADS[mode];
+                this.end=roadLength(this.road)-42;
+                this.queue=positionConvoy(this.campaign,414);
+                this.out=0;
+                this.title=CHOSIN_LEGS[this.campaign.index].heading;
+                this.snow=false;
+                this.blocked=false;
+                this.flight=null;
+                this.trips=0;
+                this.ready=0;
+                this.targets=(this.air?[[536,332,'跑道'],[490,417,'救护']]:
+                    this.lake?[[703,409,'山口'],[115,372,'车尾']]:[[603,372,'河谷'],[115,421,'车尾']])
+                    .map(([x,y,name])=>({...this.point(x,y),name}));
+                this.focus=this.targets[0];
+                this.protectedSites=[...this.targets];
+                for (let s=0;s<this.end;s+=65) this.protectedSites.push(this.at(s));
+                if (this.air) for (let x=35;x<1100;x+=65) this.protectedSites.push(this.point(x,330));
+                const at=(sec,name,where,run)=>this.events.push({at:sec,name,p:where,run});
+                const post=this.targets[0];
+                if (this.air) {
+                    at(2,'首架进场',post,()=>this.approach());
+                    at(13,'风雪封场',post,()=>{this.snow=true;});
+                    at(18,'能见度恢复',post,()=>{this.snow=false;});
+                    at(20,'第二架进场',post,()=>this.approach());
+                } else if (this.lake) {
+                    at(6,'风雪逼近',post,()=>{this.snow=true;});
+                    at(14,'山口交火',post,()=>this.deploy(this.point(782,294),['soldier','soldier','antitank'],this.cpv));
+                    at(19,'雪势转弱',post,()=>{this.snow=false;});
+                    at(26,'接应后卫',post,()=>{this.returning=true;});
+                } else {
+                    // 未能空运的伤员重新分装，后队等候装车。
+                    this.tailStart=10+Math.max(0,this.campaign.wounded-this.campaign.flown-1)*2;
+                    at(this.tailStart,'后队出发',this.targets[1],()=>{this.second=true;});
+                    at(17,'截击后队',this.point(311,294),()=>{
+                        this.deploy(this.point(311,294),['soldier','soldier','soldier','antitank'],this.cpv)
+                            .forEach(u=>u.role='rear');
+                    });
+                    at(26,'谷口增援',post,()=>this.deploy(this.point(803,256),['soldier','antitank','soldier'],this.cpv));
+                    at(30,'北返接应',this.targets[1],()=>{this.returning=true;});
+                    this.events.sort((a,b)=>a.at-b.at);
+                }
+                for (const u of b.units) this.assign(u);
+            }
+
+            at(s) {
+                const p=passRoad(s,this.road);
+                return this.point(p.x,p.y);
+            }
+
+            assign(u) {
+                super.assign(u);
+                const x=portraitStage?u.home.y:u.home.x;
+                u.role=u.formationGroup?.role || (this.air?'screen':x<330?'rear':u.team===this.us?'lead':'cut');
+            }
+
+            planSide(team,opposition) {
+                const t=this.b.tactics;
+                const front=this.queue.find(v=>!v.out) || this.queue.at(-1), tail=this.queue.at(-1);
+                for (const u of team) {
+                    const us=u.team===this.us, rear=u.role==='rear', gun=u.type==='artillery';
+                    const limit=this.snow?108:this.mode==='valley'&&this.time<25?150:Infinity;
+                    const x=Math.cos(u.slot*2.4), y=Math.sin(u.slot*2.4);
+                    let contact=null, best=Infinity;
+                    for (const v of opposition) {
+                        const d=u.getDistance(v);
+                        if (d>u.attackRange || d>limit || d<(u.minRange||0)) continue;
+                        const cost=d-(u.type==='antitank'&&v.type==='tank'?80:0);
+                        if (cost<best && u.hasLineOfSight(v)) {best=cost;contact=v;}
+                    }
+                    if (contact) {
+                        t.issue(u,{kind:'fire',label:us?'掩护纵队':'阻击',target:contact});
+                        continue;
+                    }
+                    let goal,label;
+                    if (this.air) {
+                        const south=rear || (!us && u.slot%5===0);
+                        goal=this.point(530+x*152, (south?488:us?258:225)+y*45);
+                        label=us?(south?'接应伤员':'警戒跑道'):(south?'迂回侧翼':'争夺外围');
+                    } else {
+                        const assist=this.returning && (this.lake?u.slot%2===0:us && (u.role==='relief'||u.slot%5===0));
+                        const cover=rear || assist;
+                        let s=cover?tail.s+(us?-22:62):front.s+45;
+                        if (!us && !cover) s=u.role==='ridge'?536:781;
+                        if (us && u.role==='relief' && !assist) s=Math.max(s,780);
+                        const p=passRoad(clamp(s+x*50,42,this.end-20),this.road);
+                        goal=this.point(p.x,p.y+y*(us?64:85));
+                        label=us?(cover?'接应后队':'前出开路'):(cover?'截住后队':'控制山口');
+                    }
+                    if (gun) goal=this.point(this.air?522:674,this.air?117:202);
+                    t.issue(u,{kind:'mission',label,goal:this.near(u,goal,9)?null:goal});
+                }
+            }
+
+            support(us) {
+                const x=this.air?(us?366:535):us?314:this.time<20?580:743;
+                const y=this.air?(us?482:139):us?374:240;
+                return {point:this.point(x,y),where:us?'接应':'阻击',
+                    types:us?['soldier','tank']:this.time<20?['soldier','soldier','soldier']:['antitank','antitank']};
+            }
+
+            reinforcement() { return this.support(this.escort); }
+
+            step(blue,red) {
+                while (this.event && this.time+1e-8>=this.event.at) this.trigger(this.events.shift());
+                const us=this.escort?blue:red,cpv=this.escort?red:blue;
+                if (this.air) this.airlift(this.b.deltaTime,us,cpv);
+                else this.drive(this.b.deltaTime,us,cpv);
+                if (this.time+1e-8>=this.config.limit) {
+                    this.transfer(us,cpv);
+                    return;
+                }
+                if (this.reserves.next!==undefined && this.time+1e-8>=this.reserves.next) {
+                    const {point,types}=this.support(!this.escort);
+                    this.deploy(point,types);
+                }
+                this.reserves.deliver(blue,red);
+            }
+
+            drive(dt,us,cpv) {
+                let lead=Infinity;
+                this.blocked=false;
+                this.focus=this.targets[0];
+                for(const v of this.queue) {
+                    if (v.out) continue;
+                    const p=this.at(v.s+42);
+                    const pressure=routeControl(this.b,p,cpv,106)-routeControl(this.b,p,us,112);
+                    const ready=this.time>=(this.lake?2:v.id<4?1:this.tailStart)+v.late;
+                    const speed=this.snow?27:this.lake?39:42;
+                    if (ready && pressure>0 && !this.blocked) {
+                        this.focus=p;
+                        this.blocked=true;
+                    }
+                    const last=v.s;
+                    // 车头先停车等接应。长时间脱离护卫时，分散缓行通过。
+                    if (ready && pressure>1) v.stall=(v.stall||0)+dt;
+                    const factor=pressure>1?(v.stall<4?0:.32):pressure>0 ? .59:1;
+                    if (ready) v.s=Math.min(lead-49,v.s+speed*dt*factor);
+                    v.waiting=last===v.s;
+                    lead=v.s;
+                    if (v.s>=this.end) {
+                        v.out=true;
+                        this.out++;
+                        if (this.out===1 && !this.lake) {
+                            if (!this.returning) {
+                                this.returning=true;
+                                this.events=this.events.filter(e=>e.name!=='北返接应');
+                                this.note('先头抵达古土里 · 折返接应');
+                            } else this.note('先头车抵达古土里');
+                        }
+                    }
+                }
+                const tail=this.queue.at(-1);
+                Object.assign(this.targets[1],this.at(Math.min(tail.s,this.end)));
+                this.title=this.snow?'风雪 · 视距缩短':this.blocked?'受阻 · 等待接应':
+                    this.returning?'后卫收拢':this.lake?'纵队突围':this.second?'两列南下':'先头夜行';
+            }
+
+            approach() {
+                if (this.flight) this.pending=true;
+                else this.flight={run:0,loaded:0,boarding:0};
+            }
+
+            airlift(dt,us,cpv) {
+                const c=this.campaign;
+                // 伤员到达、抬上飞机和飞离山谷是三次不同的交接。
+                this.ready=this.queue.reduce((sum,v)=>sum+(this.time>=v.late?v.patients:0),0);
+                this.blocked=routeControl(this.b,this.targets[0],cpv,163)>routeControl(this.b,this.targets[0],us,163);
+                const f=this.flight;
+                this.focus=this.targets[0];
+                this.title=this.snow?'雪幕封场':this.blocked?'跑道受压':f?.run===4?'等候担架':this.trips===2?'航班结束':'等待进场';
+                if (!f) return;
+                if (f.run<4) {
+                    if (this.snow || this.blocked) return;
+                    f.run=Math.min(4,f.run+dt);
+                    this.title='C-47 降落';
+                } else if (f.run===4 && f.loaded<2 && this.ready>f.loaded) {
+                    if (this.snow || this.blocked) return;
+                    this.focus=this.targets[1];
+                    f.boarding+=dt;
+                    if (f.boarding>=2-1e-8) {f.loaded++;f.boarding=0;}
+                    this.title='担架登机 '+f.loaded+'/2';
+                } else {
+                    if (f.run===4 && (this.snow || this.blocked || !f.loaded)) return;
+                    f.run+=dt;
+                    this.title='C-47 起飞';
+                    if (f.run>=8-1e-8) {
+                        this.trips++;
+                        c.flown+=f.loaded;
+                        this.ready-=f.loaded;
+                        let taken=f.loaded;
+                        for (const v of this.queue) {
+                            if (!taken || this.time<v.late) break;
+                            const n=Math.min(v.patients,taken);
+                            v.patients-=n;
+                            v.medical=v.patients>0;
+                            taken-=n;
+                        }
+                        this.note('第 '+this.trips+' 架离场 · 空运 '+f.loaded+' 组');
+                        this.flight=null;
+                        if (this.pending) {this.pending=false;this.approach();}
+                    }
+                }
+            }
+
+            transfer(us,cpv) {
+                const c=this.campaign;
+                const rear=us.filter(u=>u.role==='rear').length;
+                // 每段遇到新的守备部队。两方各抽调最多四支仍在场的小队，按余血进入下一段。
+                c.detachments=[us,cpv].map(side=>side.filter(u=>!u.isDead())
+                    .sort((a,b)=>Number(b.role==='rear')-Number(a.role==='rear')||b.health-a.health)
+                    .slice(0,4).map(u=>({type:u.type,health:u.health})));
+                c.points=this.reserves.points;
+                if (!this.air) {
+                    // 夜行中未到的前队还占着单行道，尾车须等候让路。
+                    const delay=this.lake?0:Math.max(0,4-this.out)*2;
+                    for (const v of this.queue) {
+                        v.late=v.out?0:Math.min(this.lake?24:16,Math.ceil((this.end-v.s)/38)+2);
+                        if (v.id>=4) v.late+=delay;
+                        v.stall=0;
+                    }
+                    // 模拟冻伤及后卫的救护负担，以组计。没有把阵亡数直接当作伤员数。
+                    const extra=this.lake?(rear<3?2:1):1;
+                    c.wounded+=extra;
+                    this.queue[7].patients+=extra;
+                } else {
+                    // 空运名额优先留给已到场者，剩下的担架重新分装。
+                    let remaining=c.wounded-c.flown;
+                    for(const v of this.queue) {v.patients=0;v.late=0;}
+                    for(const id of [1,6,4]) {
+                        this.queue[id].patients=Math.min(2,remaining);
+                        remaining-=this.queue[id].patients;
+                    }
+                }
+                const log=this.air?'空运 '+c.flown+' 组 · 随车 '+(c.wounded-c.flown)+' 组':
+                    '按时到达 '+this.out+'/8 · 后卫在场 '+rear+' 支';
+                c.reports.push(log);
+                this.note(log,false);
+                c.index++;
+                this.b.nextMarch(c);
+            }
+
+            readout(upcoming) {
+                const c=this.campaign;
+                return {
+                    note:upcoming || (this.air?'待送 '+Math.max(0,c.wounded-c.flown-(this.flight?.loaded||0))+' 组':this.lake?'往下碣隅里':'往古土里'),
+                    score:this.air?'空运 '+c.flown+'/'+c.wounded:'到达 '+this.out+'/8',
+                    progress:this.air?c.flown/c.wounded:this.out/8,alarm:this.blocked
+                };
+            }
+
+            drawObjective(c,{mini,ring,tag,gold,blue,red}) {
+                const box=(x,y,w,h,col)=>{c.fillStyle=col;c.fillRect(Math.round(x),Math.round(y),Math.round(w),Math.round(h));};
+                const ink='#1c303c',ivory='#fff9de',t=this.time;
+                c.save();
+                if (portraitStage) c.transform(0,1,1,0,0,0);
+                if (!mini && this.mode==='valley') {
+                    c.globalAlpha=.54-.42*clamp((t-21)/12,0,1);
+                    box(0,0,1100,750,'#09233d');
+                    c.globalAlpha=1;
+                    for (let x=74;x<1100;x+=87) {
+                        const p=passRoad(x,this.road);
+                        box(p.x,p.y-36,4,5,'#ffb438');box(p.x-5,p.y-39,14,12,'#ffbf614b');
+                    }
+                }
+                for (const v of this.queue) {
+                    if (v.out) continue;
+                    // 晚到的伤员车驶入救护站，停稳后这一车的担架才可登机。
+                    let s=v.s;
+                    if (this.air && v.late>t) {
+                        s-=95*(v.late-t);
+                        if (s<0) continue;
+                    }
+                    drawTruck(c,box,mini,passRoad(s,this.road),v);
+                }
+                if (this.air) {
+                    const f=this.flight;
+                    if (!mini) {
+                        const waiting=this.ready-(f?.loaded||0);
+                        for (let i=0;i<waiting;i++) {
+                            const a=395+i*40, k=i===0&&f?f.boarding/2:0;
+                            const x=a+(537-a)*k,y=456-109*k;
+                            box(x-3,y-3,32,12,ink);box(x,y-2,26,10,ivory);
+                            box(x+3,y,6,6,'#ac7654');box(x+10,y-2,14,10,'#8e7757');
+                            for(const side of [0,20]) {
+                                box(x+side,y+8,7,9,ink);box(x+side+1,y+8,5,4,'#dbc295');
+                            }
+                        }
+                    }
+                    if (f) drawTransport(c,box,f,t,mini,this.b.effects.reduced);
+                }
+                if (!mini && (this.snow || this.lake)) {
+                    const clock=this.b.effects.reduced?0:t;
+                    if (this.snow) box(0,0,1100,750,'#c9e6f450');
+                    for (let i=0;i<(this.snow?530:119);i++) {
+                        const speed=this.snow?122:28;
+                        const x=(i*307+clock*speed*(1+i%3*.37))%1100,y=(i*179+clock*49)%750;
+                        box(x,y,this.snow?6+i%9:3,2,i%4?'#f9ffffac':'#ffffff');
+                    }
+                }
+                c.restore();
+                if(this.blocked) ring(this.focus,mini?45:53,red);
+                if (mini) {ring(this.targets[0],35,gold);return;}
+                if (this.air) {
+                    tag(this.point(555,228),-43,'下碣隅里 · 临时机场',ivory);
+                    tag(this.point(628,453),55,'救护站',gold);
+                    if (this.flight) {
+                        const f=this.flight;
+                        tag(this.point(537,332),-82,'C-47 · '+f.loaded+'/2',gold);
+                    }
+                } else {
+                    tag(this.point(129,369),-85,this.lake?'柳潭里':'下碣隅里',ivory);
+                    tag(this.targets[0],this.lake?-123:-81,this.lake?'德洞山口':'河谷公路',gold);
+                    tag(this.point(978,419),75,this.lake?'往下碣隅里':'古土里',ivory);
+                    if (this.lake) tag(this.point(142,110),0,'长津湖',blue);
+                }
+            }
+        }
+
         class PassMission extends BattleMission {
             constructor(b) {
                 super(b,'pass');
+                if (this.campaign) this.config={...this.config,
+                    rules:'回看黄草岭断桥与空投。等后队到齐，工兵接运桥材。车辆过桥后还须通过弯道，在真兴里方向驶出地图。'};
                 this.escort=b.currentScenario.escort;
                 this.us=this.escort?'ally':'enemy';
                 this.cpv=this.escort?'enemy':'ally';
@@ -10107,9 +10847,10 @@ permalink: /sandbox_war_game.html
                 this.out=0;
                 this.passed=0;
                 this.evacuated=0;
-                this.queue=Array.from({length:8},(_,i)=>({
-                    s:445-49*i,medical:i===1||i===6,tractor:i===2,passed:false,out:false
+                this.queue=this.campaign?positionConvoy(this.campaign,445):Array.from({length:8},(_,i)=>({
+                    s:445-49*i,late:0,medical:i===1||i===6,tractor:i===2,passed:false,out:false
                 }));
+                this.assembly=this.campaign?Math.max(...this.queue.map(v=>v.late)):0;
                 this.events.push(
                     {at:4,name:'炸桥',p:this.bridge,run:()=>{
                         this.stage='broken';
@@ -10157,7 +10898,15 @@ permalink: /sandbox_war_game.html
                     const left=this.queue.length-this.out;
                     const rear=us.filter(u=>u.role==='rear' && (portraitStage?u.y:u.x)<682).length;
                     this.note('过桥 '+this.passed+' · 撤出 '+this.out+' · 滞留 '+left+
-                        ' · 伤员车送达 '+this.evacuated+'/2 · 桥北后卫 '+rear,false);
+                        ' · 伤员车送达 '+this.evacuated+'/'+this.queue.filter(v=>v.medical).length+' · 桥北后卫 '+rear,false);
+                    if (this.campaign) {
+                        const c=this.campaign;
+                        const saved=c.flown+this.queue.reduce((sum,v)=>sum+(v.out?v.patients:0),0);
+                        const ok=this.out>=this.config.quota && saved>=c.wounded-1;
+                        c.reports.push('撤出 '+this.out+'/8 · 后送 '+saved+'/'+c.wounded);
+                        this.note('长津湖全程 · '+c.reports.join(' ｜ '),false);
+                        return this.finish(ok===this.escort,(ok?'南撤完成':this.out>=this.config.quota?'后送未完成':'阻击成功')+' · 撤出 '+this.out+' 辆');
+                    }
                     const success=this.out>=this.config.quota;
                     return this.finish(success===this.escort,(success?'车队突围':'阻击成功')+' · 滞留 '+left);
                 }
@@ -10230,16 +10979,6 @@ permalink: /sandbox_war_game.html
                 }
             }
 
-            control(p,units,radius) {
-                let score=0;
-                for (const u of units) {
-                    if (u.isSupport || !this.near(u,p,radius)) continue;
-                    const q=this.b.tactics.center(u);
-                    if (this.b.navigation.trace(q.x,q.y,p.x,p.y,0,true)===Infinity) score+=u.type==='tank'?2:1;
-                }
-                return score;
-            }
-
             advance(dt,us,cpv) {
                 this.focus=this.stage==='falling'?this.drop:this.bridge;
                 if (this.stage==='haul') {
@@ -10250,7 +10989,7 @@ permalink: /sandbox_war_game.html
                 const goal=this.crewGoal();
                 const crew=us.filter(u=>u.type==='engineer' && this.near(u,goal,53));
                 this.crew=crew.length;
-                if (this.stage==='haul' && (this.load>0 || this.crew)) {
+                if (this.stage==='haul' && this.time>=12+this.assembly && (this.load>0 || this.crew)) {
                     this.load=Math.min(1,this.load+dt/7);
                     if (this.load>=1) {
                         this.stage='build';
@@ -10258,7 +10997,7 @@ permalink: /sandbox_war_game.html
                     }
                 }
                 if (this.stage==='build'||this.stage==='align') {
-                    const local=this.control(this.work,cpv,116), guard=this.control(this.work,us,116);
+                    const local=routeControl(this.b,this.work,cpv,116), guard=routeControl(this.b,this.work,us,116);
                     this.blocked=local>guard;
                     const build=this.stage==='build';
                     if (this.crew && !this.blocked) {
@@ -10282,6 +11021,8 @@ permalink: /sandbox_war_game.html
                     const ratio=this.stage==='haul'?this.load:this.progress;
                     this.title+=(this.crew || (this.stage==='haul' && this.load>0))?' '+Math.floor(ratio*100)+'%':' · 等工兵';
                 }
+                if (this.stage==='haul' && this.time<12+this.assembly)
+                    this.title='后队整队 '+Math.ceil(12+this.assembly-this.time)+'s';
                 if (this.roadblock && (this.stage==='steel'||this.stage==='open')) {
                     this.focus=this.roadblock;
                     this.title='山路阻击 · 停车';
@@ -10293,7 +11034,7 @@ permalink: /sandbox_war_game.html
                 let lead=Infinity;
                 this.roadblock=null;
                 for (const v of this.queue) {
-                    if (v.out) continue;
+                    if (v.out || this.time<v.late) continue;
                     const previous=v.s;
                     // 桥上只容一辆。牵引车退回停车线时，其后的车始终停在预留车位之外。
                     if (v.tractor && this.stage==='reverse') {
@@ -10309,7 +11050,7 @@ permalink: /sandbox_war_game.html
                         let speed=v.s>stop && v.s<clear?43:53;
                         if (v.s>=clear+118 && v.s<PASS_END-45 && max>v.s) {
                             const a=passRoad(v.s+30), p=this.point(a.x,a.y);
-                            const force=this.control(p,cpv,106),guard=this.control(p,us,106);
+                            const force=routeControl(this.b,p,cpv,106),guard=routeControl(this.b,p,us,106);
                             if (force>guard) {
                                 speed=0;
                                 this.roadblock ||= p;
@@ -10353,7 +11094,7 @@ permalink: /sandbox_war_game.html
 
             readout(upcoming) {
                 const note=upcoming || (this.blocked?'施工受阻':this.roadblock?'弯道被封':'过桥 '+this.passed+'/8');
-                return {note,progress:this.out/this.queue.length,score:this.result?'伤员车 '+this.evacuated+'/2':'撤出 '+this.out+'/8',
+                return {note,progress:this.out/this.queue.length,score:this.result?(this.campaign?'过桥 '+this.passed+'/8':'伤员车 '+this.evacuated+'/2'):'撤出 '+this.out+'/8',
                     alarm:this.blocked||this.stage==='reverse'||!!this.roadblock};
             }
 
@@ -10436,45 +11177,8 @@ permalink: /sandbox_war_game.html
                     }
                     c.restore();
                 }
-                // 车头亮灯、帆布车厢、伤员车白顶、履带牵引车与载桥材的工程车。
-                const truck=(p,v,load=false)=>{
-                    c.save();c.translate(Math.round(p.x),Math.round(p.y));c.rotate(p.angle);
-                    if (mini) {
-                        box(-16,-11,32,22,ink); box(-13,-8,26,16,v.medical?ice:gold);
-                    } else {
-                        const stopped=!load && v.waiting;
-                        box(-18,-6,39,20,'#18243566');
-                        if (!stopped) {
-                            for (let i=0;i<9;i++) {
-                                const r=6+i;
-                                box(17+i*4,-r,4,2*r,'rgba(255,235,156,'+((9-i)*.043)+')');
-                            }
-                        }
-                        for (const x of [-16,-7,8]) box(x,-11,7,22,ink);
-                        box(-19,-9,37,18,ink);box(5,-7,12,14,'#566449');
-                        box(6,-6,4,12,'#88bdc9');box(7,0,4,1,ink);
-                        box(15,-7,3,4,'#fff6c1');box(15,4,3,4,'#fff6c1');
-                        box(-17,-8,20,16,v.medical?ice:'#716f50');box(-17,-8,20,3,'#e1e2ca');
-                        box(-17,5,20,3,'#3e473c');
-                        if (v.medical) {
-                            box(-13,-3,12,4,'#b6382e');box(-9,-7,4,12,'#b6382e');
-                        } else if (load) {
-                            for (const y of [-7,1]) {
-                                box(-23,y,26,6,ink);box(-23,y,26,2,ice);
-                            }
-                        } else if (v.tractor) {
-                            for (let j=-18;j<13;j+=4) box(j,-11,3,22,'#363b33');
-                            box(-12,-7,16,14,'#bc9359');box(-9,-4,9,7,ink);
-                        } else {
-                            for (let j=-15;j<3;j+=6) box(j,-6,2,11,'#aba987');
-                        }
-                        box(-19,-7,2,3,stopped?'#ff643c':'#a23528');
-                        box(-19,4,2,3,stopped?'#ff643c':'#a23528');
-                    }
-                    c.restore();
-                };
-                if ((this.stage==='haul' && this.load>0) || this.stage==='build') truck(this.cargo,{},true);
-                for (const v of this.queue) if (!v.out) truck(passRoad(v.s),v);
+                if ((this.stage==='haul' && this.load>0) || this.stage==='build') drawTruck(c,box,mini,this.cargo,{},true);
+                for (const v of this.queue) if (!v.out && (!this.campaign || this.time>=v.late)) drawTruck(c,box,mini,passRoad(v.s),v);
                 if (!mini && !this.b.effects.reduced) {
                     const t=this.time;
                     for (let i=0;i<110;i++) box((i*547+28*t)%1100,(i*133+55*t)%750,2,3,ice);
@@ -11404,7 +12108,31 @@ permalink: /sandbox_war_game.html
             }
 
             // ── v3.0 加载想定: 渲染地形 + 部署 DOM 掩体 ──
-            loadScenario(scenarioId) {
+            removeSceneUnits() {
+                this.units.forEach(u => { if (u.element) u.element.remove(); });
+                this.projectiles.forEach(p => p.remove());
+                this.obstacles.forEach(o => o.element.remove());
+                this.units = []; this.projectiles = []; this.obstacles = [];
+            }
+
+            // 沿用正在运行的固定步时钟、横竖方向与观战模式。只替换到达下一处时的战地。
+            nextMarch(campaign) {
+                this.clearFocus();
+                deployment.select(null);
+                this.removeSceneUnits();
+                this.mission=null;
+                this.battlefield.querySelectorAll('.arrival,.contrail,.smoke-puff').forEach(el=>el.remove());
+                ui('debugPathLayer').replaceChildren();
+                ui('synergyLayer').replaceChildren();
+                camera.mini.contacts.clear();
+                camera.resetGestures();
+                camera.resize(true);
+                if (deployment.savedView) deployment.savedView={x:camera.x,y:camera.y,zoom:1};
+                this.loadScenario('chosin',campaign);
+                deployment.resize();
+            }
+
+            loadScenario(scenarioId,continuing=null) {
                 const raw = SCENARIOS[scenarioId];
                 if (!raw) {
                     console.warn('想定未找到:', scenarioId);
@@ -11417,8 +12145,13 @@ permalink: /sandbox_war_game.html
                 ui('frontTargets').hidden = !mission || works;
                 ui('frontTargets').replaceChildren();
                 deployment.showSupply(mission);
-                camera.initStage(scenarioId==='winter_loop'||scenarioId==='funchilin');
-                const scenario = scenarioForCurrentOrientation(scenarioId,this.passEscort);
+                const campaign=scenarioId==='chosin'?(continuing || startMarch()):null;
+                ui('marchTrack').hidden=!campaign;
+                ui('supplyHelp').textContent=campaign?
+                    '全程共用兵力点，起始 10 点。前三段各在第 6、17、28 秒增援，末段从第 6 秒起每 9 秒增援，共 5 批。每批 6 点，自动增援只用新补给。':
+                    defaultSupplyHelp;
+                if (!continuing) camera.initStage(!!campaign||scenarioId==='winter_loop'||scenarioId==='funchilin');
+                const scenario = scenarioForCurrentOrientation(scenarioId,this.passEscort,campaign);
                 this.currentScenario = scenario;
                 const terrainCanvas = document.getElementById('terrainCanvas');
                 const decorCanvas = document.getElementById('decorCanvas');
@@ -11433,7 +12166,8 @@ permalink: /sandbox_war_game.html
                 }
                 if (mission) {
                     const mode = works ? this.worksMode : scenario.objectives.modes[0];
-                    const Mission = {bridges:BridgeMission,siege:SiegeMission,winter:WinterMission,pass:PassMission}[mode] || WorksMission;
+                    const Mission = {bridges:BridgeMission,siege:SiegeMission,winter:WinterMission,
+                        pass:PassMission,snow:MarchMission,air:MarchMission,valley:MarchMission}[mode] || WorksMission;
                     const m = this.mission = new Mission(this,mode);
                     for (const p of m.targets || []) {
                         const button = document.createElement('button');
@@ -11443,18 +12177,33 @@ permalink: /sandbox_war_game.html
                         ui('frontTargets').appendChild(button);
                     }
                     ui('missionGoal').textContent = m.config.goal;
-                    if (mode==='pass') {
+                    if (campaign) {
+                        campaign.detachments.forEach((squad,i)=>{
+                            const team=i?m.cpv:m.us;
+                            const p=i?m.point(529,164):m.point(233,mode==='air'?511:393);
+                            for (const record of squad) {
+                                const [u]=m.deploy(p,[record.type],team);
+                                if (u) {
+                                    u.health=record.health;
+                                    u.role=i?'ridge':'rear';
+                                    u.updateVisual();
+                                }
+                            }
+                        });
+                    }
+                    if (mode==='pass'||campaign) {
                         const side=document.createElement('button');
                         side.id='passSide';
                         side.title='切换阵营并重开';
                         side.textContent=m.escort?'美军 ⇄':'志愿军 ⇄';
                         ui('frontTargets').appendChild(side);
-                        ui('missionGoal').textContent=m.escort?'撤出 6 辆':'拦下 3 辆';
+                        if (mode==='pass') ui('missionGoal').textContent=campaign?
+                            (m.escort?'人车南撤':'阻击南撤'):(m.escort?'撤出 6 辆':'拦下 3 辆');
                     }
                     for (const button of ui('missionBar').querySelectorAll('[data-mode]')) {
                         button.setAttribute('aria-pressed',button.dataset.mode===this.worksMode);
                     }
-                    this.effects.paint(0);
+                    this.effects.paint(this.elapsed);
                     m.status();
                     if (m.cars) camera.move(m.convoy.x,m.convoy.y);
                 }
@@ -11750,6 +12499,7 @@ permalink: /sandbox_war_game.html
             resetField() {
                 deployment.watch(false);
                 this.mission = null;
+                ui('marchTrack').hidden=ui('marchNote').hidden=true;
                 deployment.showSupply(false);
                 ui('missionBar').hidden = true;
                 camera.resetGestures();
@@ -11763,10 +12513,7 @@ permalink: /sandbox_war_game.html
                 this.battlefield.classList.remove('paused');
                 ui('battleClock').textContent = '00:00';
                 ui('fpsValue').textContent = '0';
-                this.units.forEach(u => { if (u.element) u.element.remove(); });
-                this.projectiles.forEach(p => p.remove());
-                this.obstacles.forEach(o => o.element.remove());
-                this.units = []; this.projectiles = []; this.obstacles = [];
+                this.removeSceneUnits();
                 this.isBattleActive = false; this.isPaused = false;
                 // v3.0 重置点值
                 this.allyDeployedPoints = 0;
@@ -12535,7 +13282,7 @@ permalink: /sandbox_war_game.html
                 if (this.supplyKey===key) return;
                 this.supplyKey = key;
                 ui('reservePoints').textContent = r.points;
-                ui('supplyTrack').innerHTML = SUPPLY_TIMES.map((_,i) =>
+                ui('supplyTrack').innerHTML = r.times.map((_,i) =>
                     '<i class="'+(i<r.wave ? 'done' : i===r.wave && !m.result ? 'due' : '')+'"></i>').join('');
                 mode.setAttribute('aria-pressed',auto);
                 mode.textContent = auto ? '自动增援' : '手动增援';
@@ -12560,8 +13307,8 @@ permalink: /sandbox_war_game.html
             help() {
                 const b = this.manager;
                 if (b.mission) {
-                    ui('statusHelp').textContent = b.mission.result ? '点再战重置本局' :
-                        this.savedView ? '拖动或缩放看战场 · 点任务栏定位' :
+                    ui('statusHelp').textContent = b.mission.result ? (b.mission.campaign?'点行程查看全程战报':'点再战重置本局') :
+                        this.savedView ? (b.mission.campaign?'点行程看战报 · 点任务栏定位':'拖动或缩放看战场 · 点任务栏定位') :
                         b.isPaused ? '暂停补兵 · 继续后行动' :
                         !b.isBattleActive && !b.autoStart ? '自由布阵 · 点开战或观战开始' :
                         b.autoReinforce ? '投兵后可观战 · 援军只用新补给' : '补给存入兵力 · 自行投放增援';
@@ -12821,6 +13568,19 @@ permalink: /sandbox_war_game.html
             book:'《明史·袁崇焕传》'
         };
         const BATTLE_HISTORY = {
+            chosin: {
+                kind:'历史改编',field:'长津湖战役',title:'从柳潭里到古土里',when:'1950 年 11 月下旬至 12 月 · 朝鲜东北部',
+                before:'11 月 27 日，中国人民志愿军第 9 兵团在长津湖地区发起进攻。柳潭里、下碣隅里等据点之间的公路被切断。湖东的新兴里也在交战。本局跟随湖西美军南撤的纵队。',
+                turn:'12 月 1 日起，美军陆战第 1 师一部经德洞山口向下碣隅里突围。先头和后卫抵达相隔约 20 小时。临时跑道尚未完工时，C-47 就开始接走伤员。6 日起，纵队沿河谷向古土里南下，志愿军在沿途高地阻击。',
+                after:'车队抵达古土里时，伤员有的已经空运离开，有的仍在车上。山口、桥梁和结冰的公路继续影响南撤。沿线的志愿军也在严寒中承受冻伤和补给困难。后续水门桥的战史在第四幕展开。',
+                view:'各处战斗在时间上有重叠。四幕按观察路线衔接，天气、伤员组、拦截位置与胜负条件均属推演。',
+                modes:{
+                    snow:' 据美方战史，约 14 英里的路，纵队先头用了约 59 小时，后卫用了约 79 小时。最后一批后卫在 12 月 4 日下午抵达。留意风雪里的尾车。',
+                    air:' 12 月 1 日下午，跑道仅完工约四成。首架 C-47 于 14 时 30 分降落，半小时后载着 24 名伤员起飞。两轮航班是对连续多日空运的压缩。',
+                    valley:' 6 日深夜，志愿军的火力让山谷中的纵队停下。抢修断桥又耗去数小时。7 日凌晨，美军步兵和坦克沿公路折返。留意前队与后卫之间的距离。'
+                },
+                oral:'https://news.cctv.com/2021/10/05/ARTIsieAhCemqa9DPYMpEL9N211005.shtml',book:'《长津湖战役》第 246 页起',source:'https://www.gutenberg.org/files/65009/65009-h/65009-h.htm#Page_246'
+            },
             funchilin: {
                 kind:'历史改编',field:'长津湖战役',title:'黄草岭的水门桥',when:'1950 年 12 月 · 古土里以南',
                 before:'长津湖战役后期，美军陆战第 1 师等部向南撤退。中国人民志愿军第 9 兵团在严寒中追击、阻击。黄草岭山口，水门桥横跨四根引水管。桥被炸断，木桥、钢桥接连架起，又遭破坏。志愿军连长姜庆云回忆，队伍在接近桥头时就已有多人伤亡。',
@@ -12970,7 +13730,7 @@ permalink: /sandbox_war_game.html
             const ink='#1c3035', far='#45565a', sun='#ffe9a8';
             const box=(x,y,w,h,color)=>{ c.fillStyle=color; c.fillRect(Math.floor(x),Math.floor(y),w,h); };
             const sky=c.createLinearGradient(0,0,0,49);
-            const winter=id==='winter_loop'||id==='funchilin';
+            const winter=id==='winter_loop'||id==='funchilin'||id==='chosin';
             sky.addColorStop(0,winter?'#294461':river?'#375869':'#63515a');
             sky.addColorStop(.64,winter?'#9ebdcc':river?'#eca880':'#dc8b56');
             sky.addColorStop(1,sun);
@@ -13046,15 +13806,18 @@ permalink: /sandbox_war_game.html
         }
 
         function openHistory(b) {
-            const id=b.currentScenario.id, record=BATTLE_HISTORY[id], dialog=ui('historyDialog');
+            const id=b.currentScenario.id, dialog=ui('historyDialog');
+            const chapter=b.mission?.campaign?.index;
+            const record=id==='chosin' && chapter===3?BATTLE_HISTORY.funchilin:BATTLE_HISTORY[id];
             const resume=b.isBattleActive && !b.isPaused;
             if (resume) toggleBattle();
             const mode=b.mission?.mode;
-            const field=record.field || b.currentScenario.name;
+            const field=chapter!=null?'第 '+(chapter+1)+' 幕 · '+CHOSIN_LEGS[chapter].name:record.field || b.currentScenario.name;
             ui('historyKind').textContent=(record.kind || '历史战役')+'　/　'+field+
-                (record.modes?.[mode] ? ' · '+b.mission.config.name : '');
+                (record.modes?.[mode] ? ' · '+(chapter!=null?CHOSIN_LEGS[chapter].heading:b.mission.config.name) : '');
             const source=ui('historySource'), oral=ui('historyOral');
             oral.hidden=!record.oral;
+            oral.textContent=id==='chosin'&&chapter!==3?'央视报道':'央视口述';
             if (record.oral) oral.href=record.oral;
             else oral.removeAttribute('href');
             if (record.source) source.href=record.source;
@@ -13063,7 +13826,7 @@ permalink: /sandbox_war_game.html
                 const extra=key==='view' ? record.modes?.[mode] : '';
                 dialog.querySelector('[data-history="'+key+'"]').textContent=record[key]+(extra || '');
             }
-            paintChronicle(id);
+            paintChronicle(chapter===3?'funchilin':id);
             dialog.onclose=()=>{
                 if (resume && b.isBattleActive && b.isPaused) toggleBattle();
             };
@@ -13086,8 +13849,10 @@ permalink: /sandbox_war_game.html
                 const resume = b.isBattleActive && !b.isPaused;
                 if (resume) toggleBattle();
                 ui('missionTitle').textContent = config.name+' · '+config.limit+' 秒';
-                ui('missionRules').textContent = config.rules;
-                ui('missionTip').textContent = config.tip + (changing ? ' 切换后将结束当前对局。' : mode==='pass' ? '' : ' 蓝方兵力耗尽即失败。');
+                ui('missionRules').textContent = changing?config.rules:b.mission.config.rules;
+                ui('missionTip').textContent = b.mission.campaign ?
+                    config.tip+' 全程美军须撤出至少 6 辆车，且未后送伤员不超过 1 组，否则志愿军获胜。' :
+                    config.tip + (changing ? ' 切换后将结束当前对局。' : mode==='pass' ? '' : ' 蓝方兵力耗尽即失败。');
                 ui('missionAccept').textContent = changing ? '切换模式' : '定位目标';
                 ui('missionCancel').onclick = () => dialog.close();
                 ui('missionAccept').onclick = () => dialog.close('accept');
@@ -13104,12 +13869,38 @@ permalink: /sandbox_war_game.html
             for (const button of ui('missionBar').querySelectorAll('[data-mode]')) {
                 button.onclick = () => choose(button.dataset.mode);
             }
+            ui('marchTrack').onclick=()=>{
+                const m=b.mission,c=m.campaign;
+                const resume=b.isBattleActive && !b.isPaused;
+                if (resume) toggleBattle();
+                ui('missionTitle').textContent='长津湖西线 · '+(m.result?'全程战报':'南撤行程');
+                ui('marchMap').hidden=false;
+                drawMarchMap(c.index,!!m.result);
+                ui('missionRules').textContent=CHOSIN_LEGS.map((leg,i)=>{
+                    const line=c.reports[i] || (i===c.index?m.title+' · '+m.readout('').score:leg.heading);
+                    return leg.name+'　'+line;
+                }).join('\n');
+                ui('missionTip').textContent='伤员共 '+c.wounded+' 组，空运 '+c.flown+' 组。'+
+                    (m.result?m.result.reason+'。':CHOSIN_LEGS[c.index].caption)+
+                    ' 各段时间有重叠，行程图按观察顺序展开。';
+                ui('missionAccept').textContent='定位前线';
+                ui('missionCancel').onclick=()=>dialog.close();
+                ui('missionAccept').onclick=()=>dialog.close('accept');
+                dialog.returnValue='';
+                dialog.onclose=()=>{
+                    ui('marchMap').hidden=true;
+                    if (dialog.returnValue==='accept') locate();
+                    if (resume && b.isBattleActive && b.isPaused) toggleBattle();
+                };
+                dialog.showModal();
+            };
             function changePassSide() {
                 const resume=b.isBattleActive && !b.isPaused;
                 if (resume) toggleBattle();
                 const escort=!b.currentScenario.escort;
                 ui('missionTitle').textContent=escort?'换到美军 · 护送':'换到志愿军 · 阻击';
                 ui('missionRules').textContent=escort?'护送工兵修复水门桥，让至少 6 辆车沿山路撤出。':'阻击桥头与山口的车队，让撤出的车辆少于 6 辆。';
+                if (b.mission.campaign) ui('missionRules').textContent='换边将从柳潭里重新开始整场战役，当前四段进度会清空。';
                 ui('missionTip').textContent='换边会重置本局。双方均可自动增援，点观战可全程旁观。';
                 ui('missionAccept').textContent='换边重开';
                 ui('missionCancel').onclick=()=>dialog.close();
@@ -13118,7 +13909,7 @@ permalink: /sandbox_war_game.html
                 dialog.onclose=()=>{
                     if (dialog.returnValue==='accept') {
                         b.passEscort=escort;
-                        b.switchToScenario('funchilin');
+                        b.switchToScenario(b.currentScenario.id);
                     } else if (resume && b.isBattleActive && b.isPaused) toggleBattle();
                 };
                 dialog.showModal();
