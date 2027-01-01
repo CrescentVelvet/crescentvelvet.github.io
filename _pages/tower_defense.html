@@ -435,13 +435,13 @@ const FAMILIES=[
   ['freeze','霜晶制裁','命中同一敌人三次后冻结 2 秒'],
   ['aura','绝对零度','全范围脉冲，持续减速 55%']]],
  ['tesla','雷塔',135,43,82,1.12,'#ffd957','闪电连锁 3 个目标，逐跳衰减 25%',[
-  ['chain','雷霆万钧','跳跃 6 次，伤害每跳递增 18%'],
-  ['charge','天雷裁决','每 2.4 秒重击并溅射'],
+  ['chain','雷霆万钧','最多跳 6 次，每跳加基础伤害的 18%'],
+  ['charge','天雷裁决','锁定地面，聚云 0.38 秒后落雷'],
   ['emp','雷殛领域','范围脉冲，受击者承伤增加 50%']]],
  ['fire','火塔',110,31,86,.94,'#ff7134','点燃敌人脚下，火焰持续 2 秒',[
   ['focus','焚天烈焰','连续命中递增 55%，最多叠四次'],
-  ['ignite','燎原星火','在射程内每个敌人脚下点火'],
-  ['detonate','炎爆余烬','引燃目标死亡时爆炸，火种能传递']]],
+  ['ignite','燎原星火','凤火由首靶蔓延，点燃射程内各敌脚下'],
+  ['detonate','炎爆余烬','引燃目标死后爆炸，向周围传递火种']]],
  ['wind','风塔',95,27,90,1.12,'#71ebce','击退地面敌人，阻止其前进',[
   ['vortex','涡流之眼','聚拢一片敌人，风眼持续造成伤害'],
   ['gust','飓风过境','每 4 秒横扫全场，击退地面敌人'],
@@ -574,7 +574,7 @@ function fresh(index){
  const map=MAPS[index];
  const pads=map.pads.map(([x,y,f])=>({x,y,t:f===undefined?null:tower({x,y},f)}));
  return {map,index,pads,phase:'ready',number:0,gold:map.cash,hp:12,elapsed:0,waveTime:0,queue:[],mobs:[],kills:0,
-  zones:[],fx:[],flights:[],guards:[],guardCD:0,meteorCD:0,serial:0,lost:0,breaches:[],bonus:0};
+  zones:[],fx:[],flights:[],relays:[],guards:[],guardCD:0,meteorCD:0,serial:0,lost:0,breaches:[],bonus:0};
 }
 function begin(s){
  if(s.phase!=='ready'||s.number>=s.map.waves.length)return;
@@ -634,6 +634,12 @@ function wound(s,e,value,t,physical=false,source=''){
    r.excess+=force-damage;
    if(source==='radiation'||source==='sound')r.field+=damage;
    if(source==='echo')r.echo+=damage;
+   if(r.element){
+    if(t?.f===r.element)r.touched.add(e.id);
+    if(source==='flame')r.fire+=damage;
+    if(source==='pop')r.splash+=damage;
+    if(t?.f===0&&e.vuln)r.aid+=Math.max(0,damage-round(value*(physical&&armored?.6:1)))
+   }
    if(r.battery){
     if(source==='flame')r.fire+=damage;
     if(source==='fragment')r.fragments+=damage;
@@ -646,13 +652,71 @@ function wound(s,e,value,t,physical=false,source=''){
  if(e.hp>0)return;
  if(e.frozen)breakIce(s,e);
  e.hp=0;s.gold+=e.pay;s.kills++;if(t)t.kills++;
- effect(s,'burst',e,'#ffe297',.36,10);
+ if(e.burn){
+  // 火种随携带者死亡留在当地。短引信让其他敌人有机会走入或走出爆炸范围。
+  s.relays.push({kind:'fuse',x:e.x,y:e.y,t:e.kindler,power:e.burn,age:0,duration:9*STEP})
+ }else effect(s,'burst',e,'#ffe297',.36,10);
  if(e.key==='g'){
   makeMob(s,'m',e.lane,e.d);makeMob(s,'m',e.lane,Math.max(0,e.d-13));
  }
- if(e.burn>0){
-  effect(s,'ring',e,'#ff9138',.36,38);
-  for(const a of nearby(s,e,38)){a.burn=e.burn;wound(s,a,e.burn,t)}
+}
+function kindle(e,t,power){
+ e.burn=power;e.kindler=t
+}
+// 每段闪电单独选敌、结算。已经命中的目标不会被同一道电弧反复击中。
+function jump(s,m,e){
+ const i=m.seen.length,{t,from,boost}=m;
+ const factor=boost?1+i*.18:.75**i;
+ effect(s,boost?'tesla_chain':'tesla',from,'',.56,i,e);
+ s.cues?.push('arc'+i);
+ if(s.trial?.element)s.trial.jumps=Math.max(s.trial.jumps,i);
+ m.seen.push(e.id);
+ wound(s,e,m.power*factor,t);
+ if(i<(boost?6:2)){
+  m.from=e;m.age=0;s.relays.push(m)
+ }
+}
+function advanceRelays(s,dt){
+ if(!s.relays.length)return;
+ // 此步生成的下一跳或新引信从下一战斗步开始。画面、声音只读取已发生的命中。
+ const pending=s.relays;s.relays=[];
+ for(const m of pending){
+  m.age+=dt;
+  if(m.age+1e-8<m.duration){s.relays.push(m);continue}
+  const {t,power,kind}=m;
+  if(kind==='jump'){
+   const next=nearby(s,m.from,56).filter(e=>!m.seen.includes(e.id))
+    .sort((a,b)=>dist(m.from,a)-dist(m.from,b))[0];
+   if(next)jump(s,m,next)
+  }else if(kind==='strike'){
+   effect(s,'tesla_charge',m,'',.76,26);
+   s.cues?.push('thunder');
+   if(s.trial?.element)s.trial.strikes++;
+   for(const a of nearby(s,m,26))wound(s,a,power,t)
+  }else if(kind==='fuse'){
+   effect(s,'emberBurst',m,'',.6,38);
+   s.cues?.push('pop');
+   if(s.trial?.element)s.trial.pops++;
+   for(const a of nearby(s,m,38)){
+    effect(s,'emberLink',m,'',.2,1,a,7);
+    kindle(a,t,power);
+    wound(s,a,power,t,false,'pop')
+   }
+  }else if(kind==='seed'){
+   const {target:e,b}=m,spread=b===2;
+   // 飞行途中目标倒下，仍在最后所在的位置留下火场。只给存活的目标挂火种。
+   if(b===3&&alive(e))kindle(e,t,power*1.5);
+   if(!spread)wound(s,e,power,t);
+   zone(s,t,e,spread?18:19,power*(spread?.23:.19),spread?2.4:2);
+   effect(s,'flare',e,'',.43,spread?18:13);
+   s.cues?.push('flare');
+   if(m.others){
+    for(const a of m.others){
+     s.relays.push({kind:'seed',key:m.key,t,b,power,x:e.x,y:e.y,target:a,age:0,
+      duration:Math.max(.09,dist(e,a)/182),ground:true})
+    }
+   }
+  }
  }
 }
 function zone(s,t,p,r,damage,time,kind='flame',to=null){
@@ -807,18 +871,13 @@ function shoot(s,t){
  function beam(a,z=e,size=1){
   effect(s,st.key,a,color,f===6?.55:f===5||a===z?.52:.32,size,z,a.id?8:18)
  }
- function spark(z,r=18){effect(s,'burst',z,color,.3,r)}
  function ring(z,r){effect(s,'ring',z,color,.36,r)}
  function hit(z,p=d,physical=false){wound(s,z,p,t,physical)}
- function splash(z,r,p,physical=false){
-  ring(z,r);spark(z,r*.65);
-  for(const a of nearby(s,z,r))hit(a,p,physical);
- }
- function chain(n,factor){
+ function refract(){
   let a=muzzle,z=e;
   const seen=new Set();
-  for(let i=0;i<n&&z;i++){
-   beam(a,z);hit(z,d*factor(i));seen.add(z);a=z;
+  for(let i=0;i<6&&z;i++){
+   beam(a,z);hit(z,d*(1-i*.09));seen.add(z);a=z;
    z=nearby(s,a,56).filter(u=>!seen.has(u)).sort((u,v)=>dist(a,u)-dist(a,v))[0];
   }
  }
@@ -848,23 +907,24 @@ function shoot(s,t){
    break;
   }
   case 3:{
-   if(b===2){beam(e,e,3);splash(e,26,d*3.4)}
-   else if(b===3){
-    beam(t,t,st.range);
+   if(b===2){
+    s.relays.push({kind:'strike',key:st.key,t,x:e.x,y:e.y,power:d*3.4,age:0,duration:23*STEP});
+    s.cues?.push('charge')
+   }else if(b===3){
+    s.cues?.push('pulse');beam(t,t,st.range);
     for(const a of targets){a.vuln=Math.max(.5,a.vuln);a.vulnTime=2;hit(a,d*.35)}
-   }else chain(b===1?7:3,i=>b===1?1+i*.18:.75**i);
+   }else jump(s,{kind:'jump',t,from:t,power:d,boost:b===1,seen:[],duration:4*STEP},e);
    break;
   }
   case 4:{
-   if(b!==2)beam(t);
    if(b===1){
     t.focus=t.mark===e.id?Math.min(t.focus+1,4):0;t.mark=e.id;
-    hit(e,d*(1+t.focus*.55));spark(e);
-   }else if(b===2){
-    for(const a of targets){beam(t,a);zone(s,t,a,18,d*.23,2.4);spark(a,10)}
+    effect(s,'fire_focus',t,'',.52,t.focus,e,12);
+    s.cues?.push('breath');hit(e,d*(1+t.focus*.55))
    }else{
-    if(b===3)e.burn=d*1.5;
-    zone(s,t,e,19,d*.19,2);hit(e);
+    s.relays.push({kind:'seed',key:st.key,b,t,x:t.x,y:t.y,power:d,age:0,duration:13*STEP,target:e,
+     others:b===2?targets.slice(1):null});
+    s.cues?.push('cast')
    }
    break;
   }
@@ -902,7 +962,7 @@ function shoot(s,t){
   case 9:{
    const r=b===2?51:31;
    if(b!==3)beam(t,e,r);
-   if(b===3)chain(6,i=>1-i*.09);
+   if(b===3)refract();
    for(const a of nearby(s,e,r)){
     if(a!==e)moveBy(s,a,clamp(e.d-a.d,-r*.65,r*.65));
     if(b===1){a.vuln=Math.max(a.vuln,.35);a.vulnTime=3}
@@ -987,6 +1047,7 @@ function tick(s,dt=STEP){
    if(!s.hp){s.phase='lost';return}
   }
  }
+ advanceRelays(s,dt);
  for(const p of s.pads){
   const t=p.t;if(!t)continue;
   t.cd=Math.max(0,t.cd-dt);
@@ -998,7 +1059,7 @@ function tick(s,dt=STEP){
   if(s.trial.battery&&e.stun)s.trial.stunned+=dt
  }
  s.mobs=s.mobs.filter(alive);
- if(!s.queue.length&&!s.mobs.length&&!s.flights.length){
+ if(!s.queue.length&&!s.mobs.length&&!s.flights.length&&!s.relays.length){
   s.bonus=70+9*s.number;s.gold+=s.bonus;
   s.phase=s.number===s.map.waves.length?'won':'ready';
   s.zones=[];s.guards=[];s.guardCD=0;
@@ -1036,7 +1097,9 @@ const ARCHER_STEPS=210;
 const formations=['单体','散开','纵列'];
 // 导弹取一轮齐射，共鸣取固定 4.5 秒。只调整试射场地和靶子，沿用实战的攻击、移动、命中和区域伤害。
 const batteryTrial={names:['疾行','纵队','重甲'],steps:300};
+const elementTrial={names:['独行','断阵','接力'],steps:300};
 const specialTrials={
+ 3:elementTrial,4:elementTrial,
  1:batteryTrial,2:batteryTrial,
  7:{names:['重甲','分散','密集'],steps:360},
  10:{names:['单塔','双塔','三塔','四塔'],steps:270}
@@ -1094,7 +1157,31 @@ function batteryRange(f,b,formation,paired){
   freezes:0,slow:0,stunned:0,excess:0};
  return s
 }
+// 双列错步靶。各小路等长，第一只始终先进入索敌顺序；断阵在第三只后留出缺口。
+function elementRange(f,b,formation,paired){
+ const s=fresh(0),storm=f===3;
+ s.phase='active';s.number=1;
+ const t=tower({x:39,y:81},f);
+ if(b){t.cost+=growthCost(t);t.branch=b;t.lv=3}
+ t.cd=.48;
+ s.pads=[{x:t.x,y:t.y,t}];
+ if(paired){
+  const ally=tower({x:28,y:39},0);
+  ally.cd=.59;s.pads.push({x:ally.x,y:ally.y,t:ally})
+ }
+ const xs=[[100],[74,94,114,169,182,195,208],[74,94,114,134,154,174,194]][formation];
+ s.map={...s.map,roads:xs.map((x,i)=>Array.from({length:145},(_,j)=>({x:x+j,y:i%2?65:80})))};
+ xs.forEach((_,i)=>{
+  const e=makeMob(s,!formation||!storm&&!i?'b':'m',i);
+  e.hp=e.max=formation?(storm?2400:i?150:645):3000;
+  e.speed=formation?1.5:6
+ });
+ s.trial={id:s.mobs[0].id,total:0,primary:0,hits:0,special:true,element:f,
+  cost:t.cost+(paired?FAMILIES[0].cost:0),jumps:0,pops:0,strikes:0,touched:new Set(),fire:0,splash:0,aid:0,slow:0,excess:0};
+ return s
+}
 function practice(f,b,formation=2,across=true,paired=false){
+ if(f===3||f===4)return elementRange(f,b,formation,paired);
  if(f===1||f===2)return batteryRange(f,b,formation,paired);
  if(specialTrials[f])return movingTrial(f,b,formation,across);
  const s=fresh(0),arrow=f===0,linked=f===8;
@@ -1118,7 +1205,6 @@ function practice(f,b,formation=2,across=true,paired=false){
   const armored=!arrow&&formation===2&&j===2;
   const e=makeMob(s,armored?'b':'m',j);
   e.hp=e.max=armored?2600:2000;e.speed=0;
-  if(f===4&&b===3)e.hp=e.max=212;
  }
  const primary=s.mobs[0];
  s.trial={id:primary.id,total:0,primary:0,hits:0};
@@ -1509,60 +1595,129 @@ function frostArt(b,k,time,t){
 function bolt(x,y,s,color=sun){
  at(x,y,()=>shape('M1 -10L-7 1H-1L-3 10 7 -3H2L6 -10Z',color,1.15),s)
 }
-function stormArt(b,k,time){
- const brass=side(-9,18,'#b06028','#ffd77a','#9f4d24');
+// 雷塔分别用线圈、双极电弧、雷锤与悬浮电环区分。蓄电和释放按战斗时间驱动。
+function stormArt(b,k,time,t){
+ const brass=side(-9,18,'#ae5529','#ffdf77','#bd6929'),blue='#3576a4';
+ const live=1+sin(time*6)*.08,charge=clamp(1-t.cd/.4,0,1);
  if(!b){
-  block(-11,-6,22,7,iron);block(-5,-24,10,19,steel);
-  for(let i=0;i<4;i++)rim(0,-7-4*i,9-i*.7,2.4,brass);
-  rim(0,-25,7,7,steel);el(-2,-28,3,2,white);
-  bolt(1,-11,.92)
+  shape('M-12 0L-7 -7V-21H7V-7L12 0Q0 5 -12 0Z',iron);
+  for(let i=0;i<4;i++){
+   const y=-6-i*4;
+   rim(0,y,10-i,2.7,brass,1);
+   stroke(-4,y-.6,1,y-.4,sun,.84)
+  }
+  pin(0,-24,7.3,blue);
+  glow(0,-24,12*live,'#73f8ffab');bolt(0,-24,.64+k*.25,white)
  }else if(b===1){
-  shape('M-12 1L-6 -9H6L12 1 0 3Z',iron);
-  for(const w of [6.5,3.8])path('M0 -3V-27 M-13 -23V-15L0 -9 13 -15V-23',null,w>5?ink:honey,w);
-  for(const i of [-1,0,1])pin(i*13,i?-23:-30,4+k,azure);
-  path('M-13 -23L-6 -23 -8 -28 0 -30 6 -26 11 -23',null,white,1.6);bolt(0,-8,.85)
+  shape('M-10 1L-6 -9 0 -12 6 -9 10 1 0 4Z',iron);
+  pair(()=>{
+   shape('M3 -6L11 -15 8 -20 16 -29 20 -16 16 -6 6 0Z',vert(-25,25,'#79bbdc','#365992','#1c284c'));
+   shape('M9 -7L15 -13 14 -19 20 -22 20 -14 15 -7Z',brass,1);
+   shape('M8 -19L14 -23 15 -32 9 -28 6 -22Z',sun);
+   pin(12,-18,3.8,azure);
+   path('M7 -10L13 -12 11 -9 6 -6Z',azure)
+  });
+  const y=-24+sin(time*4)-k*3;
+  glow(0,y,16*live,'#52d7ffa3');
+  for(const sign of [-1,1])forkBolt(sign*12,-18,0,y,time,1.5,azure);
+  at(0,y,()=>{
+   shape('M0 -10L6 -1 0 8 -6 -1Z',blue);
+   path('M0 -9L4 -1 0 6 -4 -1Z',azure);
+   path('M0 -8V4L-4 -1Z',white)
+  },1+.15*k);
+  bolt(0,-6,.83,honey);
  }else if(b===2){
-  pair(()=>shape('M6 2L15 -13 14 1Z',honey));
-  for(const [x,y,r] of [[-11,-20,7],[10,-20,8],[0,-25,10]])rim(x,y-k*2,r,r,'#535589');
-  path('M-15 -19Q-8 -24 -9 -25 Q0 -33 13 -20 L11 -14H-9Z','#535589');
-  path('M-16 -23Q-13 -28 -9 -25Q-5 -36 4 -32L0 -30 -5 -25Z','#d4e5ff');
-  bolt(0,-13,1.36+.18*k,honey);stroke(-3,-14,2,-20,sun,1.8)
+  // 雷锤落在金砧上，锤头和上方风暴同时放电。
+  const lift=charge*4-k*4;
+  shape('M-11 0L-7 -6 -15 -10 -16 -14H16L14 -9 7 -6 11 0 0 3Z',iron);
+  path('M-15 -13H15L12 -10H-11Z',steel);
+  pair(()=>shape('M5 -13L12 -20 18 -22 14 -15 19 -16 12 -9 6 -7Z',brass,1));
+  block(-3,-25-lift,6,20+lift,timber);
+  for(let j=0;j<3;j++)stroke(-2,-12-j*3,2,-10-j*3,honey,1);
+  at(0,-23-lift,()=>{
+   block(-13,-6,26,12,side(-12,24,'#758ed6','#30366b','#4959ab'),2);
+   pair(()=>{
+    shape('M9 -7L14 -8 17 -4V5L14 8 9 7Z',brass);
+    stroke(11,-5,14,-4,sun,1.2)
+   });
+   shape('M0 -10L8 -5V5L0 9 -8 5V-5Z','#39355a');
+   if(charge)glow(0,0,14,'#ffd7689b');
+   bolt(0,0,.91,sun)
+  });
+  if(k||t.cd>2)forkBolt(-10,-19-lift,8,-11,time,1.8,sun)
  }else{
-  shape('M-16 0L-10 -10 0 -6 11 -10 16 0Z',iron);
-  rim(0,-17,13,14,'#5251a1');el(-3,-21,8,7,'#8376d5');el(-6,-24,3,2,white);
-  for(let i=0;i<3;i++)at(0,-17,()=>path('M0 0L2 -6 -2 -5 0 -12',null,azure,1.6),1,i*2*pi/3+time);
-  pin(0,-17,4+k,white);
-  rim(0,-10,18,4,iron);for(const x of [-12,-6,0,6,12])el(x,-10,1.6,1.2,azure)
+  shape('M-16 0L-11 -15 0 -7 11 -15 16 0 0 4Z',iron);
+  const y=-18+sin(time*3)*1.25;
+  pin(0,y,12,'#49377e');
+  glow(0,y,12,'#815bff');pin(0,y,6+2*k,violet);
+  for(let j=0;j<2;j++)at(0,y,()=>{
+   el(0,0,18,6,null,ink,3.8);
+   el(0,0,18,6,null,j?honey:azure,1.7);
+   pin(cos(time*2)*18,sin(time*2)*6,2.7,white)
+  },1,.66+j*1.82);
+  pin(0,-3,3,azure)
  }
 }
-function flameArt(b,k,time){
- const sway=sin(time*5)*.11;
+// 炉火不照亮地基。龙首逐层亮起，凤凰振翼送火，熔核的引信持续燃烧。
+function flameArt(b,k,time,t){
+ const sway=sin(time*5)*.11,gold=vert(-28,26,'#ffec7c','#ffa22e','#a43721');
+ const coal=side(-12,25,'#633340','#38202f','#74343d');
  if(!b){
-  shape('M-12 1L-4 -9V-15H4V-9L12 1Z',iron);block(-9,-5,18,4,honey);
-  fireTongue(0,-15,.94+.15*k,scarlet,honey,sway);
-  shape('M-15 -17H15L9 -9Q0 -5 -9 -9Z','#9a3828');stroke(-12,-15,12,-15,honey,2)
+  shape('M-12 1L-5 -6V-14H5V-6L12 1 0 3Z',coal);
+  block(-8,-5,16,4,honey);
+  glow(0,-22,13,'#ff931c9a');
+  fireTongue(0,-15,1+.12*k,scarlet,honey,sway);
+  shape('M-15 -17H15L10 -9Q0 -4 -10 -9Z','#933426');
+  block(-15,-18,30,4,gold);
+  pin(0,-11,2.3,sun)
  }else if(b===1){
+  pair(sign=>{
+   shape('M4 1L12 -1 17 -10 14 -9 18 -19 8 -16 5 -8Z',coal);
+   for(let j=0;j<2;j++)shape('M'+(7+j*3)+' '+(-3-j*5)+'l6 -4 -1 5 -6 3Z',t.focus>j*2+(sign>0?1:0)?sun:scarlet,.9)
+  });
   at(0,0,()=>{
-   shape('M-15 1L-6 -7 -12 -15 -3 -20 11 -17 15 -7 10 2Z','#862e25');
-   shape('M-16 -11L-11 -24 -17 -34 -3 -29 3 -34 5 -29 16 -34 12 -23 15 -12 4 -6 -6 -6Z','#d53b22');
-   pair(()=>{shape('M7 -25L17 -33 12 -23Z',honey);shape('M3 -16L12 -21 9 -15 5 -13Z',sun,1)});
-   shape('M-8 -13L0 -16 8 -13 9 -5 0 -2 -9 -5Z','#f98c39');
-   for(const i of [-4,4])el(i,-9,1.5,2,ink);
-   if(k>.12)fireTongue(0,-6,.62*k,scarlet,sun)
-  },1,-.12*k)
+   pair(()=>{
+    shape('M7 -20Q16 -23 17 -35Q14 -30 5 -30Z',gold);
+    shape('M7 -14L18 -24 16 -14 19 -16 14 -7 8 -8Z',scarlet)
+   });
+   shape('M-12 -22L-7 -29 -3 -28 0 -33 4 -28 9 -28 13 -21 10 -12 0 -8 -10 -12Z','#c23226');
+   pair(()=>{
+    shape('M3 -17L11 -21 8 -15 4 -14Z',sun,1);
+    stroke(7,-18,7,-16,ink,1)
+   });
+   path('M0 -29L3 -23 0 -18 -3 -23Z',honey);
+   rim(0,-8,8,4+4*k,coal);
+   if(k>.12)fireTongue(0,-3,.72*k,scarlet,sun);
+   shape('M-9 -10L-6 -14H6L10 -10 6 -6H-5Z','#ff8144');
+   for(const i of [-4,4]){
+    el(i,-11,1.3,1.4,ink);shape('M'+i+' -7l3 0 -1 4Z',white,.7)
+   }
+  },1,-.09*k)
  }else if(b===2){
-  shape('M-11 0Q-5 -7 -5 -15H5Q2 -7 12 0L0 3Z','#af2d22');
+  shape('M-10 0Q-1 -5 -6 -20H5L11 -14 5 -13Q2 -6 12 0L1 3Z','#af2d22');
   pair(()=>at(3,-11,()=>{
-   shape('M0 0Q5 -8 16 -19L15 -10 11 -7 15 -8 11 -2 6 0 10 1 4 5Z',scarlet);
-   path('M1 0L13 -12 8 -4 10 -4 3 2Z',honey)
-  },1,.22*k+sway));
-  fireTongue(0,-14,1,'#ff912a',sun,sway);pin(0,-10,4,sun)
+   shape('M0 0Q11 -7 17 -24L18 -15 15 -9 19 -13 17 -6 12 -1 16 -2 9 4 2 3Z','#d43925');
+   path('M2 -1Q10 -7 16 -20L13 -9 15 -10 10 -4 13 -4 6 2Z',honey);
+   path('M4 0L11 -8 8 -2Z',sun)
+  },1,.34*k+sway));
+  fireTongue(0,-16,.84+k*.24,scarlet,sun,sway);
+  shape('M-6 -10L-6 -21 1 -27 8 -23 4 -21 4 -13 0 -7Z',gold);
+  shape('M-1 -21L7 -18 -1 -16Z',honey,.9);
+  el(1,-22,1.5,1.4,ink);
+  pin(0,-9,4,sun)
  }else{
-  block(-11,-5,22,6,timber);block(-4,-29,8,7,iron);
-  path('M0 -28Q3 -34 9 -32',null,ink,2.6);star(10,-32,6+2*sin(time*6),honey);
-  rim(0,-13,13+k,13+k,iron);el(-6,-19,3,2,steel);
-  shape('M-2 -21L2 -15 10 -17 6 -11 9 -6 2 -8 -2 -4 -3 -10 -10 -12 -3 -15Z',scarlet);
-  star(0,-12,6+k*2,sun)
+  block(-5,-30,10,7,iron);
+  path('M0 -28Q3 -36 10 -32',null,ink,3);star(10,-32,5+1.6*sin(time*9),honey,time);
+  rim(0,-14,14+k,14+k,coal);
+  at(0,-14,()=>{
+   const crack='M-11 -6L-5 -5 -2 -1 3 -5 5 -12 6 -5 12 -3 5 -1 4 3 8 8 1 5 -3 11 -4 3 -12 5 -7 0Z';
+   path(crack,scarlet);glow(0,0,10,'#ff4c11');
+   fireTongue(0,5,.65+.16*k,honey,sun,sway)
+  });
+  pair(()=>{
+   shape('M1 1L12 -6 17 -17 19 -8 14 0 8 3Z',iron);
+   path('M6 0L15 -7 17 -11 14 -4Z',steel)
+  })
  }
 }
 function windArt(b,k,time){
@@ -2025,7 +2180,7 @@ function drawMob(e){
  }
  if(e.sheep)wool(p.x,y,e.hex?'#f7baff':white,1);
  else creature(e.key,p.x,y,bodyScale[e.key],e.frozen?e.id:t,e.flash);
- if(e.burn)fireTongue(p.x+7,y-3,.42);
+ if(e.burn)ember(p.x+7,y-3,t,.67);
  if(e.slowTime)el(p.x,p.y,9,3,null,'#8deaff',1.55);
  if(e.frozen)prison(e,p.x,y,true);
  if(e.stun){
@@ -2035,7 +2190,10 @@ function drawMob(e){
    star(p.x+cos(phase)*10,y-14+3*sin(phase),4.4,sun,phase)
   }
  }
- if(e.vuln)el(p.x,y,11,11,null,'#fb875b',1.2);
+ if(e.vuln>=.5){
+  el(p.x,p.y,11,4,null,violet,1.3);
+  bolt(p.x+8,y-5,.52,'#eaabff')
+ }else if(e.vuln)el(p.x,y,11,11,null,'#fb875b',1.2);
  paintHealth(e,p,y)
 }
 function paintHealth(e,p,y){
@@ -2435,7 +2593,7 @@ function cameraKick(s,w,h){
  if(reduceMotion.matches)return;
  const blast=s.fx.findLast(a=>a.type==='mushroom'&&a.max-a.life<.32);
  if(!blast){
-  const hit=s.fx.findLast(a=>(a.type==='heavy'||a.type==='quake')&&a.max-a.life<.16);
+  const hit=s.fx.findLast(a=>(a.type==='heavy'||a.type==='quake'||a.type==='tesla_charge')&&a.max-a.life<.16);
   if(!hit)return;
   const age=hit.max-hit.life,k=(1-age/.16)**2;
   c.translate(w*.5+.8*sin(age*83)*k,h*.5+1.24*cos(age*88)*k);
@@ -2458,13 +2616,232 @@ function blastShade(s,w,h){
  c.fillStyle=mix(c.createRadialGradient(a.x,a.y,12,a.x,a.y,139),['#ffb73b00','#5c242a99','#221326']);
  c.fillRect(0,0,w,h);c.restore()
 }
+// 在首尾两点连线的局部坐标里生成折线，闪电分叉不参与选敌。
+function forkBolt(x,y,X,Y,clock,w,col,branches=0){
+ const d=Math.hypot(X-x,Y-y),n=Math.max(4,Math.min(14,Math.ceil(d/6)));
+ const seed=floor(clock*(reduceMotion.matches?4:16))+x*.12+Y;
+ const bend=Math.min(d*.19,5+w*.38);
+ at(x,y,()=>{
+  c.lineJoin='miter';c.miterLimit=2.2;c.lineCap='round';
+  c.beginPath();c.moveTo(0,0);
+  for(let i=1;i<n;i++){
+   const h=i/n;
+   const a=bend*(.72*sin(seed*3+i*8.14)+.46*(i%2?1:-1));
+   const b=h*d+sin(i*4.43+seed)*d/n*.28;
+   c.lineTo(b,a);
+   if(branches&&i%3===2&&i<n-1){
+    const l=branches*(i%2?1:-1);
+    c.moveTo(b,a);c.lineTo(b+3,a+l*.68);c.lineTo(b+6,a+l*.56);
+    c.lineTo(b+7,a+l*1.23);c.moveTo(b,a)
+   }
+  }
+  c.lineTo(d,0);
+  finish(null,col+'39',w*2.7);finish(null,col,w);
+  finish(null,white,w*.43)
+ },1,Math.atan2(Y-y,X-x))
+}
+function jumpArc(f,p,q,u){
+ const chain=f.type==='tesla_chain',hop=f.size;
+ const x=p.x,y=p.y-(hop?8:(inTrial||chain?1.18:1.12)*24-5);
+ const col=chain?'#15aeff':'#efa32a',t=f.max-f.life;
+ const strength=chain?1+.09*hop:1-hop*.17;
+ const r=(1-u)*strength;
+ // 电荷在上一段尚未消散时到达下一只。每段首尾取命中位置，六跳能拼成一条完整路径。
+ glow(q.x,q.y-8,20*r+1,chain?'#61f6ffdb':'#fff25bcc');
+ forkBolt(x,y,q.x,q.y-8,t,Math.max(.85,2.95*strength*(1-u*.68)),col,chain?6:3);
+ if(u<.5){
+  const k=Math.min(1,u*7);
+  star(x+(q.x-x)*k,y+(q.y-8-y)*k,(8+hop*.6)*(1-2*u),white,t)
+ }
+ for(let i=0;i<5;i++){
+  const a=i*2.4+q.x*.2,d=6+14*u;
+  stroke(q.x+d*cos(a),q.y-8+d*sin(a),q.x+(d+4*r)*cos(a+.14),q.y-8+(d+4*r)*sin(a+.14),i%2?white:chain?azure:sun,1.3);
+ }
+}
+function stormCloud(x,y,power,t){
+ at(x,y,()=>{
+  const shapeD='M-17 5C-27 4 -24 -8 -15 -7C-14 -14 -7 -14 -4 -12C1 -21 15 -16 15 -9C25 -10 28 3 19 5Q8 10 -3 6Q-10 10 -17 5Z';
+  path(shapeD,vert(-16,24,'#858cc3','#494e87','#302746'),ink,1.5);
+  path('M-21 -2Q-22 -8 -14 -6Q-11 -15 -4 -11Q4 -21 13 -10Q4 -15 -1 -7Q-9 -10 -11 -4Z','#d4e4ff');
+  path('M-18 4Q-16 -2 -10 1Q-8 -3 -3 -2Q5 -9 12 -3Q20 -5 22 2Q17 5 9 2Q7 7 -3 4Q-10 8 -18 4Z','#2e2852');
+  glow(0,3,14+power*7,'#ffb933bf');
+  forkBolt(-12,1,13,2,t,1.3+power*1.5,'#ffbd30')
+ },.7+.3*power)
+}
+function callStorm(p,u,warning){
+ const x=p.x,y=p.y,base=Math.max(22,y-60),shift=base>y-31?(x>80?-43:43):0;
+ const age=u*(warning?23*STEP:.76);
+ if(warning){
+  c.save();
+  c.globalAlpha=.44+.5*u;
+  el(x,y,26,26,'#6635a32a','#f7bc29',1);
+  el(x,y,25-19*u,25-19*u,null,sun,1.45);
+  for(let i=0;i<4;i++)at(x,y,()=>path('M18 0L25 -3V3Z',sun),1,i*pi/2+u*.44);
+  c.restore();
+  stormCloud(x+shift,base-4*(1-u),u,age);
+  if(u>.52)forkBolt(x+shift,base+4,x+shift*(1-u),base+5+(y-base-12)*(u-.52),age,1.7,'#ffbd28',5);
+  return
+ }
+ const power=(1-u)**2;
+ el(x,y,26,23,'#663e3b57');
+ for(let i=0;i<9;i++){
+  const d=19+sin(i*41)*6;
+  at(x,y,()=>{
+   path('M0 0L11 -2 9 2 '+d+' 0 11 4 7 3 9 0Z','#663036');
+   if(u<.52)stroke(1,0,d*.76,1,sun,1.35)
+  },1,i*2.4)
+ }
+ if(u<.68)stormCloud(x+shift,base,power,age);
+ if(u<.46){
+  const w=(.59+.41*cos(age*39)**2)*(1-u*1.4);
+  for(const sign of [-1,1])forkBolt(x+shift+sign*7,base+2,x+sign*17,y-5,age+sign,2.4*w,'#c38bff',5);
+  forkBolt(x+shift,base+4,x,y-5,age,w*8,'#ffad17',12);
+  forkBolt(x+shift,base+4,x,y-5,age,w*4.2,'#ffec73');
+  glow(x,y-6,43*power,'#fffebe');
+  star(x,y-6,30*w,sun,.18);star(x,y-6,22*w,white,.6)
+ }
+ const edge=26*(1-(1-u)**5);
+ el(x,y,edge,edge*.83,null,'#ffaf26',4*power+.1);
+ el(x,y,edge,edge*.83,null,white,1.8*power+.1);
+ for(let i=0;i<14;i++){
+  const a=i*2.4,d=(15+i%5*5)*(1-(1-u)**3);
+  const px=x+d*cos(a),py=y+d*.45*sin(a)-(i%4*6+13)*4*u*(1-u);
+  if(i%2)star(px,py,5*(1-u),sun,a+u);
+  else at(px,py,()=>shape('M-2 2L-1 -3 3 -1 1 1Z','#996348',.72),1-u*.5,a+u*5)
+ }
+}
+// 火焰的轮廓、内焰与飞灰由同一时间驱动。热浪随火场持续时间减弱。
+function lick(x,y,h,t,lean=0){
+ const a=sin(9*t)*.2,b=sin(t*12+1)*.19;
+ at(x,y,()=>{
+  c.beginPath();c.moveTo(-5,0);
+  c.quadraticCurveTo(-9,-5,-4+b*9,-11);
+  c.lineTo(-3,-8);
+  c.bezierCurveTo(2,-13,-4+a*15,-14,a*23,-21);
+  c.quadraticCurveTo(6+a*11,-15,4,-9);
+  c.lineTo(7,-12+b*8);c.quadraticCurveTo(9,-1,3,1);c.closePath();
+  finish(vert(-21,22,'#ffb32a','#ff5e19','#cb2716'),'#972b18',.96);
+  path('M-3 0Q-6 -4 -2 -8L-1 -5Q2 -9 0 -14Q4 -11 3 -5L5 -7Q7 -2 2 0Z',honey);
+  path('M-2 0L1 -8 3 0Z','#fff8b6')
+ },h/21,lean)
+}
+function wildfire(z,p,time){
+ const age=(z.r===18?2.4:2)-z.time;
+ const grow=clamp(.24+age*3.4,0,1),r=z.r*grow;
+ const heat=clamp(z.time*2,0,1);
+ c.save();c.globalAlpha=.87*heat;
+ el(p.x,p.y,z.r,z.r,'#ea472623','#ff691c86',.8);
+ el(p.x,p.y,r,r*.65,mix(c.createRadialGradient(p.x,p.y,0,p.x,p.y,r),['#3c1e34','#922a18','#ff65188f']));
+ for(let j=0;j<7;j++){
+  const a=j*2.4+p.x*.15,v=time+j*5.2;
+  const x=p.x+r*.78*cos(a),y=p.y+r*.56*sin(a);
+  lick(x,y,(11+3*sin(v*8))*grow,v,.3*cos(a));
+  const k=(time*1.6+j*.11)%1;
+  el(x+sin(v*4)*4,y-24*k,1.3*(1-k),2*(1-k),sun)
+ }
+ c.restore()
+}
+function flySeed(m,u){
+ const a=project(m),b=project(m.target),low=m.ground,bomb=m.b===3;
+ const origin=a.y-(low?2:(inTrial||m.b?1.18:1.12)*(m.b===2?22:m.b===3?14:21)-5);
+ const height=low?6:Math.min(24,Math.max(3,origin-9));
+ const spot=k=>[a.x+(b.x-a.x)*k,origin+(b.y-5-origin)*k-4*height*k*(1-k)];
+ const [x,y]=spot(u),[X,Y]=spot(u+.01);
+ for(let i=8;i>0;i--){
+  const v=u-i*.063;if(v<0)continue;
+  const [tx,ty]=spot(v),r=(1-i/9)*(low?4:6);
+  el(tx,ty,r,r,'#e939167b');el(tx,ty,r*.65,r*.65,honey)
+ }
+ glow(x,y,15,'#ff9b14b8');
+ at(x,y,()=>{
+  if(bomb){
+   rim(0,0,5.4,5.4,'#60213a',1);
+   star(0,0,5,honey);star(-5,-4,4,sun,u*9)
+  }else if(m.b===2){
+   pair(()=>shape('M-5 0L-10 -9 -3 -7 2 -3 0 0Z',honey,.76));
+   path('M-8 0L-2 -3 6 0 -2 3Z',sun,scarlet,.81)
+  }else lick(4,0,17,u)
+ },low?.69:1,Math.atan2(Y-y,X-x)+(m.b===0?-pi/2:0))
+}
+function ember(x,y,t,k){
+ glow(x,y,12,'#ff54279c');
+ at(x,y,()=>{
+  shape('M-5 0L-3 -5 1 -7 5 -3 5 2 1 5 -4 3Z','#532038',1);
+  path('M-4 -1L1 -4 0 -1 4 -2 1 2 -3 2 -1 0Z',honey);
+  stroke(1,-5,4,-8,ink,1.7);star(4,-8,4+sin(t*18),sun,t*3)
+ },k)
+}
+function flameBreath(p,q,u,level){
+ const x=p.x,y=p.y-5,X=q.x,Y=q.y-7;
+ const d=Math.hypot(X-x,Y-y),power=(.77+level*.12);
+ const len=d*Math.min(1,.41+u*7),w=(5+level*1.6)*(1-.55*u);
+ at(x,y,()=>{
+  // 一团团喷出的火舌以不同速度向前卷动，连续锁定时焰柱逐层变宽。
+  const width=k=>(2+w*k)*(.92+.19*sin(16*k-u*27));
+  for(const [color,factor] of [['#b83826',1.14],['#ff5721',1],[honey,.71],[sun,.37]]){
+   c.beginPath();c.moveTo(0,0);
+   for(const side of [-1,1])for(let i=0;i<19;i++){
+    const k=side===1?1-i/18:i/18;
+    c.lineTo(k*len,side*width(k)*factor+sin(11*k-u*14)*k*2)
+   }
+   finish(color)
+  }
+  for(let i=0;i<9;i++){
+   const k=(i*.27+u*1.4)%1;
+   el(k*len,sin(i*3.8)*width(k),3*power,1.2,i%2?honey:sun,null,0,i)
+  }
+  glow(len,0,20*power,'#fff78cd6')
+ },1,Math.atan2(Y-y,X-x));
+ for(let j=-1;j<2;j++)lick(X+j*5,Y+3,(14+level*2)*(1-u*.6),u+j*.7,j*.42)
+}
+function emberBlast(p,u){
+ const x=p.x,y=p.y-5,v=1-(1-u)**3;
+ c.save();
+ el(x,p.y,38*v,24*v,'#ed431329','#ee5417',.7+2.6*(1-u));
+ el(x,p.y,36*v,22*v,null,'#ffe068',1.6);
+ // 花瓣状炸焰围绕释放火种的中心向外翻，后续引信可以在余烬上继续读到。
+ const r=.48+.53*sin(pi*u);
+ for(let i=0;i<8;i++){
+  const a=i*pi/4+.2+sin(i*4+p.x)*.22,yaw=a+.48*u;
+  const d=(10+4*(i%2))*v;
+  const tx=x+cos(yaw)*d,ty=y+sin(yaw)*d*.64-u*9;
+  if(u>.3)el(tx,ty-10*u,5*r,7*r,'#6e3c39aa');
+  lick(tx,ty,(23+6*sin(3.49*i+x))*r,u+a,a+pi/2+.24*u);
+  const dist=(23+i%4*6)*v;
+  const px=x+dist*cos(a),py=y+.61*dist*sin(a)-sin(pi*u)*(8+i%4*4);
+  el(px,py,2.4*(1-u),3.7*(1-u),i%2?scarlet:honey,null,0,yaw)
+ }
+ glow(x,y,25*r,'#ff8116');
+ for(let i=0;i<5;i++){
+  const a=i*1.257+u;
+  el(x+cos(a)*10*r,y+sin(a)*8*r-u*7,8*r,8*r,vert(y-18,24,'#ffb829','#ff5514','#9d2519'))
+ }
+ glow(x,y,19*r,'#fff06c');
+ el(x,y,11*(1-u),10*(1-u),'#ffe357');
+ star(x,y,22*(1-u)**2,white,u*.74);
+ star(x,y,16*(1-u)**2,sun,u+.72);
+ c.restore()
+}
+function drawRelays(s){
+ for(const m of s.relays){
+  const u=m.age/m.duration;
+  if(m.kind==='strike')callStorm(project(m),u,true);
+  else if(m.kind==='seed')flySeed(m,u);
+  else if(m.kind==='fuse'){
+   const p=project(m);
+   el(p.x,p.y,13-10*u,6-4*u,'#fb593646',sun,1.3);
+   ember(p.x,p.y-7,s.elapsed,1+u*.48)
+  }
+ }
+}
 function drawEffects(s){
- drawFlights(s);
+ drawFlights(s);drawRelays(s);
+ const crowded=s.fx.length>9&&s.fx.filter(a=>a.type==='emberBurst').length>4;
  for(const f of s.fx){
   if(f.life>f.max||f.type==='crater')continue;
   const p=project(f),q=project({x:f.u,y:f.v}),u=1-f.life/f.max;
   const r=f.size,col=f.color,mode=f.type;
-  const x=p.x,y=p.y-(mode==='tesla_charge'?73:f.sourceHeight),X=q.x,Y=q.y-7;
+  const x=p.x,y=p.y-f.sourceHeight,X=q.x,Y=q.y-7;
   const point=(v,arc=0)=>[x+(X-x)*v,y+(Y-y)*v-arc*sin(v*pi)];
   const [tx,ty]=point(u);
   const ray=(tint,w=2)=>{
@@ -2540,29 +2917,32 @@ function drawEffects(s){
     },Math.max(.1,d*.82),u*.59);
     break
    }
-   case 'tesla':shock('#f6b72d');break;
-   case 'tesla_chain':
-    shock('#21cfff',6,3.8);star(X,Y,7*(1-u),sun,u);break;
-   case 'tesla_charge':
-    at(X,Y-66,()=>{rim(-7,0,8,6,iron);rim(6,0,9,7,iron);rim(0,-5,9,8,'#515685')});
-    shock('#ffc22b',10,7);bolt(X,Y-22,1.25,white);break;
-   case 'tesla_emp':
-    wave(violet,r*u,3);wreath(8,r*u,()=>bolt(0,0,.68,azure));break;
-   case 'fire':{
-    const [a,b]=point(u,16);fireTongue(a,b,.65,scarlet,honey,Math.atan2(Y-y,X-x)-pi/2);break
+   case 'tesla':case 'tesla_chain':jumpArc(f,p,q,u);break;
+   case 'tesla_charge':callStorm(p,u,false);break;
+   case 'tesla_emp':{
+    const reach=r*(1-(1-u)**3);
+    wave('#8236d4',reach,3);wave('#efbaff',reach,1.3);wave(azure,reach*.72);
+    wreath(12,reach,()=>bolt(0,0,.62,azure));
+    break
    }
-   case 'fire_focus':
-    at(x,y,()=>{
-     const d=Math.hypot(X-x,Y-y),w=6+sin(u*13)*2;
-     path('M0 0L'+d+' '+(-w)+'l-6 '+w+' 6 '+w+'Z','#ff551acc');
-     stroke(0,0,d,0,sun,2.5);
-     for(let i=0;i<6;i++)el(d*(i+u)/6,sin(i*7)*3,3,1.9,honey)
-    },1,Math.atan2(Y-y,X-x));break;
-   case 'fire_ignite':
-    at(...point(u,23),()=>{pair(()=>path('M0 0L8 -6 6 1Z',honey,scarlet,1));el(0,0,2,4,sun)});break;
-   case 'fire_detonate':
-    at(...point(u,16),()=>{rim(0,0,5,5,iron);star(0,0,4,scarlet);star(4,-5,3,sun)});
-    el(X,Y,9,9,null,scarlet,1.8);break;
+   case 'fire_focus':flameBreath(p,q,u,r);break;
+   case 'flare':
+    wave(honey,r*(1-(1-u)**3),1.6,.6);
+    for(let i=-1;i<2;i++)lick(x+i*5,p.y+3,(21-7*Math.abs(i))*(1-u),u+i,i*.4);
+    break;
+   case 'emberLink':
+    if(crowded&&Math.hypot(X-x,Y-y)<16)break;
+    for(let i=0;i<5;i++){
+     const [a,b]=point(Math.min(1,u*2+.14*i),8);
+     el(a,b,3*(1-u),4*(1-u),i%2?honey:scarlet)
+    }
+    break;
+   case 'emberBurst':
+    if(crowded){
+     c.globalAlpha*=.78;
+     at(x,p.y,()=>emberBlast({x:0,y:0},u),.72)
+    }else emberBlast(p,u);
+    break;
    case 'wind':
     for(let j=0;j<3;j++)at(tx,ty,()=>path('M-10 -5Q8 -5 5 1Q3 5 0 1',null,j?white:jade,1.5),1,Math.atan2(Y-y,X-x)+(j-1)*.36);break;
    case 'wind_vortex':
@@ -2648,7 +3028,7 @@ function drawEffects(s){
 }
 // 火光最强的一瞬过去后，仍在云下的敌人显示血条。
 function cloudHealth(s){
- const blasts=s.fx.filter(a=>a.type==='mushroom'&&a.max-a.life>.32||
+ const blasts=s.fx.filter(a=>a.type==='tesla_charge'||a.type==='emberBurst'||a.type==='mushroom'&&a.max-a.life>.32||
   (a.type==='heavy'||a.type==='flak'||a.type==='shell')&&a.max-a.life>.22);
  if(!blasts.length)return;
  for(const e of s.mobs){
@@ -2744,9 +3124,17 @@ function bellLink(a,b){
  c.restore()
 }
 function drawZones(s){
+ // 只合并挤在同一点的火焰轮廓。各块地火仍有独立的寿命与伤害时钟。
+ const fires=[];
  for(const f of s.fx)if(f.type==='crater')drawCrater(f);
  for(const z of s.zones){
   const p=project(z);
+  if(z.kind==='flame'&&z.t.f===4){
+   if(!fires.some(a=>dist(a,z)<10&&a.time>.36)){
+    wildfire(z,p,s.elapsed);fires.push(z)
+   }
+   continue
+  }
   if(z.kind==='flame'&&z.t.f===1){firePit(z,p,s.elapsed);continue}
   if(z.to){
    const q=project(z.to),a=Math.atan2(q.y-p.y,q.x-p.x),d=dist(p,q);
@@ -2866,6 +3254,47 @@ function batterySounds(cues,now){
   if(has('glacier'))noise(440,1063,.56,.036,'triangle')
  }
 }
+let lastArc=-500,lastFlame=-500,lastThunder=-500;
+function elementSounds(cues,now){
+ // 同帧的电弧保留最高一跳的音高。地火每 0.4 秒的扣血不重复播放施法音。
+ if(cues.has('thunder')&&now-lastThunder>100){
+  lastThunder=now;
+  noise(196,42,.61,.098,'triangle');
+  gust(6200,620,.19,.15);gust(840,102,.95,.26);
+  noise(108,43,.77,.081,'sine',.083)
+ }else if(cues.has('charge')&&now-lastArc>90){
+  lastArc=now;noise(115,612,.35,.048,'triangle');
+  gust(1100,3300,.31,.05)
+ }
+ if(now-lastArc>35){
+  for(let i=6;i>=0;i--)if(cues.has('arc'+i)){
+   lastArc=now;
+   const f=565*1.117**i;
+   noise(f,f*.34,.102,.049,'triangle');noise(f*1.5,f*1.39,.12,.021);
+   gust(6500,1200,.084,.084);
+   break
+  }
+  if(cues.has('pulse')){
+   lastArc=now;
+   noise(610,89,.54,.055,'triangle');noise(904,166,.38,.032)
+  }
+ }
+ if(now-lastFlame<55)return;
+ if(cues.has('pop')){
+  lastFlame=now;
+  noise(190,48,.26,.091,'triangle');noise(79,35,.29,.056,'sine',.03);
+  gust(3700,180,.29,.142)
+ }else if(cues.has('breath')){
+  lastFlame=now;
+  noise(118,58,.51,.048,'triangle');gust(1950,204,.65,.163)
+ }else if(cues.has('cast')){
+  lastFlame=now;
+  noise(258,610,.24,.036,'triangle');gust(1260,4270,.23,.087)
+ }else if(cues.has('flare')){
+  lastFlame=now;
+  noise(420,109,.17,.041,'triangle');gust(3070,364,.35,.09)
+ }
+}
 function playCues(s){
  if(!sound||!s.cues?.length)return;
  const cues=new Set(s.cues),now=performance.now();
@@ -2880,6 +3309,7 @@ function playCues(s){
  else if(cues.has('pierce'))noise(1330,91,.31,.06,'triangle');
  else if(cues.has('hit')){noise(178,51,.34,.06);gust(1500,167,.29,.098)}
  batterySounds(cues,now);
+ elementSounds(cues,now);
  const bell=[...cues].find(key=>chimes[key]);
  if(bell&&now-lastChime>112){
   lastChime=now;
@@ -3062,7 +3492,7 @@ function rebuildSlots(){
 let rangeTest=null;
 function movingRange(s){
  const t=s.pads[0].t,missile=t.f===7;
- const rows=missile?(rangeTest.formation===1?[38,83]:[83]):[70];
+ const rows=s.trial.element?[rangeTest.formation?72.5:80]:missile?(rangeTest.formation===1?[38,83]:[83]):[70];
  // 远山与针叶林留出弹道的天空，近景的行军路与战斗坐标一致。
  c.fillStyle=vert(0,112,'#82b5ac','#f8df97','#a7b86c');c.fillRect(0,0,228,112);
  el(174,24,14,14,'#fff5b480');
@@ -3079,8 +3509,9 @@ function movingRange(s){
   if(i%3===0)path('M'+x+' '+y+'l-3 -3 3 2 2 -4 -1 5Z','#6276358f')
  }
  for(const y of rows){
-  const start=missile?41:-20;
-  for(const [w,col] of [[27,'#85673e'],[25,'#ca965a'],[22,'#e1ba7d']])stroke(start,y,248,y,col,w);
+  const start=s.trial.element?57:missile?41:-20;
+  const extra=s.trial.element&&rangeTest.formation?15:0;
+  for(const [w,col] of [[27,'#85673e'],[25,'#ca965a'],[22,'#e1ba7d']])stroke(start,y,248,y,col,w+extra);
   for(let i=0;i<35;i++)el(start+(i*47)%(248-start),y+sin(i*4.2)*8,1.35,.61,i%2?'#f8d698':'#c49860');
   for(let i=0;i<4;i++)at(61+50*i,y,()=>path('M-2 -3L3 0 -2 3 -1 0Z','#be8c59'))
  }
@@ -3099,7 +3530,10 @@ function paintRange(s){
   el(main.x,main.y,11,4,null,sun,1.2)
  }
  drawZones(s);
- if(s.trial.battery&&s.pads[1]){
+ if(s.trial.element&&s.pads[1]){
+  const a=s.pads[1].t;
+  towerArt(a,a.x,a.y+5,.96,a.angle,s.elapsed)
+ }else if(s.trial.battery&&s.pads[1]){
   const other=s.pads[1].t;
   towerArt(other,other.x,other.y+5,other.f===1?1.27:1.04,other.angle,s.elapsed)
  }else if(t.f===10){
@@ -3110,7 +3544,7 @@ function paintRange(s){
   stroke(t.x,t.y-17,link.x,link.y-10,stats(t).color,1.4);
   towerArt(link,link.x,link.y,.72,-2.36,s.elapsed)
  }
- towerArt(t,t.x,t.y+5,t.f===0?1.06:t.f===10?1.15:t.f===2?1.18:1.27,t.angle,s.elapsed);
+ towerArt(t,t.x,t.y+5,t.f===0?1.06:t.f===10?1.15:t.f===2||s.trial.element?1.18:1.27,t.angle,s.elapsed);
  for(const e of s.mobs)drawMob(e);
  blastShade(s,228,112);drawEffects(s);cloudHealth(s);c.restore()
 }
@@ -3135,7 +3569,16 @@ function drawStillRange(t,s){
 function trialReadout(s,d){
  const r=s.trial;
  txt('damage',r.total);
- if(r.battery){
+ if(r.element){
+  const storm=d.f===3;
+  txt('targets',r.touched.size+' 只');
+  txt('output',storm||d.b===1?r.primary:r.fire);
+  txt('specialHit',storm?(d.b===3?r.aid:d.b===2?r.strikes:r.jumps):d.b===3?r.pops:s.kills);
+  const lightning=d.b===3?(d.paired?'箭塔增伤 '+r.aid:'搭箭塔看增伤'):d.b===2?'落雷半径 26':!d.formation?'单个重甲靶':'跳距 56 · '+(d.formation===1?'缺口 57':'间距 25');
+  const note=storm?lightning:
+   (d.b===3?'连爆伤害 '+r.splash:d.b===1?'蓄火 '+s.pads[0].t.focus+' / 4':'地火 '+s.zones.length+' 处');
+  txt('summary',r.cost+' 金 · '+note+(storm||d.b===3?' · 击杀 '+s.kills:d.b===1?'':' · 主靶 '+r.primary))
+ }else if(r.battery){
   const shots=s.pads.find(p=>p.t.f===1)?.t.shots||0;
   txt('volleys',d.f===2&&!d.paired?r.primary:shots+' 发');
   if(d.f===1){
@@ -3211,8 +3654,8 @@ function showTrial(f,b,scroll=dialog.scrollTop,formation=f===1?1:2,across=true,p
   const change=button(name,'',()=>showTrial(f,b,scroll,i,across,paired));
   change.setAttribute('aria-pressed',String(i===formation));controls.append(change)
  });
- if(special===batteryTrial){
-  const ally=f===1?'冰塔':'炮塔';
+ if(special===batteryTrial||special===elementTrial){
+  const ally=special===elementTrial?'箭塔':f===1?'冰塔':'炮塔';
   const swap=button((paired?'− ':'＋ ')+ally,'swap',()=>showTrial(f,b,scroll,formation,across,!paired));
   swap.setAttribute('aria-pressed',String(paired));
   swap.title=(paired?'撤下':'添加')+'一级'+ally;
@@ -3229,6 +3672,8 @@ function showTrial(f,b,scroll=dialog.scrollTop,formation=f===1?1:2,across=true,p
  if(special){
   const metrics=f===1?[['开炮','volleys'],['爆炸','direct'],[['主靶','火海','破片','眩晕'][b],'sideHit']]:
    f===2?[['减速','slowSecs'],['冻结','freezes'],[paired?'开炮':'主靶','volleys']]:
+   f===3?[['触达','targets'],['主靶','output'],[b===3?'增伤':b===2?'落雷':'最长跳','specialHit']]:
+   f===4?[['触达','targets'],[b===1?'主靶':'地火','output'],[b===3?'引爆':'击杀','specialHit']]:
    f===7?[['飞行','flightTime'],['直击','direct'],['辐射','fieldHit']]:
    [['投入','budget'],['回响','echoHit'],['驻波','fieldHit']];
   metrics.push(['合计','damage']);
@@ -3241,7 +3686,7 @@ function showTrial(f,b,scroll=dialog.scrollTop,formation=f===1?1:2,across=true,p
   const t={...tower({x:0,y:0},f),lv:i?3:1,branch:i};
   const item=button(stats(t).name,'',()=>showTrial(f,i,scroll,formation,across,paired));
   item.prepend(badge(t));
-  if(special)item.append(boxEl('small','',(f===7?'一轮 ':special===batteryTrial?'5s ':'4.5s ')+compareTrial(f,i,formation,across,paired)));
+  if(special)item.append(boxEl('small','',(f===7?'一轮 ':special.steps===300?'5s ':'4.5s ')+compareTrial(f,i,formation,across,paired)));
   if(!f)item.append(boxEl('small','','6 轮 '+archerResult(i,formation).total));
   item.setAttribute('aria-pressed',String(i===b));tabs.append(item)
  }
@@ -3281,6 +3726,7 @@ function book(tab=0){
   for(const [name,text] of [
    ['守住城门','路标指向城门。城防降至零即失败。关卡名可切换地图、重试和查看本机星级。'],
    ['布置塔位','点 + 选塔。点塔可预览三个分支，先试射再决定。升到三级，选分支后确认进化。首波前出售全额退回，开战后返还 75%。'],
+   ['雷火试射','接力阵间距 25，断阵在第三只后留缺口。雷系用高血靶，火系用铁甲兽带低血菇仔。雷电最多跨 56，余烬爆炸半径 38。触达只算本塔命中的不同敌人，最长跳数不含首击。加箭塔可看雷殛领域为箭矢增加的伤害，或让箭塔提前引爆余烬。合计含搭档五秒实扣血量。'],
    ['炮冰试射','选疾行、纵队或重甲，点加号加入一级搭档。卡片为全组 5 秒实测总伤害。冻结按次数记录，眩晕与减速按敌人累计秒数，冻结或眩晕期间暂停统计减速。对比单炮与配合时的开火次数，还要看总价。'],
    ['导弹试射','移动靶承受一轮齐射，比较分裂、爆炸和精准命中。飞行按首末弹的实际步数计时，位移为首弹命中时主靶走过的距离。合计只算扣除的生命，过量部分记为溢出。'],
    ['共鸣试射','选择塔数后，点沿路或跨路切换站位。邻塔均为一级，参与攻击。卡片显示整组塔在 4.5 秒内的总伤害，回响和驻波都计入合计。减速时间按每只敌人累加。'],
@@ -3544,7 +3990,7 @@ function frame(now){
    }else end();
   }else if(game.hp!==life)noise(190,60,.32,.065,'triangle');
   else if(game.kills!==count&&now-lastNoise>130){noise(350,135,.13,.025);lastNoise=now}
-  else if(game.fx.at(-1)&&game.fx.at(-1)!==first&&now-lastNoise>175){noise(150,53,.13,.028,'triangle');lastNoise=now}
+  else if(!game.cues.length&&game.fx.at(-1)&&game.fx.at(-1)!==first&&now-lastNoise>175){noise(150,53,.13,.028,'triangle');lastNoise=now}
   if(money!==game.gold||life!==game.hp||cool!==ceilCD()||game.phase!=='active'||count!==game.kills)hud();
  }
  if(running||(!reduceMotion.matches&&!dialog.open&&slot<0&&!aim))sky+=dt*(running?speed:1);

@@ -11,9 +11,9 @@ new Function(script);
 const boundary = script.indexOf('// 画布基于固定世界单位');
 assert.ok(boundary > 0, '找不到纯战斗逻辑边界');
 const api = new Function(script.slice(0, boundary) +
-    ';return {FAMILIES,MAPS,FOES,STEP,plan,fresh,tower,stats,makeMob,begin,shoot,sweep,tick,orderSkill,transact,wound,advanceFlights,curve,growthCost,waveGroups,practice,archerResult,compareTrial,trialSteps};')();
+    ';return {FAMILIES,MAPS,FOES,STEP,plan,fresh,tower,stats,makeMob,begin,shoot,sweep,tick,orderSkill,transact,wound,advanceRelays,advanceFlights,curve,growthCost,waveGroups,practice,archerResult,compareTrial,trialSteps};')();
 const {FAMILIES, MAPS, FOES, STEP, plan, fresh, tower, stats, makeMob, begin, shoot, sweep, tick,
-    orderSkill, transact, wound, advanceFlights, curve, growthCost, waveGroups, practice, archerResult, compareTrial, trialSteps} = api;
+    orderSkill, transact, wound, advanceRelays, advanceFlights, curve, growthCost, waveGroups, practice, archerResult, compareTrial, trialSteps} = api;
 let checks = 0;
 function eq(actual, expected, message) {
     assert.deepEqual(actual, expected, message);
@@ -77,6 +77,9 @@ for (const d of FAMILIES) {
             for (let frame = 0; frame < 80; frame++) advanceFlights(s, STEP);
             eq(s.flights.length, 0);
         }
+        // 固定靶先等本轮电弧、雷击和火种走完，再单独对照首步区域伤害。
+        for (let i = 0; i < 80 && s.relays.length; i++) advanceRelays(s, STEP);
+        eq(s.relays.length, 0);
         sweep(s, STEP);
         eq(s.mobs.map(e => 2000 - e.hp).join('/'), firstVolley[d.key].split(' ')[branch], stats(t).key);
     }
@@ -188,7 +191,8 @@ for (const d of FAMILIES) {
     eq(growthCost(t), 0);
     for (let b = 0; b < 4; b++) for (let form = 0; form < 3; form++) {
         const sample = practice(d.i, b, form);
-        eq(sample.mobs.length, [1,2].includes(d.i) ? [1,4,1][form] : d.i === 10 ? 5 : d.i === 7 ? [1, 5, 5][form] : [1, 3, 5][form]);
+        eq(sample.mobs.length, [1,2].includes(d.i) ? [1,4,1][form] :
+            [3,4].includes(d.i) ? [1,7,7][form] : d.i === 10 ? 5 : d.i === 7 ? [1, 5, 5][form] : [1, 3, 5][form]);
         for (let j = 0; j < 210; j++) tick(sample);
         eq([sample.hp, sample.breaches], [12, []]);
         if (d.i === 0) eq([sample.pads[0].t.shots, sample.flights.length, sample.mobs.length], [6, 0, [1, 3, 5][form]]);
@@ -367,6 +371,114 @@ for (const boss of [false,true]) {
     eq(s.fx.filter(a => a.type === 'shatter').length, 1);
 }
 
+// 雷火试射。每行按塔系、一级箭塔、阵形列出五秒内四种形态的总扣血与本塔命中人数。
+for (const [f, pair, form, damage, reached] of [
+    [3, 0, 0, [129,576,980,304], [1,1,1,1]],
+    [3, 0, 1, [396,2040,1960,912], [3,3,2,3]],
+    [3, 0, 2, [396,6216,1960,912], [3,7,2,3]],
+    [3, 1, 0, [168,615,1019,403], [1,1,1,1]],
+    [3, 1, 1, [572,2216,2136,1176], [3,3,2,3]],
+    [3, 1, 2, [572,6392,2136,1176], [3,7,2,3]],
+    [4, 0, 0, [256,1092,288,1000], [1,1,1,1]],
+    [4, 0, 1, [299,749,588,945], [1,2,3,3]],
+    [4, 0, 2, [299,749,738,1545], [1,2,4,7]],
+    [4, 1, 0, [295,1131,327,1039], [1,1,1,1]],
+    [4, 1, 1, [403,795,692,945], [1,2,3,3]],
+    [4, 1, 2, [403,795,842,1545], [1,2,4,7]],
+]) {
+    const paired = Boolean(pair);
+    for (let b = 0; b < 4; b++) {
+        const s = practice(f, b, form, true, paired), original = s.mobs.slice();
+        eq(trialSteps(f, b), 300);
+        eq(s.trial.cost, (f === 3 ? (b ? 600 : 135) : (b ? 485 : 110)) + pair*80);
+        for (let i = 0; i < 300; i++) tick(s);
+        const loss = original.reduce((sum, e) => sum + e.max - e.hp, 0);
+        eq([loss, s.trial.total, compareTrial(f,b,form,true,paired)], Array(3).fill(damage[b]));
+        eq([s.trial.touched.size, s.relays.length], [reached[b], 0]);
+        if (f === 3 && b === 3) eq(s.trial.aid, pair * (form ? 88 : 60));
+        if (f === 4 && b === 3) eq([s.trial.pops, s.trial.splash], [[0,0],[3,300],[7,900]][form]);
+    }
+}
+
+// 电弧沿 25 间距的七只怪逐跳推进。上一目标死亡后也能传导，每只至多受击一次。
+{
+    const s = practice(3, 1, 2), targets = s.mobs.slice();
+    const loss = [144,170,196,222,248,274,300];
+    for (let step = 1; step <= 60; step++) {
+        tick(s);
+        const hit = loss.map((n, i) => step >= 29+4*i ? n : 0);
+        eq(targets.map(e => e.max-e.hp), hit);
+    }
+    eq([s.trial.jumps, s.trial.total, s.relays.length], [6,1554,0]);
+}
+for (const gap of [56,56.01]) {
+    const s = practice(3, 1, 2);
+    const [a,b] = s.mobs;
+    s.mobs = [a,b];
+    a.hp = 1;
+    shoot(s,s.pads[0].t);
+    b.x = a.x + gap;
+    b.y = a.y;
+    for (let i = 0; i < 4; i++) advanceRelays(s,STEP);
+    eq([a.hp, b.max-b.hp], [0,gap === 56 ? 170 : 0]);
+}
+
+// 天雷裁决锁定地面，目标被移出半径、在落点内换人或被击杀都不改变雷击坐标。
+for (const offset of [26,26.01]) {
+    const s = practice(3, 2, 2), [a,b] = s.mobs;
+    s.mobs = [a,b];
+    const x = a.x, y = a.y;
+    shoot(s,s.pads[0].t);
+    a.x += offset;
+    b.x = x;
+    b.y = y;
+    for (let i = 0; i < 22; i++) advanceRelays(s,STEP);
+    eq([a.hp,b.hp,s.trial.strikes], [2400,2400,0]);
+    advanceRelays(s,STEP);
+    eq([a.hp,b.hp,s.trial.strikes], [offset === 26 ? 1910 : 2400,1910,1]);
+    eq(s.fx.map(o => [o.type,o.x,o.y]), [['tesla_charge',x,y]]);
+}
+
+// 地火依次落地，尚在飞行的火种不能提前扣血，射程外的最后三只不生火。
+{
+    const s = practice(4, 2, 2);
+    for (let i = 1; i <= 63; i++) {
+        tick(s);
+        const count = [42,51,56,63].filter(n => n <= i).length;
+        eq([s.zones.length, s.trial.fire], [count,24*count]);
+    }
+    eq(s.mobs.map(e => e.max-e.hp), [24,24,24,24,0,0,0]);
+}
+
+// 爆炸来自携带火种的敌人，死亡后九步才结算。最后一枚引信引爆前不得提前过波。
+for (const paired of [false,true]) {
+    const s = practice(4, 3, 2, true, paired), first = paired ? 213 : 222;
+    const steps = [];
+    for (let i = 1; i <= first + 54; i++) {
+        const prev = s.trial.pops;
+        tick(s);
+        if (prev !== s.trial.pops) steps.push(i);
+        if (i === first-1) eq([s.kills, s.trial.splash], [1,0]);
+        if (i === first+53) eq([s.phase, s.mobs.length, s.relays.length], ['active',0,1]);
+    }
+    eq(steps, Array.from({length:7}, (_,i) => first+i*9));
+    eq([s.phase, s.kills, s.trial.splash, s.trial.total], ['ready',7,900,1545]);
+}
+for (const gap of [38,38.01]) {
+    const s = practice(4,3,2,true,true), [a,b] = s.mobs;
+    const fire = s.pads[0].t, archer = s.pads[1].t;
+    s.mobs = [a,b];
+    shoot(s,fire);
+    for (let i = 0; i < 13; i++) advanceRelays(s,STEP);
+    eq(a.burn,156);
+    wound(s,a,1000,archer);
+    wound(s,a,1000,archer);
+    b.x = a.x + gap;
+    b.y = a.y;
+    for (let i = 0; i < 9; i++) advanceRelays(s,STEP);
+    eq([s.trial.pops, archer.kills, fire.kills, b.hp], [1,1,gap === 38 ? 1 : 0,gap === 38 ? 0 : 150]);
+}
+
 // 同位置换成铁甲兽，验证穿透无视物理减伤，普通箭矢逐次取整。
 for (const b of [1, 2, 3]) {
     const s = practice(0, b, 0);
@@ -438,6 +550,6 @@ eq(campaign(0, false), ['won', 8, 12, 491]);
 eq(campaign(0, true), ['won', 8, 12, 491]);
 eq(campaign(1, true), ['won', 9, 12, 662]);
 eq(campaign(2, false), ['lost', 10, 0, 1375]);
-eq(campaign(2, true), ['won', 10, 11, 649]);
+eq(campaign(2, true), ['won', 10, 12, 655]);
 eq(campaign(2, true, 2), ['won', 10, 12, 765]);
 console.log('蝴蝶谷逻辑回归通过，共 ' + checks + ' 项断言。');
