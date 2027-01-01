@@ -5,7 +5,6 @@ author_profile: false
 classes: wide
 title: "飞机大战小游戏"
 ---
-{% assign base_path = site.baseurl %}
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
@@ -16,11 +15,15 @@ title: "飞机大战小游戏"
         * { box-sizing: border-box; }
         :root {
             color-scheme: dark;
-            --sky: #83d8ff;
-            --muted: #9eb4d1;
-            --edge: #355789;
-            --panel: #0c1932;
-            --mono: Consolas, "SFMono-Regular", monospace;
+            --base:#101316; --panel:#171d20; --button:#1b2226; --edge:#414c50;
+            --line:#313a3e; --sky:#b7d1d3; --white:#e3e7e5; --muted:#a1abae;
+            --signal:#ccab80; --inverse:#0e1518; --warn:#df997b; --fade:#0b0f12ed;
+            --mono:"Consolas","SFMono-Regular",monospace;
+        }
+        :root[data-display="radar"] {
+            --base:#09120f; --panel:#101d17; --button:#10251c; --edge:#405f4c; --line:#293e32;
+            --sky:#a5d7b6; --white:#c2dfc9; --muted:#8bb198; --signal:#d0ba89; --inverse:#0d1e12;
+            --warn:#ddba81; --fade:#08110ef2;
         }
         body {
             margin: 0;
@@ -29,30 +32,21 @@ title: "飞机大战小游戏"
             overflow: hidden;
             padding: max(8px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right))
                      max(8px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
-            background: radial-gradient(ellipse at 50% 34%, #142955, #070e24 55%, #030614);
-            color: #eef6ff;
+            background: var(--base); color: var(--white);
             font: 14px/1.5 "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
             user-select: none;
             -webkit-user-select: none;
             -webkit-tap-highlight-color: transparent;
         }
-        body::before {
-            content: "";
-            position: fixed; inset: 0; pointer-events: none;
-            background:
-                radial-gradient(circle at 23% 36%, #90b4ff73 0.8px, transparent 1.4px) 0 0/193px 137px,
-                radial-gradient(circle at 53% 81%, #698ac759 0.7px, transparent 1.2px) 0 0/97px 149px,
-                radial-gradient(circle at 77% 55%, #b1dbff59 1px, transparent 1.6px) 0 0/289px 229px;
-        }
         button {
             display: inline-flex; align-items: center; justify-content: center; gap: 7px;
             padding: 0 13px; min-height: 42px; border: 1px solid var(--edge);
-            border-radius: 9px; background: #14284a; color: #e7f4ff;
-            font: inherit; font-weight: 600; cursor: pointer; touch-action: manipulation;
+            border-radius: 3px; background: var(--button); color: var(--white);
+            font: inherit; font-weight: 500; cursor: pointer; touch-action: manipulation;
         }
-        button:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+        button:focus-visible { outline: 2px solid var(--signal); outline-offset: 3px; }
         @media (hover: hover) {
-            button:hover { border-color: var(--sky); background-color: #1d3764; }
+            button:hover, .rack-gun:hover { border-color: var(--sky); background: color-mix(in srgb,var(--panel),var(--sky) 11%); }
         }
         button:active { transform: translateY(1px); }
         svg { display: block; flex-shrink: 0; }
@@ -65,46 +59,43 @@ title: "飞机大战小游戏"
         #gameInfo { display: grid; align-content: start; gap: 10px; height: 110px; }
         .head, .actions, .status, .mission, .brand, .level, #lives { display: flex; align-items: center; }
         .head, .mission { justify-content: space-between; }
-        .brand { margin: 0; gap: 9px; font-size: 22px; letter-spacing: 2px; font-weight: 800; }
-        .brand svg { width: 30px; height: 32px; filter: drop-shadow(0 1px 5px #5cabff55); }
+        .brand { margin: 0; gap: 9px; font-size: 22px; letter-spacing: .14em; font-weight: 550; }
+        .brand svg { width: 24px; height: 32px; }
         .actions { gap: 8px; }
         .actions button { padding: 0 10px; }
         #pauseBtn { width: 44px; color: var(--sky); }
-        .status { gap: 14px; font: bold 15px var(--mono); }
-        #lives { gap: 3px; }
-        .heart {
-            display: block; width: 18px; height: 18px;
-            background: url("{{ base_path }}/images/heart.png") center/contain no-repeat;
-        }
+        .status { gap: 14px; font: 500 15px var(--mono); }
+        #lives { gap: 4px; transform: skew(-12deg); margin-left: 2px; }
+        .heart { width: 14px; height: 10px; background: var(--sky); }
         .heart.empty { opacity: .24; }
         .heart.half { mask-image: linear-gradient(to right, black 50%, #0004 50%); }
-        .level { flex: 1; gap: 10px; color: var(--sky); white-space: nowrap; }
-        #xpBarWrap, #bossTrack { flex: 1; height: 6px; background: #263c61; border-radius: 2px; overflow: hidden; }
+        .level { flex: 1; gap: 10px; white-space: nowrap; }
+        #xpBarWrap, #bossTrack { flex: 1; height: 4px; background: var(--line); overflow: hidden; }
         #xpBar { height: 100%; width: 0; background: var(--sky); }
         #time { font-variant-numeric: tabular-nums; }
         .mission { gap: 12px; color: var(--muted); font-size: 13px; }
-        .mission b { font: bold 15px var(--mono); color: #fff; }
-        #bossTrack { height: 7px; background: #462338; }
-        #bossBar { height: 100%; background: #ff607b; }
-        #bossText { font: bold 14px var(--mono); color: #ff95a9; }
+        .mission b { font: 500 15px var(--mono); color: var(--white); }
+        #bossBar { height: 100%; background: var(--warn); }
+        #bossText { font: bold 14px var(--mono); color: var(--warn); }
         #field {
             position: relative; aspect-ratio: 2/3; min-width: 0; width: 100%; align-self: center;
-            background: #0a0a2a; border-radius: 6px;
-            box-shadow: 0 0 0 1px #5585c6, 0 0 0 5px #142544, 0 12px 50px #010519aa;
+            background: var(--base);
+            box-shadow: 0 0 0 1px var(--edge), 0 0 0 5px var(--base), 0 0 0 6px var(--line);
         }
-        #gameCanvas { display: block; width: 100%; height: 100%; border-radius: inherit; touch-action: none; }
-        #field::after {
-            content: ""; pointer-events: none; position: absolute; inset: -2px;
-            --corner: linear-gradient(var(--sky),var(--sky));
+        #gameCanvas { display: block; width: 100%; height: 100%; touch-action: none; }
+        #field::before, #field::after {
+            content: ""; pointer-events: none; position: absolute; inset: -6px;
+            --corner: linear-gradient(var(--muted),var(--muted));
             background: var(--corner) left top, var(--corner) left bottom,
                         var(--corner) right top, var(--corner) right bottom;
-            background-repeat: no-repeat; background-size: 20px 3px;
+            background-repeat: no-repeat; background-size: 15px 1px;
         }
+        #field::before { background-size: 1px 15px; }
         .help {
             height: 38px; display: flex; justify-content: center; align-items: end;
             gap: 14px; color: var(--muted); font-size: 12px; white-space: nowrap;
         }
-        kbd { border: 1px solid #324c72; border-radius: 4px; padding: 1px 4px; color: #d3e6ff; font: 12px var(--mono); }
+        kbd { border: 1px solid var(--line); border-radius: 2px; padding: 1px 4px; color: var(--white); font: 12px var(--mono); }
         .touch { display: none; }
         @media (pointer: coarse) {
             .keyboard { display: none; }
@@ -115,7 +106,7 @@ title: "飞机大战小游戏"
             #gameInfo { height: 98px; gap: 6px; }
             .help { height: 30px; gap: 7px; }
             .status { gap: 8px; font-size: 14px; }
-            .heart { width: 15px; height: 15px; }
+            .heart { width: 12px; }
             .brand { font-size: 18px; gap: 5px; }
         }
         @media (orientation: landscape) and (max-height: 640px) {
@@ -136,7 +127,7 @@ title: "飞机大战小游戏"
                 .brand { font-size: 16px; }
                 .help { display: none; }
                 #gameInfo { grid-row: 1/3; align-self: center; gap: 10px; padding-bottom: 0; }
-                .heart { width: 13px; height: 13px; }
+                .heart { width: 11px; }
                 .mission { font-size: 12px; }
             }
         }
@@ -147,34 +138,33 @@ title: "飞机大战小游戏"
             overflow-y: auto; overscroll-behavior: contain;
             padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
                      max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
-            background: #02071bcb; backdrop-filter: blur(4px);
+            background: var(--fade); backdrop-filter: blur(4px);
         }
         .sheet {
             margin: auto; width: min(100%, 340px); padding: 24px;
-            background: linear-gradient(155deg,#152b50,#091328 70%);
-            border: 1px solid #4571ae; border-radius: 16px; text-align: center;
+            background: var(--panel);
+            border: 1px solid var(--edge); border-radius: 3px; text-align: center;
             box-shadow: 0 18px 80px #0008;
         }
         .sheet h2 { margin: 0; font-size: 26px; letter-spacing: 3px; }
         .summary { display: flex; justify-content: space-evenly; margin: 18px 0; color: var(--muted); font-size: 13px; }
-        .summary b { display: block; font: bold 22px var(--mono); color: white; }
+        .summary b { display: block; font: 500 22px var(--mono); color: var(--white); }
         .sheet .actions button { flex: 1; min-height: 46px; }
-        #continueBtn { background: var(--sky); border-color: transparent; color: #04132b; }
+        #continueBtn { background: var(--sky); border-color: transparent; color: var(--inverse); }
         #lastModified, #breakHint, #debug { font-size: 12px; color: var(--muted); margin-top: 12px; }
-        #breakHint { color: #c1d9ff; }
         #debug { position: fixed; bottom: 3px; left: 3px; pointer-events: none; }
-        .upgrade-title { margin: auto 0 16px; font-size: 21px; font-weight: 700; }
+        .upgrade-title { margin: auto 0 16px; font-size: 21px; font-weight: 550; }
         .upgrade-cards {
             display: grid; width: min(100%, 618px); gap: 12px;
             grid-template-columns: repeat(3, 1fr);
         }
         .upgrade-card {
             display: grid; justify-items: center; align-content: start; gap: 10px;
-            background: var(--panel); padding: 18px 10px; border-radius: 12px;
+            background: var(--panel); padding: 18px 10px; border-radius: 3px;
         }
         .uc-icon { font-size: 32px; line-height: 1.25; }
         .uc-name { font-size: 16px; }
-        .uc-desc { font-size: 13px; font-weight: normal; color: #c0d3eb; }
+        .uc-desc { font-size: 13px; font-weight: normal; color: var(--muted); }
         .uc-type { font-size: 12px; color: var(--sky); grid-row: 1; }
         @media (max-width: 540px) and (min-height: 421px), (max-width: 459px) {
             .upgrade-cards { grid-template-columns: 1fr; max-width: 360px; gap: 10px; }
@@ -188,47 +178,75 @@ title: "飞机大战小游戏"
         }
         @media (max-height: 420px) {
             .sheet { padding: 12px; }
-            .summary { margin: 10px 0; }
             .upgrade-title { margin-bottom: 8px; font-size: 18px; }
             .upgrade-card { gap: 4px; padding: 8px; }
             .upgrade-cards { gap: 8px; }
             .uc-name { font-size: 14px; }
             .uc-desc { font-size: 12px; }
         }
-        #codexPanel { background: #050c20f5; overflow: hidden; padding-bottom: 0; }
+        #breakPanel { background: color-mix(in srgb, var(--base) 53%, transparent); backdrop-filter: none; }
+        #breakTitle { font-weight: 550; }
+        #displayModes { min-width: 0; padding: 0; margin: 0 0 22px; border: 0; border-top: 1px solid var(--line); }
+        #displayModes legend { color: var(--muted); font-size: 13px; padding: 0 10px; margin: 0 auto 10px; }
+        .modes { display: flex; gap: 8px; }
+        .modes label { position: relative; flex: 1; cursor: pointer; touch-action: manipulation; }
+        .modes input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+        .modes span {
+            display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px;
+            border: 1px solid var(--edge); border-radius: 3px; color: var(--muted);
+        }
+        .modes svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.4; }
+        .modes :checked + span {
+            color: var(--sky); border-color: currentColor; background: var(--button);
+            box-shadow: inset 0 -2px currentColor;
+        }
+        .modes :focus-visible + span { outline: 2px solid var(--signal); outline-offset: 2px; }
+        #modeNote { font-size: 12px; color: var(--signal); margin-top: 6px; }
+        @media (max-height: 420px) {
+            #breakPanel { padding-block: 6px; }
+            .sheet h2 { font-size: 20px; }
+            .summary { margin: 6px 0; }
+            .summary b { font-size: 18px; }
+            #displayModes { margin-bottom: 10px; }
+            #displayModes legend { margin-bottom: 4px; }
+            .sheet .actions button, .modes span { min-height: 36px; }
+            #lastModified, #breakHint, #modeNote { margin-top: 4px; }
+        }
+        #codexPanel { overflow: hidden; padding-bottom: 0; }
         .codex-header {
             flex-shrink: 0; display: flex; justify-content: space-between; align-items: center;
             width: min(100%, 680px); padding-bottom: 12px; border-bottom: 1px solid var(--edge);
         }
-        .codex-title { font-size: 21px; font-weight: bold; color: var(--sky); }
+        .codex-title { font-size: 21px; font-weight: 550; }
         .codex-body {
             width: min(100%, 680px); min-height: 0; overflow-y: auto;
             padding: 16px 0 max(16px, env(safe-area-inset-bottom)); touch-action: pan-y;
         }
         .codex-section { margin-bottom: 24px; }
         .codex-section h3 {
-            color: #4a90e2; border-bottom: 1px solid rgba(74, 144, 226, 0.3);
+            color: var(--sky); border-bottom: 1px solid var(--line);
             padding-bottom: 6px; margin: 0 0 12px; font-size: 16px;
         }
-        .codex-empty { color: rgba(255, 255, 255, 0.4); font-size: 13px; font-style: italic; }
+        .codex-empty { color: var(--muted); font-size: 13px; font-style: italic; }
         .codex-item {
             display: flex; align-items: flex-start; gap: 12px;
-            padding: 10px 12px; background: rgba(74, 144, 226, 0.08);
-            border: 1px solid rgba(74, 144, 226, 0.25); border-radius: 8px;
+            padding: 10px 12px; background: var(--panel);
+            border: 1px solid var(--edge); border-radius: 3px;
             margin-bottom: 8px;
         }
         .codex-icon { font-size: 26px; line-height: 1.2; }
         .codex-info { flex: 1; }
-        .codex-name { font-size: 15px; font-weight: bold; }
-        .codex-lv { font-size: 12px; color: #4a90e2; margin-left: 8px; }
-        .codex-desc { font-size: 12px; color: rgba(255, 255, 255, 0.75); margin-top: 3px; }
-        .codex-mods { font-size: 11px; color: rgba(255, 255, 255, 0.6); margin-top: 4px; }
-        .codex-mods .acc { color: #6f6; }
-        .codex-mods .rej { color: #f66; text-decoration: line-through; }
+        .codex-name { font-size: 15px; font-weight: 550; }
+        .codex-lv { font-size: 12px; color: var(--sky); margin-left: 8px; }
+        .codex-desc { font-size: 12px; color: var(--muted); margin-top: 3px; }
+        .codex-mods { font-size: 12px; color: var(--muted); margin-top: 4px; }
+        .codex-mods .acc { color: var(--sky); }
+        .codex-mods .rej { color: var(--warn); text-decoration: line-through; }
         .uc-icon svg { width: 64px; height: 42px; }
-        .evolve-card, .try-heavy, .trial-link { border-color: #9e88ee; color: #e2d9ff; background: #281f50; }
+        .upgrade-card.evolve-card { border-color: var(--signal); }
+        .evolve-card .uc-type, .evolve-card .gun-icon { color: var(--signal); }
         .choice-tools { margin: 14px auto auto; width: min(100%, 618px); text-align: center; }
-        .priority { font-size: 13px; color: #bed0ea; }
+        .priority { font-size: 13px; color: var(--muted); }
         .choice-actions, .priority-row, .trial-actions, .trial-tabs, .range-top, .range-option {
             display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
         }
@@ -237,66 +255,62 @@ title: "飞机大战小游戏"
         .choice-actions { margin-top: 12px; }
         .choice-tools button, #trialPanel button { min-height: 38px; padding: 0 11px; font-size: 13px; }
         .priority button:disabled { opacity: .58; cursor: default; }
-        button[aria-pressed=true] { border-color: var(--sky); background: #153f63; color: #bbedff; }
-        .priority button[aria-pressed=true]::before { content: '★'; color: #ffe192; }
+        button[aria-pressed=true] { border-color: var(--sky); background: color-mix(in srgb,var(--panel),var(--sky) 11%); }
+        .priority button[aria-pressed=true]::before { content: '★'; color: var(--signal); }
         .trial-link { flex: 1; min-height: 40px; }
         .book-lead { display: flex; align-items: center; gap: 12px; margin: 0 0 14px; }
-        .book-lead b { color: #ddd1ff; }
+        .book-lead b { color: var(--white); }
         .book-lead small { display: block; color: var(--muted); margin-top: 2px; }
-        .codex-name .codex-lv, .codex-section h3 { color: var(--sky); }
-        .codex-section .codex-mods { color: #b0bfd8; font-size: 12px; }
-        .codex-mods .acc { color: #90e8c5; }
-        .codex-mods .rej { color: #fca6b7; }
 
-        /* 重炮靶场 */
-        #trialPanel { z-index: 3; background: #03081bf5; touch-action: pan-y; }
+        /* 武器试射 */
+        #trialPanel { z-index: 3; background: var(--fade); touch-action: pan-y; }
         .lab {
             width: min(100%, 790px); margin: auto;
-            padding: 22px; background: linear-gradient(135deg,#102443,#11162e);
-            border: 1px solid #405786; border-radius: 18px; box-shadow: 0 22px 65px #0006;
+            padding: 22px; background: var(--panel);
+            border: 1px solid var(--edge); border-radius: 3px; box-shadow: 0 22px 65px #0006;
         }
         .range-top { justify-content: space-between; padding-bottom: 14px; }
         .range-top h2 { font-size: 22px; margin: 0; letter-spacing: 1px; }
         #rangeWeapon {
-            padding: 5px 6px; border: 1px solid #416493; border-radius: 7px;
-            color: #ebf7ff; background: #102847; cursor: pointer;
-            font-family: inherit; font-size: 16px; font-weight: 700;
+            padding: 5px 6px; border: 1px solid var(--edge); border-radius: 3px;
+            color: var(--white); background: var(--button); cursor: pointer;
+            font-family: inherit; font-size: 16px; font-weight: 550;
         }
         .range-grid { display: grid; grid-template-columns: minmax(0, 1.18fr) minmax(266px, 1fr); gap: 20px; }
         .trial-view { min-width: 0; }
         #rangeCanvas {
             display: block; width: 100%; height: auto; aspect-ratio: 400/318;
-            background: #050d22; box-shadow: 0 0 0 1px #364d77; border-radius: 10px;
+            background: var(--base); box-shadow: 0 0 0 1px var(--line); border-radius: 3px;
         }
         .trial-tabs { flex-wrap: nowrap; gap: 6px; margin-bottom: 10px; }
         .trial-tabs button { flex: 1; white-space: nowrap; }
         #trialPanel #replay { flex: none; }
         .lab-info { display: flex; flex-direction: column; min-width: 0; gap: 12px; }
-        .range-copy { color: #c3d4ed; font-size: 13px; line-height: 1.6; }
-        .range-copy strong { color: #f1e7ff; display: block; margin-bottom: 5px; font-size: 17px; }
-        .range-option { justify-content: space-between; color: #c9ddf9; }
+        .range-copy { color: var(--muted); font-size: 13px; line-height: 1.6; }
+        .range-copy strong { color: var(--white); display: block; margin-bottom: 5px; font-size: 17px; }
+        .range-option { justify-content: space-between; color: var(--muted); }
         .range-option select {
-            color: #e3edff; background: #132846; border: 1px solid #375783; border-radius: 8px;
+            color: var(--white); background: var(--button); border: 1px solid var(--edge); border-radius: 3px;
             padding: 5px 8px; min-height: 34px; font: inherit; cursor: pointer;
         }
-        .range-option small { color: #ceb9ff; margin-left: 6px; }
+        .range-option small { color: var(--sky); margin-left: 6px; }
         .range-option .ranks { display: flex; gap: 4px; }
         #trialPanel .ranks button { padding: 0; width: 34px; min-height: 34px; }
         .lab-config { display: grid; gap: 8px; }
-        .lab-rule { color: #cdbdff; font-size: 13px; }
-        .readout { font-size: 13px; background: #08142b; padding: 10px 12px; border-radius: 10px; }
+        .lab-rule { color: var(--sky); font-size: 13px; }
+        .readout { font-size: 13px; background: var(--base); padding: 10px 12px; border-radius: 3px; }
         .readout div { display: grid; grid-template-columns: 1.4fr 1fr 1fr; text-align: right; gap: 6px; padding: 3px 0; }
-        .readout span:first-child { text-align: left; color: #c9daf0; }
-        .readout span:nth-child(2) { color: #ffcd87; }
-        .readout span:nth-child(3) { color: #d3bfff; }
+        .readout span:first-child { text-align: left; color: var(--muted); }
+        .readout span:nth-child(2) { color: var(--signal); }
+        .readout span:nth-child(3) { color: var(--sky); }
         .readout b { font: bold 15px var(--mono); }
         .trial-actions { margin-top: auto; justify-content: space-between; }
-        #trialPanel #commitHeavy { min-height: 44px; flex: 1; background: #c1aaff; color: #190e3c; border-color: #ddceff; font-size: 15px; }
-        #trialPanel #commitHeavy:hover { background: #ddceff; }
+        #trialPanel #commitHeavy { min-height: 44px; flex: 1; background: var(--sky); color: var(--inverse); border-color: var(--sky); font-size: 15px; }
+        #continueBtn:hover, #trialPanel #commitHeavy:hover { background: var(--white); }
         .range-caption { color: var(--muted); font-size: 12px; text-align: center; margin: 10px 0 0; }
         @media (max-width: 610px) {
             #trialPanel { padding: max(8px,env(safe-area-inset-top)) 10px max(8px,env(safe-area-inset-bottom)); }
-            .lab { padding: 12px; max-width: 410px; border-radius: 12px; }
+            .lab { padding: 12px; max-width: 410px; border-radius: 3px; }
             .range-top { padding-bottom: 10px; }
             .range-top h2 { font-size: 18px; }
             .range-grid { grid-template-columns: 1fr; gap: 10px; }
@@ -311,7 +325,7 @@ title: "飞机大战小游戏"
             .range-option { font-size: 13px; }
             .range-option small { margin-left: 4px; }
             .range-option select { padding: 3px; }
-            .trial-actions:has(#commitHeavy:not([hidden])) { position: sticky; bottom: 0; background: #11182f; }
+            .trial-actions:has(#commitHeavy:not([hidden])) { position: sticky; bottom: 0; background: var(--panel); }
         }
         @media (max-width: 540px) and (min-height: 421px), (max-width: 459px) {
             .uc-icon svg { width: 40px; }
@@ -351,85 +365,64 @@ title: "飞机大战小游戏"
             .range-caption { font-size: 11px; }
             #trialPanel #commitHeavy { min-height: 34px; }
         }
-        /* 暮星轨道 */
-        body {
-            background:
-                radial-gradient(ellipse at 18% 0%, #14284899, transparent 53%),
-                radial-gradient(ellipse at 79% 100%, #221e4a77, transparent 50%),
-                #040916;
-        }
-        body::before { opacity: .73; }
-        .brand { color: #eff8ff; font-style: italic; text-shadow: 0 2px #3261a5; }
-        .brand svg { filter: drop-shadow(0 0 9px #41caff60); }
-        #field {
-            background: #080e26;
-            box-shadow: 0 0 0 1px #5585a7, 0 0 0 5px #11243e, 0 20px 70px #010519, 0 0 72px #3177de25;
-        }
-        #xpBar { background: linear-gradient(90deg, #4676ed, #65fff1); }
-        #xpBarWrap { box-shadow: 0 0 0 1px #052244; }
+        /* 武器库 */
         #rack, .desk-score, .pause-text { display: none; }
-        .gun-icon { width: 66px; height: 56px; filter: drop-shadow(0 0 8px color-mix(in srgb,currentColor 32%, transparent)); }
+        .gun-icon { width: 64px; height: 46px; color: var(--sky); }
+        .instrument { width: 29px; height: 29px; color: var(--sky); }
         .rack-gun {
-            display: grid; grid-template-columns: auto 1fr auto;
-            padding: 5px 13px 5px 7px; gap: 10px; text-align: left;
-            background: linear-gradient(105deg, color-mix(in srgb,var(--ink) 13%, #071326), #0c1932 80%);
-            border: 1px solid #2b4060; border-left: 3px solid var(--ink);
-            border-radius: 4px 11px 11px 4px; color: #f5f8ff;
+            display: grid; grid-template-columns: auto 1fr auto; text-align: left;
+            background: transparent; border: 0; border-top: 1px solid var(--line);
+            border-radius: 0; gap: 12px; padding: 13px 3px;
         }
-        .rack-gun:hover, .rack-gun:focus-visible { border-color: var(--ink); background: #162d50; }
-        .rack-gun b { font-size: 16px; }
-        .rack-gun small { display: block; font-size: 12px; color: var(--ink); font-weight: 500; margin-top: 2px; }
-        .rack-gun em { font: 12px var(--mono); color: #b7c8e0; }
+        .rack-gun:last-child { border-bottom: 1px solid var(--line); }
+        .rack-gun b { font-size: 15px; font-weight: 500; letter-spacing: .08em; }
+        .rack-gun small { display: block; font-size: 12px; color: var(--muted); margin-top: 2px; }
+        .rack-gun em { font: 12px var(--mono); color: var(--muted); }
+        .rack-gun.equipped em { color: var(--signal); }
+        .rack-gun.equipped svg { color: var(--white); }
+        .rack-gun:not(.equipped) svg { opacity: .78; }
         .book-rack { display: grid; grid-template-columns: repeat(4,1fr); gap: 8px; margin-bottom: 20px; }
         .book-rack button { display: grid; grid-template-columns: 1fr; text-align: center; gap: 0; justify-items: center; padding: 4px 0 9px; }
         .book-rack .gun-icon { width: min(100%, 55px); }
-        .book-rack small { color: var(--ink); font-weight: 500; }
-        .book-rack button:hover { border-color: var(--ink); }
+        .book-rack small { color: var(--muted); font-weight: 500; }
         .codex-icon .gun-icon { width: 36px; height: 36px; }
         .uc-icon .gun-icon { height: 42px; }
-        .evolve-card { border-color: #bf91ff; background: linear-gradient(145deg,#39235d,#121d42); }
-        .upgrade-card[data-offer=main] { --ink:#58edff; }
-        .upgrade-card[data-offer=spread] { --ink:#ffda65; }
-        .upgrade-card[data-offer=side] { --ink:#ff7ece; }
-        .upgrade-card[data-offer=heavy] { --ink:#ff9454; }
-        .upgrade-card.evolve-card { --ink:#cfadff; }
-        .upgrade-card { border-top: 2px solid var(--ink,var(--sky)); }
-        .upgrade-card .uc-type { color: var(--ink,var(--sky)); }
-        .upgrade-card:hover { border-color: var(--ink,var(--sky)); }
         .range-option .gun-icon { width: 55px; height: 46px; }
         @media (min-width: 980px) and (min-height: 660px) {
             #console {
                 --stage: min(540px, (100cqh - 26px)*2/3, 100cqw - 540px);
                 width: auto; column-gap: clamp(24px, 3.2vw, 58px); row-gap: 22px;
-                grid-template-columns: clamp(220px,19vw,252px) var(--stage) clamp(220px,19vw,252px);
+                grid-template-columns: clamp(210px,19vw,252px) var(--stage) clamp(210px,19vw,252px);
                 grid-template-rows: 1fr auto 1fr;
             }
-            #field { grid-area: 1/2/4/3; align-self: center; border-radius: 8px; }
-            #field::after { inset: -4px; background-size: 32px 3px; }
-            #gameInfo { grid-area: 2/1; height: auto; gap: 22px; align-self: center; }
+            #field { grid-area: 1/2/4/3; align-self: center; }
+            #gameInfo { grid-area: 2/1; height: auto; gap: 20px; align-self: center; }
             .head { display: contents; }
-            .brand { font-size: clamp(33px,2.7vw,40px); font-weight: 950; letter-spacing: 1px; gap: 9px; }
-            .brand svg { width: 44px; height: 48px; }
+            .brand { font-size: 30px; gap: 13px; }
+            .brand svg { width: 32px; height: 40px; }
             .desk-score {
-                display: grid; color: #8ca6c8; font-size: 13px;
-                padding: 20px 0 14px; border-block: 1px solid #294063;
+                display: grid; color: var(--muted); font-size: 12px; letter-spacing: .14em; gap: 4px;
+                padding: 17px 0 14px; border-block: 1px solid var(--line);
             }
-            #flightScore { color: #f7fcff; font: italic 800 43px/1.26 var(--mono); letter-spacing: 1px; }
+            #flightScore { color: var(--white); font: 400 36px/1.26 var(--mono); letter-spacing: .08em; }
             .status { display: grid; grid-template-columns: 1fr auto; gap: 16px; }
             .level { grid-column: 1/3; grid-row: 2; }
-            #xpBarWrap { height: 7px; }
-            .heart { width: 20px; height: 20px; }
-            .mission { font-size: 14px; color: #bfd1ea; flex-wrap: wrap; }
+            #lives { gap: 5px; }
+            .heart { width: 17px; height: 11px; }
+            .mission { font-size: 14px; color: var(--muted); flex-wrap: wrap; }
             .mission b { font-size: 17px; }
             .head .actions { order: 2; gap: 10px; }
-            .head .actions button { flex: 1; min-height: 46px; }
+            .head .actions button { flex: 1; }
             .pause-text { display: inline; }
             .help { grid-area: 3/1; justify-content: start; height: min-content; flex-wrap: wrap; gap: 9px 12px; white-space: normal; }
             #rack { grid-area: 2/3; display: block; align-self: center; }
-            #rack h2 { font-size: 17px; letter-spacing: 2px; display: flex; align-items: center; gap: 14px; margin: 0 0 16px; }
-            #rack h2::after { content: ''; height: 1px; background: #354c71; flex: 1; }
-            #armory { display: grid; gap: 12px; }
-            #rack p { margin: 16px 0 0; font-size: 13px; color: #9eb4d1; }
+            #rack h2 { font-size: 16px; font-weight: 550; letter-spacing: .14em; display: flex; align-items: center; gap: 14px; margin: 0 0 12px; }
+            #rack h2::after { content: ''; height: 1px; background: var(--edge); flex: 1; }
+            #armory { display: grid; }
+            #rack p { margin: 16px 0 0; font-size: 12px; color: var(--muted); }
+            [data-display="radar"] .brand { font-size: 26px; letter-spacing: .2em; }
+            [data-display="radar"] .rack-gun { border-top-style: dashed; }
+            [data-display="radar"] #field { box-shadow: 0 0 0 1px var(--edge), 0 0 34px #5abb750d; }
         }
         @media (max-height: 420px) {
             .uc-icon .gun-icon { height: 28px; }
@@ -444,10 +437,9 @@ title: "飞机大战小游戏"
                 <div class="head">
                     <h1 class="brand">
                         <svg viewBox="0 0 40 44" aria-hidden="true">
-                            <path fill="#8dfaff" d="M22 0L28 21L39 32L27 29L22 40L16 29L1 32L15 20Z"/>
-                            <path fill="#f3ffff" d="M22 0L20 26L1 32L15 20Z"/>
-                            <path fill="#3681d8" d="M22 8L25 22L20 26Z"/>
-                            <path fill="#ff9560" d="M15 31L19 33L17 43ZM25 33L30 31L25 43Z"/>
+                            <path fill="none" stroke="currentColor" stroke-width="1.7" d="M20 3L37 35L20 27L3 35Z"/>
+                            <path fill="currentColor" d="M20 12L27 27L20 23L13 27Z"/>
+                            <path stroke="var(--signal)" stroke-width="2" d="M20 31V40"/>
                         </svg>飞机大战
                     </h1>
                     <div class="desk-score">本局得分<b id="flightScore">000000</b></div>
@@ -483,7 +475,7 @@ title: "飞机大战小游戏"
             <aside id="rack">
                 <h2>武器库</h2>
                 <div id="armory"></div>
-                <p>点击任意火炮，试射进化前后两种形态</p>
+                <p>点击武器试射，比较进化前后</p>
             </aside>
             <footer class="help">
                 <span class="keyboard"><kbd>WASD</kbd> / <kbd>↑↓←→</kbd> 移动</span>
@@ -501,6 +493,26 @@ title: "飞机大战小游戏"
                 <span><b id="finalKills"></b>击杀</span>
                 <span><b id="duration"></b>时间</span>
             </div>
+            <fieldset id="displayModes">
+                <legend>显示模式</legend>
+                <div class="modes">
+                    <label>
+                        <input type="radio" name="displayMode" value="moon" id="moonMode" autocomplete="off">
+                        <span>
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M15 3.5a9 9 0 0 0 0 17"/><circle cx="8" cy="9" r="1.3"/></svg>
+                            月背
+                        </span>
+                    </label>
+                    <label>
+                        <input type="radio" name="displayMode" value="radar" id="radarMode" autocomplete="off">
+                        <span>
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><path d="M12 12 20 4M12 1v3m0 16v3M1 12h3m16 0h3"/><circle cx="9" cy="13" r="1"/></svg>
+                            雷达
+                        </span>
+                    </label>
+                </div>
+                <div id="modeNote" role="status" hidden>浏览器无法保存偏好，仅本页生效</div>
+            </fieldset>
             <div class="actions">
                 <button id="continueBtn"></button>
                 <button id="pauseCodex">图鉴</button>
@@ -559,7 +571,7 @@ title: "飞机大战小游戏"
          * ╚══════════════════════════════════════════════════════════════╝
          *
          * ─── 版本: 1.0 ───
-         * ─── 风格: 竖版卷轴射击 / 像素艺术 ───
+         * ─── 风格: 竖版卷轴射击 / 月背与雷达 ───
          *
          * ============================================================
          * 一、设计哲学
@@ -612,7 +624,7 @@ title: "飞机大战小游戏"
          * │   生成条件: enemyCounter % interval === 0 且当前无存货 │
          * ├─────────────────────────────────────────────────────────┤
          * │ explosions[] — 粒子爆炸(20+个粒子,径向扩散,life递减)   │
-         * │ backdrop — 缓存行星远景，战斗时间驱动近景        │
+         * │ lunarLayer / radarLayer — 独立缓存两套远景        │
          * └─────────────────────────────────────────────────────────┘
          *
          * ============================================================
@@ -633,7 +645,7 @@ title: "飞机大战小游戏"
          * 五、轨道战场
          * ============================================================
          *
-         *   orbitBackdrop 缓存远景，drawStars 按战斗时间绘制近景。
+         *   drawBackdrop 按战斗时间绘制近景或扫描线，切换模式不推进战斗。
          *   fighter 根据实际装配绘制挂架和炮口，raider 以出生等级决定机型。
          *   projectile、drawLaser、drawHole 在独立靶场和战斗中共用。
          *
@@ -679,7 +691,7 @@ title: "飞机大战小游戏"
          *
          * 【已锁定决策】
          *   - 生命: 半心制。1 颗心 = 2 HP，小伤害扣半心，最大心数可升级。
-         *           爱心美术保留，半心用半颗/灰心表示。
+         *           每格代表一颗心，半颗时只点亮左半格。
          *   - 旧道具: 折叠进升级树。
          *           射击强化(金) → 永久武器；无敌(蓝) → 稀有主动/翻滚；
          *           生命(绿) → 保留为地面回血掉落。
@@ -815,34 +827,34 @@ title: "飞机大战小游戏"
         // rarity: 抽卡权重(common/uncommon/rare); 武器 accepts/rejects 为互斥分支
         const UPGRADE_REGISTRY = [
             // ── 被动 ──
-            { id:'fire_rate', name:'射速', desc:'每级减少基础冷却的 10%', icon:'⚡', type:'passive', maxLevel:5, level:0, rarity:'common',
+            { id:'fire_rate', name:'射速', desc:'每级减少基础冷却的 10%', type:'passive', maxLevel:5, level:0, rarity:'common',
               apply(lv){ fireRateMul = Math.max(0.4, 1 - 0.1 * lv); } },
-            { id:'bullet_speed', name:'子弹速度', desc:'子弹速度 +1/级', icon:'🚀', type:'passive', maxLevel:5, level:0, rarity:'common',
+            { id:'bullet_speed', name:'子弹速度', desc:'子弹速度 +1/级', type:'passive', maxLevel:5, level:0, rarity:'common',
               apply(lv){ bulletSpeed = UPGRADE_BASE.bulletSpeed + lv; } },
-            { id:'move_speed', name:'移速', desc:'移动速度 +1/级', icon:'👟', type:'passive', maxLevel:5, level:0, rarity:'common',
+            { id:'move_speed', name:'移速', desc:'移动速度 +1/级', type:'passive', maxLevel:5, level:0, rarity:'common',
               apply(lv){ player.speed = UPGRADE_BASE.playerSpeed + lv; } },
-            { id:'damage', name:'伤害', desc:'普通弹伤害 +1/级，激光和噬星不受加成', icon:'🗡️', type:'passive', maxLevel:5, level:0, rarity:'uncommon',
+            { id:'damage', name:'伤害', desc:'普通弹伤害 +1/级，激光和噬星不受加成', type:'passive', maxLevel:5, level:0, rarity:'uncommon',
               apply(lv){ damageBonus = UPGRADE_BASE.damageBonus + lv; } },
-            { id:'pickup', name:'拾取范围', desc:'道具吸附范围 +30/级', icon:'🧲', type:'passive', maxLevel:3, level:0, rarity:'common',
+            { id:'pickup', name:'拾取范围', desc:'道具吸附范围 +30/级', type:'passive', maxLevel:3, level:0, rarity:'common',
               apply(lv){ pickupRange = UPGRADE_BASE.pickupRange + 30 * lv; } },
-            { id:'max_lives', name:'最大生命', desc:'增加一颗心并回满，上限五颗', icon:'❤️', type:'passive', maxLevel:2, level:0, rarity:'uncommon',
+            { id:'max_lives', name:'最大生命', desc:'增加一格生命并回满，上限五格', type:'passive', maxLevel:2, level:0, rarity:'uncommon',
               apply(lv){ maxLives = Math.min(5, 3 + lv); maxHP = maxLives * 2; lives = maxHP; } },
-            { id:'regen', name:'回血', desc:'每 8/6/4 秒回复半颗心', icon:'💚', type:'passive', maxLevel:3, level:0, rarity:'rare',
+            { id:'regen', name:'回血', desc:'每 8/6/4 秒回复半格生命', type:'passive', maxLevel:3, level:0, rarity:'rare',
               apply(lv){ regenInterval = [0, 8, 6, 4][lv]; regenTimer = 0; } },
             // ── 武器 (P2) ──
-            { id:'main', name:'主炮', desc:'正面脉冲，基础伤害等于等级', icon:'🚨', type:'weapon', maxLevel:5, level:1, slots:2, rarity:'common',
+            { id:'main', name:'主炮', desc:'正面脉冲，基础伤害等于等级', type:'weapon', maxLevel:5, level:1, slots:2, rarity:'common',
               accepts:['穿透','追踪','分裂','暴击','中毒','冰霜','折射'], rejects:['反射'],
               evolve: 'Lv5 → 激光炮，穿透和追踪增加束宽，分裂和折射增加两侧副束，继承暴击、中毒、冰霜',
               apply(lv){ ownedWeapons.main = lv; } },
-            { id:'spread', name:'散炮', desc:'前四级 4/6/8/10 发，满级 16 发', icon:'🌟', type:'weapon', maxLevel:5, level:0, slots:2, rarity:'uncommon',
+            { id:'spread', name:'散炮', desc:'前四级 4/6/8/10 发，满级 16 发', type:'weapon', maxLevel:5, level:0, slots:2, rarity:'uncommon',
               accepts:['反射','暴击','中毒','冰霜','折射'], rejects:['分裂','追踪'],
               evolve: 'Lv5 → 苍穹炮，半环齐射，碰壁额外反射一次',
               apply(lv){ ownedWeapons.spread = lv; } },
-            { id:'side', name:'侧炮', desc:'斜向两翼拦截，每级每侧多一发', icon:'🪃', type:'weapon', maxLevel:5, level:0, slots:2, rarity:'uncommon',
+            { id:'side', name:'侧炮', desc:'斜向两翼拦截，每级每侧多一发', type:'weapon', maxLevel:5, level:0, slots:2, rarity:'uncommon',
               accepts:['穿透','暴击','中毒','冰霜','折射'], rejects:['追踪','反射','分裂'],
               evolve: 'Lv5 → 燕返，六枚飞刃去回各可命中一次，回程追随战机。穿透加大刃宽，折射追击邻敌',
               apply(lv){ ownedWeapons.side = lv; } },
-            { id:'heavy', name:'重炮', desc:'每 1.5 秒发射一枚重弹，基础伤害 4 至 7', icon:'💣', type:'weapon', maxLevel:5, level:0, slots:2, rarity:'rare',
+            { id:'heavy', name:'重炮', desc:'每 1.5 秒发射一枚重弹，基础伤害 4 至 7', type:'weapon', maxLevel:5, level:0, slots:2, rarity:'rare',
               accepts:['穿透','分裂','爆炸','漩涡','追踪','折射'], rejects:['反射'],
               evolve: 'Lv5→噬星，牵引并持续伤害，坍缩造成 3 点伤害。爆炸或漩涡每级扩大对应半径 20',
               apply(lv){ ownedWeapons.heavy = lv; } },
@@ -1035,7 +1047,7 @@ title: "飞机大战小游戏"
         function collapseBlast(bh, {enemies, hit, burst}) {
             const cx = bh.x + bh.width / 2, cy = bh.y + bh.height / 2;
             const radius = bh.blastRadius;
-            burst(cx, cy, radius * 1.8, '#c8f');
+            burst(cx, cy, radius * 1.8, 'heavy');
             for (const e of enemies) {
                 if (e.dead) continue;
                 const d = Math.hypot(e.x + e.width / 2 - cx, e.y + e.height / 2 - cy);
@@ -1046,16 +1058,16 @@ title: "飞机大战小游戏"
         // MODIFIERS: 修饰目录; weaponMods[weaponId][modId] = 等级 (运行时)
         // bullet 修饰字段: pierce(剩余穿透), homing(等级), bounce(剩余墙反弹), refract(剩余敌间折射), split(等级)
         const MODIFIERS = {
-            pierce:   { name:'穿透', desc:'子弹多穿透 N 个敌机', icon:'🪡', maxLevel:3, rarity:'common' },
-            homing:   { name:'追踪', desc:'子弹转向追击附近敌机', icon:'🎯', maxLevel:3, rarity:'uncommon' },
-            bounce:   { name:'反射', desc:'子弹撞侧墙反弹 N 次', icon:'🪞', maxLevel:3, rarity:'common' },
-            refract:  { name:'折射', desc:'命中敌人后折射向另一敌人 N 次', icon:'💫', maxLevel:3, rarity:'uncommon' },
-            split:    { name:'分裂', desc:'命中时分裂出片段', icon:'💦', maxLevel:3, rarity:'uncommon' },
-            crit:     { name:'暴击', desc:'15%/级 概率双倍伤害', icon:'💢', maxLevel:3, rarity:'uncommon' },
-            blast:    { name:'爆炸', desc:'命中时对周围敌机溅射', icon:'💥', maxLevel:3, rarity:'rare' },
-            vortex:   { name:'漩涡', desc:'命中生成漩涡牵引周围敌机', icon:'🌀', maxLevel:3, rarity:'rare' },
-            poison:   { name:'中毒', desc:'命中使敌机持续掉血', icon:'🧪', maxLevel:3, rarity:'uncommon' },
-            frost:    { name:'冰霜', desc:'命中减速敌机', icon:'❄️', maxLevel:3, rarity:'uncommon' },
+            pierce:   { name:'穿透', desc:'子弹多穿透 N 个敌机', maxLevel:3, rarity:'common' },
+            homing:   { name:'追踪', desc:'子弹转向追击附近敌机', maxLevel:3, rarity:'uncommon' },
+            bounce:   { name:'反射', desc:'子弹撞侧墙反弹 N 次', maxLevel:3, rarity:'common' },
+            refract:  { name:'折射', desc:'命中敌人后折射向另一敌人 N 次', maxLevel:3, rarity:'uncommon' },
+            split:    { name:'分裂', desc:'命中时分裂出片段', maxLevel:3, rarity:'uncommon' },
+            crit:     { name:'暴击', desc:'15%/级 概率双倍伤害', maxLevel:3, rarity:'uncommon' },
+            blast:    { name:'爆炸', desc:'命中时对周围敌机溅射', maxLevel:3, rarity:'rare' },
+            vortex:   { name:'漩涡', desc:'命中生成漩涡牵引周围敌机', maxLevel:3, rarity:'rare' },
+            poison:   { name:'中毒', desc:'命中使敌机持续掉血', maxLevel:3, rarity:'uncommon' },
+            frost:    { name:'冰霜', desc:'命中减速敌机', maxLevel:3, rarity:'uncommon' },
         };
         let weaponMods = {}; // weaponId -> { modId: level }
 
@@ -1147,7 +1159,7 @@ title: "飞机大战小游戏"
             const cy = hitEnemy.y + hitEnemy.height / 2;
             const radius = 40 + 10 * (bullet.blast || 0); // Lv1→50, Lv2→60, Lv3→70
             const splashDmg = Math.max(1, Math.floor((bullet.damage || 1) / 2)); // 半伤
-            burst(cx, cy, radius * 1.5, '#ff8'); // 视觉爆心
+            burst(cx, cy, radius * 1.5, 'spread'); // 视觉爆心
             for (const e of enemies) {
                 if (e.dead || e === hitEnemy) continue;
                 const dx = e.x + e.width / 2 - cx;
@@ -1196,7 +1208,7 @@ title: "飞机大战小游戏"
                 ctx.translate(v.x, v.y);
                 ctx.rotate(v.angle);
                 ctx.globalAlpha = alpha * 0.6;
-                ctx.strokeStyle = '#a6f';
+                ctx.strokeStyle = gunColor('side');
                 ctx.lineWidth = 2;
                 ctx.beginPath();
                 for (let a = 0; a < Math.PI * 4; a += 0.3) {
@@ -1276,11 +1288,11 @@ title: "飞机大战小游戏"
                         : u.level ? '单发伤害 ' + (3 + u.level + damageBonus) + ' → ' + (4 + u.level + damageBonus)
                             : '破厚甲 · 单发 ' + (4 + damageBonus) + ' 点伤害';
                 }
-                if (u.id === 'regen') desc = '每 ' + [8,6,4][u.level] + ' 秒回复半颗心';
+                if (u.id === 'regen') desc = '每 ' + [8,6,4][u.level] + ' 秒回复半格生命';
                 if (u.id === 'fire_rate') desc = '冷却降至基础的 ' + (90 - u.level * 10) + '%';
                 offers.push({
                     id: u.id, evolve, advanced,
-                    icon: u.type === 'weapon' ? cannonIcon(u.id,u.level+1) : u.icon,
+                    icon: u.type === 'weapon' ? cannonIcon(u.id,u.level+1) : mark(u.id),
                     name: advanced ? u.name+' → '+ARSENAL[u.id].advanced : u.name + ' → Lv.' + (u.level + 1),
                     desc, typeLabel: TYPE_LABEL[u.type] || u.type,
                     rarity: u.type === 'weapon' && u.level ? 'common' : u.rarity,
@@ -1313,7 +1325,7 @@ title: "飞机大战小游戏"
                         desc = STAR_MODS[modId].stat + '半径 ' + starRadius(modId, cur) + ' → ' + starRadius(modId, cur+1);
                     }
                     offers.push({
-                        weaponId, modId, icon: mod.icon,
+                        weaponId, modId, icon: mark(modId),
                         name: mod.name + ' → ' + weaponName(w) + ' Lv.' + (cur + 1),
                         desc: desc + ' (' + installedModCount(weaponId) + '/' + (w.slots || 0) + ' 槽)',
                         typeLabel: '修饰',
@@ -1412,26 +1424,48 @@ title: "飞机大战小游戏"
             return box;
         }
 
-        // 选卡、图鉴、武器架共用同一组炮身剪影。颜色与场上弹道一致。
+        // 选卡、图鉴和武器架共用炮身线稿。进化后更换炮管和前端轮廓。
         function cannonIcon(id, level = 1) {
-            const tubes = {
-                main: '<path fill="#608baf" d="M25 14H63V22H25ZM25 32H63V40H25Z"/><path fill="#ecffff" d="M24 13H60L55 17H24ZM24 31H60L55 35H24Z"/><path fill="currentColor" d="M36 21H69V24H36ZM36 28H69V31H36Z"/><path fill="#234365" d="M48 13H52L48 21H44ZM48 31H52L48 39H44Z"/>',
-                spread: '<g fill="#88a7c7" stroke="#13223d" stroke-width="2"><path d="M26 13L55 3L60 13L29 24Z"/><path d="M29 30L60 41L55 51L26 41Z"/><path d="M32 20H66V34H32Z"/></g><path fill="currentColor" d="M39 12L56 6L58 10L41 16ZM39 42L56 48L58 44L41 38ZM42 23H67V30H42Z"/><path fill="#ffffdd" d="M42 24H64V26H42ZM35 13L54 6L54 8L35 15Z"/>',
-                side: '<path fill="#786297" stroke="#152340" stroke-width="2" d="M21 27L34 7L58 1L46 16L64 27L46 38L58 53L34 47Z"/><path fill="currentColor" d="M32 16L54 4L43 17L59 27L43 37L54 50L32 38L47 27Z"/><path fill="#fff3ff" d="M32 16L54 4L40 15L56 27L50 34L52 27Z"/>',
-                heavy: '<path fill="#556e90" stroke="#112039" stroke-width="2" d="M25 13H52L56 9H65V45H56L52 41H25Z"/><path fill="#d3e6f4" d="M28 14H55L51 20H28ZM55 10H65V16H55Z"/><path fill="#1e3453" d="M34 22H64V36H34Z"/><path fill="currentColor" d="M37 24H68V31H37ZM53 11H57V43H53Z"/><path fill="#fff2cb" d="M40 25H69V27H40Z"/>'
+            // 水平侧视图，轮廓线和剖面明暗分开。
+            const base = {
+                main:'M26 13H63V17H35V23H63V27H26ZM48 17V23M52 17V23M56 17V23M32 20H69',
+                spread:'M28 11L52 5L54 9L35 15M28 29L52 35L54 31L35 25M32 16H63V24H32ZM59 16V24M42 20H55',
+                side:'M29 15L54 3H62L44 17L63 20L44 23L62 37H54L29 25M33 18L49 10M33 22L49 30',
+                heavy:'M28 9H47L51 12H61V28H51L47 31H28M35 10V30M39 10V30M43 10V30M52 12V28M56 12V28M61 15H65V25H61'
             };
-            if (level===5) {
-                tubes.main = '<path fill="#badfff" d="M22 18L41 6H58L46 19L25 25ZM22 36L41 48H58L46 35L25 29Z"/><path fill="currentColor" d="M29 22L74 24V30L29 32Z"/><ellipse cx="54" cy="27" rx="5" ry="15" stroke="#92ffff" stroke-width="2" fill="none"/><path stroke="white" stroke-width="2" d="M36 27H72"/>';
-                tubes.spread = '<path fill="#8f6e4b" d="M19 11L43 1L58 26L45 53L19 44Z"/><path fill="currentColor" stroke="#fff9ce" d="M28 22L46 1L43 18L66 8L53 22L72 27L53 32L66 46L43 36L46 53L28 32Z"/><path fill="#fff" d="M30 26L61 27L30 30Z"/>';
-                tubes.side = '<path fill="currentColor" stroke="#fff1ff" stroke-width="2" d="M29 20Q51 -12 64 12L49 10L45 18L67 28Q54 59 34 48L52 39L55 31L28 29Z"/><circle cx="48" cy="25" r="8" fill="#6d3786" stroke="#ffb5f2" stroke-width="3"/>';
-                tubes.heavy = '<circle cx="52" cy="27" r="18" stroke="#935fe4" stroke-width="5" fill="#0c0a23"/><circle cx="52" cy="27" r="15" stroke="#f7beff" fill="none"/><ellipse cx="52" cy="27" rx="23" ry="6" transform="rotate(18 52 27)" stroke="#ddafff" stroke-width="3" fill="none"/>';
-            }
-            return '<svg class="gun-icon" viewBox="0 0 74 64" aria-hidden="true" style="color:'+gunColor(id,level)+'"><g transform="translate(0 5) rotate(-29 37 27)">'+
-                '<path d="M4 20H24V36H4Z" fill="#7288a2"/><path d="M6 22H22V27H6Z" fill="#effaff"/>'+tubes[id]+
-                '<path d="M11 16L21 9H34L42 18V36L34 45H21L11 38Z" fill="#345179" stroke="#0a1429" stroke-width="2"/>'+
-                '<path d="M11 16L21 9H34L41 17H22L11 25Z" fill="#eefaff"/><path d="M12 30L23 19H40L33 38H19Z" fill="#192d4a"/>'+
-                '<path d="M16 33L23 24H37L31 34L22 38Z" fill="currentColor"/><path d="M21 30L24 25H33L30 28Z" fill="#fff"/>'+
-                '<path d="M11 32L22 40H38L34 45H21L11 38Z" fill="#7092b4"/></g></svg>';
+            const advanced = {
+                main:'M23 13L46 6H57L51 12H42L34 16M23 27L46 34H57L51 28H42L34 24M34 19H68M34 21H68M44 12V28M52 13V27',
+                spread:'M27 12L49 2L38 15L61 8L48 18L68 20L48 22L61 32L38 25L49 38L27 28M28 9L34 20L28 31',
+                side:'M30 14Q46 -3 61 9L48 9L41 17L62 21Q54 41 35 33L50 31L54 24L33 23M37 20a7 7 0 1 0 14 0a7 7 0 1 0 -14 0',
+                heavy:'M34 20a14 14 0 1 0 28 0a14 14 0 1 0 -28 0M38 20a10 10 0 1 0 20 0a10 10 0 1 0 -20 0M26 26Q60 8 68 14Q72 20 26 26Z'
+            };
+            return '<svg class="gun-icon" viewBox="0 0 72 40" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linejoin="round">'+
+                '<path d="'+(level===5 ? advanced : base)[id]+'"/>'+
+                '<path fill="var(--panel)" d="M3 16H9L14 10H26L33 16V24L26 30H14L9 24H3ZM9 16V24M14 10V30M19 15H25L28 18V22L25 25H19Z"/>'+
+                '<path stroke="var(--signal)" stroke-width="2.6" d="M20 20H26"/></svg>';
+        }
+
+        function mark(id) {
+            const paths={
+                fire_rate:'M4 20L12 12L4 4M12 20L20 12L12 4',
+                bullet_speed:'M5 8H13L18 12L13 16H5M2 12H12M21 5V19',
+                move_speed:'M5 11L12 4L19 11M5 18L12 11L19 18',
+                damage:'M5 3V9H2M19 3V9H22M5 21V15H2M19 21V15H22M9 12H15M12 9V15',
+                pickup:'M3 5V13a9 9 0 1 0 18 0V5H16V13a4 4 0 1 1 -8 0V5ZM3 9H8M16 9H21',
+                max_lives:'M3 6L12 3L21 6V12L12 21L3 12ZM12 7V15M8 11H16',
+                regen:'M3 12A9 9 0 1 0 7 5L3 9M3 4V9H8M8 12H16M12 8V16',
+                pierce:'M2 12H22M18 8L22 12L18 16M7 3V21M13 3V21',
+                homing:'M12 2V8M12 16V22M2 12H8M16 12H22M4 12A8 8 0 1 0 20 12A8 8 0 1 0 4 12',
+                bounce:'M3 3H21M2 18L11 6L21 19H16M21 19V14',
+                refract:'M3 3L10 15L16 8L21 21M3 15H20',
+                split:'M3 12H11L20 4M11 12L20 20M11 12H22',
+                crit:'M14 2L5 14H11L10 22L19 9H13Z',
+                blast:'M12 2V7M12 17V22M2 12H7M17 12H22M4 4L8 8M16 16L20 20M4 20L8 16M16 8L20 4',
+                vortex:'M11 12a2 2 0 1 0 4 0a4 4 0 1 0 -8 0a6 6 0 1 0 12 0a8 8 0 1 0 -16 0a10 10 0 0 0 10 10',
+                poison:'M8 3H16M10 3V10L4 20H20L14 10V3M8 14H16',
+                frost:'M12 2V22M3 7L21 17M3 17L21 7M8 4L12 7L16 4M8 20L12 17L16 20'
+            };
+            return '<svg class="instrument" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.45" aria-hidden="true"><path d="'+paths[id]+'"/></svg>';
         }
 
         function rackButton(id) {
@@ -1439,7 +1473,7 @@ title: "飞机大战小游戏"
             const lv = ownedWeapons[id] || 0;
             const label = lv===5 ? w.advanced : w.name;
             const status = lv ? 'Lv.'+lv : '未装备';
-            return '<button class="rack-gun" style="--ink:'+gunColor(id,lv)+'" data-weapon="'+id+'" aria-label="试射'+label+'">'+
+            return '<button class="rack-gun '+(lv ? "equipped" : "")+'" data-weapon="'+id+'" aria-label="试射'+label+'">'+
                 cannonIcon(id,lv)+'<span><b>'+label+'</b><small>'+(lv===5 ? w.alt : w.mode)+'</small></span>'+
                 '<em>'+status+'</em></button>';
         }
@@ -1463,10 +1497,10 @@ title: "飞机大战小游戏"
                 side: 'M3 7L22 20M42 20L61 7M3 7h8M3 7l2 8M61 7h-8M61 7l-2 8',
                 heavy: 'M32 20V11M28 17V9M36 17V9'
             };
-            return '<svg viewBox="0 0 64 42" aria-hidden="true"><path stroke="' + gunColor(id,1) +
+            return '<svg viewBox="0 0 64 42" aria-hidden="true"><path stroke="' + gunColor(id) +
                 '" stroke-width="2.4" stroke-linecap="round" d="' + path[id] + '"/>' +
-                (id === 'heavy' ? '<circle cx="32" cy="8" r="6" fill="#ffb346"/><circle cx="32" cy="7" r="3" fill="#fff6da"/>' : '') +
-                '<path fill="#cbe5ff" d="M32 23l10 15-10-3-10 3Z"/><path fill="#66b6ff" d="M30 35h4v6h-4z"/></svg>';
+                (id === 'heavy' ? '<circle cx="32" cy="8" r="6" fill="var(--signal)"/><circle cx="32" cy="7" r="3" fill="var(--white)"/>' : '') +
+                '<path fill="var(--sky)" d="M32 23l10 15-10-3-10 3Z"/><path fill="var(--muted)" d="M30 35h4v6h-4z"/></svg>';
         }
 
         function renderUpgradePanel() {
@@ -1509,7 +1543,7 @@ title: "飞机大战小游戏"
                 const label = o?.modId ? MODIFIERS[o.modId].name
                     : o?.advanced ? ARSENAL[id].advanced : ARSENAL[id].name;
                 tryBtn.textContent = '试射'+label;
-                tryBtn.style.color = gunColor(id,o?.advanced ? 5 : 1);
+                tryBtn.style.color = gunColor(id);
                 tryBtn.onclick = () => openTrial(i,id);
                 bar.append(tryBtn);
             }
@@ -1578,14 +1612,14 @@ title: "飞机大战小游戏"
         function renderCodex() {
             const panel = document.getElementById('codexPanel');
             let html = '<div class="codex-header">'
-                + '<div class="codex-title">📖 图鉴</div>'
+                + '<div class="codex-title">装备图鉴</div>'
                 + '<button class="codex-close" id="codexCloseBtn">关闭<span class="keyboard"> (G)</span></button>'
                 + '</div><div class="codex-body">';
 
             html += '<div class="book-lead"><b>武器试射</b><small>随时返回本局</small></div><div class="book-rack">';
             for (const [id,w] of Object.entries(ARSENAL)) {
                 html += '<button data-weapon="'+id+'" '+(id==='heavy' ? 'id="bookTrial"' : '')+
-                    ' style="--ink:'+w.color+'">'+cannonIcon(id)+w.name+'<small>'+
+                    '>'+cannonIcon(id)+w.name+'<small>'+
                     (id==='heavy' ? '改装试射' : w.advanced)+'</small></button>';
             }
             html += '</div>';
@@ -1625,7 +1659,7 @@ title: "飞机大战小游戏"
                     if (lv > 0) { const w = findRegistryWeapon(wid); if (w) on.push(weaponName(w) + ' Lv' + lv); }
                 }
                 html += '<div class="codex-item">'
-                    + '<div class="codex-icon">' + mod.icon + '</div>'
+                    + '<div class="codex-icon">' + mark(mid) + '</div>'
                     + '<div class="codex-info">'
                     + '<div class="codex-name">' + mod.name
                     + '<span class="codex-lv">max ' + mod.maxLevel + '</span></div>'
@@ -1640,7 +1674,7 @@ title: "飞机大战小游戏"
             html += '<div class="codex-section"><h3>被动 (' + passives.length + ')</h3>';
             passives.forEach(u => {
                 html += '<div class="codex-item">'
-                    + '<div class="codex-icon">' + u.icon + '</div>'
+                    + '<div class="codex-icon">' + mark(u.id) + '</div>'
                     + '<div class="codex-info">'
                     + '<div class="codex-name">' + u.name
                     + '<span class="codex-lv">Lv.' + u.level + '/' + u.maxLevel + '</span></div>'
@@ -1711,6 +1745,7 @@ title: "飞机大战小游戏"
             g.fillRect(x-radius, y-radius, radius*2, radius*2);
         }
 
+        // 远景在逻辑分辨率下生成一次。独立的固定种子保证同一片月海和星空。
         function orbitBackdrop() {
             const layer = document.createElement('canvas');
             layer.width = WORLD_WIDTH;
@@ -1728,109 +1763,215 @@ title: "飞机大战小游戏"
                 return (grid[i]*(1-u) + grid[(i+1)&65535]*u)*(1-v)
                      + (grid[(i+256)&65535]*(1-u) + grid[(i+257)&65535]*u)*v;
             }
-            function clouds(x, y) {
-                return .52*noise(x,y) + .26*noise(2.2*x,2.2*y) + .13*noise(5*x,5*y)
-                    + .06*noise(11*x,11*y) + .03*noise(22*x,22*y);
+            function relief(x, y) {
+                return .48*noise(x,y) + .25*noise(2.2*x,2.2*y) + .14*noise(5*x,5*y)
+                    + .08*noise(11*x,11*y) + .05*noise(24*x,24*y);
             }
             const pixels = g.createImageData(layer.width,layer.height);
             const data = pixels.data;
-            // 恒星云带和有弧形大气层的行星，压暗中线，给弹道留出对比度。
-            const cx = 352, cy = 105, radius = 121;
+            // 球面法线控制晨昏线，带一点地形起伏。背光侧保持低亮度。
+            const cx=356, cy=55, radius=158;
             for (let y=0, i=0; y<layer.height; y++) {
                 for (let x=0; x<layer.width; x++, i+=4) {
-                    const u = x/83, v = y/74;
-                    const haze = clouds(u,v);
-                    const band = Math.max(0, 1-Math.abs(y + .86*x - 301 + 156*(haze-.45))/145);
-                    const mist = Math.max(0, clouds(u*1.6+haze*3,v*1.6) - .27) * band * band;
-                    const blue = x/400;
-                    const low = Math.max(0,1-Math.abs(y-515-.5*x)/132) * haze;
-                    let r = 5+10*haze+mist*(138-95*blue)+low*14;
-                    let green = 10+16*haze+mist*(56+110*blue)+low*58;
-                    let b = 30+33*haze+mist*227+low*90;
-                    const dx = (x-cx)/radius, dy = (y-cy)/radius;
-                    const d = Math.sqrt(dx*dx+dy*dy);
-                    const sun = Math.max(0,-dx*.89+dy*.46);
-                    const rim = Math.exp(-Math.abs(1-d)*7)*sun;
+                    const dx=(x-cx)/radius, dy=(y-cy)/radius;
+                    const d=Math.sqrt(dx*dx+dy*dy);
+                    const light=.64*dy-.77*dx;
+                    const dust=relief(x/77,y/92);
+                    const band=Math.max(0,1-Math.abs(y+.73*x-369+148*(dust-.5))/116);
+                    const grain=(rand()-.5)*2;
+                    let value=9+grain+6*dust+band*band*dust*dust*37;
                     if (d<1) {
-                        const z = Math.sqrt(1-d*d);
-                        const day = Math.max(0,sun-.83*z);
-                        const stratus = clouds(u*2+z*2, (dy+.26*dx+.15*z)*16+3*haze);
-                        const air = day*(.22+.9*stratus);
-                        r = 12+13*stratus+air*27;
-                        green = 15+19*stratus+air*106;
-                        b = 45+36*stratus+air*155;
-                        if (stratus>.64 && day<.28 && rand()<.035) {
-                            r += 91; green += 61; b += 32;
-                        }
+                        const z=Math.sqrt(1-d*d);
+                        const u=(dx-z*.33)*5, v=(dy+z*.44)*5;
+                        const sea=relief(u,v);
+                        const rock=relief(u*6+sea*3,v*6);
+                        const sun=Math.max(0,light-.98*z+.24*(rock-.5));
+                        const surface=29+32*rock+43*Math.max(0,sea-.36)+grain*9;
+                        value=8+8*sea+surface*Math.pow(sun,.65)+grain;
                     }
-                    const edge = Math.exp(-Math.abs(1-d)*100)*sun;
-                    data[i] = r+rim*17+edge*125;
-                    data[i+1] = green+rim*38+edge*154;
-                    data[i+2] = b+rim*71+edge*168;
+                    const edge=Math.max(0,light)**3 * (32*Math.exp(-Math.abs(d-1)*65)+12*Math.exp(-Math.abs(d-1)*7));
+                    data[i] = value*.91+edge;
+                    data[i+1] = value+edge+4;
+                    data[i+2] = value*1.04+edge+7;
                     data[i+3] = 255;
                 }
             }
             g.putImageData(pixels,0,0);
-            for (let n=0; n<1080; n++) {
-                const x = rand()*400, y = rand()*600;
-                if (Math.hypot(x-cx,y-cy)<radius) continue;
-                const shine = rand();
-                if (shine>.984) {
-                    halo(g,x,y,8,'#898aff85');
-                    g.fillStyle = '#b7ebff9c';
-                    g.fillRect(x-2,y,5,.7);
-                    g.fillRect(x,y-3,.7,7);
-                }
-                g.fillStyle = 'rgba(201,226,255,'+(.09+shine**5*.75)+')';
-                g.fillRect(x,y,1,1);
-            }
             g.save();
-            g.translate(cx,cy);
-            g.rotate(-.43);
-            for (let i=0; i<70; i++) {
-                const a = 183+rand()*65;
-                if (a>210 && a<222) continue;
-                g.strokeStyle = i%4===0 ? '#e1cfff30' : '#81adff19';
-                g.lineWidth = rand()*1.7;
-                g.beginPath();
-                g.ellipse(0,0,a,a*.186,0,0,Math.PI*1.25);
-                g.stroke();
+            g.beginPath(); g.arc(cx,cy,radius-.6,0,Math.PI*2); g.clip();
+            // 坑壁朝光一侧较亮，越靠近地平线，投影越扁。
+            for (let i=0; i<680; i++) {
+                const angle=rand()*Math.PI*2, d=Math.sqrt(rand());
+                const z=Math.sqrt(1-d*d);
+                const x=Math.cos(angle)*d, y=Math.sin(angle)*d;
+                const lit=Math.max(0,.64*y-.77*x-.87*z);
+                if (!lit) continue;
+                const r=.55+rand()**6*9;
+                g.save();
+                g.translate(cx+x*radius,cy+y*radius);
+                g.rotate(angle); g.scale(z,1); g.rotate(-angle);
+                g.globalAlpha=lit*.35;
+                const shade=g.createLinearGradient(-r,r,r,-r);
+                shade.addColorStop(0,'#00060b');
+                shade.addColorStop(.75,'#344349');
+                shade.addColorStop(1,'#daecec');
+                g.fillStyle=shade;
+                g.beginPath(); g.arc(0,0,r,0,Math.PI*2); g.fill();
+                g.restore();
             }
             g.restore();
-            const shade = g.createLinearGradient(0,0,0,600);
-            shade.addColorStop(0,'#020a2140');
-            shade.addColorStop(.55,'#02071a24');
-            shade.addColorStop(1,'#02071a80');
-            g.fillStyle = shade;
-            g.fillRect(0,0,400,600);
+            for (let n=0; n<1060; n++) {
+                const x=rand()*400, y=rand()*600;
+                if (Math.hypot(x-cx,y-cy)<radius) continue;
+                const glow=rand()**5;
+                g.globalAlpha=.07+glow*.68;
+                if (glow>.94) halo(g,x,y,3,'#c7dee344');
+                g.fillStyle='#cee1e5';
+                const size=.6+glow*.65;
+                g.fillRect(x,y,size,size);
+            }
+            g.globalAlpha=1;
             return layer;
         }
 
-        let backdrop;
-        function drawStars() {
-            backdrop ??= orbitBackdrop();
-            ctx.drawImage(backdrop,0,0);
-            for (let i=0; i<68; i++) {
+        let lunarLayer, radarLayer;
+        function drawBackdrop() {
+            if (displayMode === 'radar') return drawRadar();
+            lunarLayer ??= orbitBackdrop();
+            ctx.drawImage(lunarLayer,0,0);
+            // 低速星点给出移动参照。侧边刻度保持静止。
+            for (let i=0; i<42; i++) {
                 const depth = 1+i%3;
                 const x = (i*149+i*i*7.31+33)%400;
-                const y = ((i*i*30.47+gameTime*depth*17)%620)-10;
-                ctx.fillStyle = ['#7ba8fa5e','#b4c9ff80','#c4f8ff95'][depth-1];
-                ctx.fillRect(x,y,depth*.5,depth*1.15);
+                const y = ((i*i*30.47+gameTime*depth*12)%620)-10;
+                ctx.fillStyle = depth===3 ? '#c1d8da8c' : '#acbfc751';
+                ctx.fillRect(x,y,1,depth*.85);
             }
-            // 漂过战场两侧的碎岩。偏冷的暗部与红色敌机区分。
-            for (let i=1; i<=9; i++) {
-                const y = (i*167+gameTime*(10+i*2))%720-60;
-                const size = .32+(i*7%5)*.24;
-                ctx.save();
-                ctx.translate(i%2 ? 14+i*11%54 : 389-i*13%48,y);
-                ctx.scale(size,size);
-                ctx.rotate(i*2.7+.05*gameTime);
-                paint(ctx,'#121831','M-19 -5L-9 -19L8 -16L19 -3L13 11L-3 17L-18 9Z');
-                paint(ctx,'#263052','M-19 -5L-9 -19L8 -16L-3 -8L-11 5Z');
-                paint(ctx,'#384568','M-19 -5L-9 -19L8 -16L-7 -14Z');
-                paint(ctx,'#1c2748','M-3 -8L8 -16L19 -3L4 3L-11 5Z');
-                ctx.restore();
+            for (let i=1;i<30;i++) {
+                const w=i%5===0 ? 8 : 3;
+                ctx.fillStyle = i%5===0 ? '#b7c9c37d' : '#a9bdc03b';
+                ctx.fillRect(0,i*20,w,1);
+                ctx.fillRect(WORLD_WIDTH-w,i*20,w,1);
             }
+        }
+
+        function radarBackdrop() {
+            const layer=document.createElement('canvas');
+            layer.width=800;layer.height=1200;
+            const g=layer.getContext('2d');
+            g.scale(2,2);
+            g.fillStyle='#091511';
+            g.fillRect(0,0,400,600);
+            halo(g,200,304,340,'#26493858');
+            g.save();g.translate(200,302);
+            g.lineWidth=.6;
+            for(let r=40;r<385;r+=40) {
+                g.setLineDash(r%80===0?[]:[2,4]);
+                orbit(g,0,0,r,r,0,r===160?'#6c9c7d91':'#52806870',r===160?1:.6);
+            }
+            g.setLineDash([]);
+            for(let deg=0;deg<360;deg+=2) {
+                const a=deg*Math.PI/180;
+                g.save();g.rotate(a);
+                g.fillStyle=deg%10?'#53876b84':'#83bb9a';
+                g.fillRect(-.4,-160,.8,deg%10?3:7);
+                if (deg%30===0) {
+                    g.strokeStyle='#4b826655';
+                    g.beginPath();g.moveTo(0,-16);g.lineTo(0,-360);g.stroke();
+                }
+                g.restore();
+                if(deg%30===0) {
+                    g.fillStyle='#779882';g.font='8px Consolas, monospace';g.textAlign='center';
+                    g.fillText(String(deg).padStart(3,'0'),Math.sin(a)*173,-Math.cos(a)*173+3);
+                }
+            }
+            g.restore();
+            for(let y=0;y<600;y+=2) {
+                g.fillStyle='#050f0a29';g.fillRect(0,y,400,.65);
+            }
+            for(let x=0;x<=400;x+=50) for(let y=0;y<=600;y+=50) {
+                g.fillStyle='#82af8f52';
+                g.fillRect(x-2.5,y,5,.65);g.fillRect(x,y-2.5,.65,5);
+            }
+            return layer;
+        }
+
+        function drawRadar() {
+            radarLayer ??= radarBackdrop();
+            ctx.drawImage(radarLayer,0,0,400,600);
+            ctx.save();ctx.translate(200,302);ctx.rotate((gameTime*.36+.6)%(Math.PI*2));
+            if (ctx.createConicGradient) {
+                const sweep=ctx.createConicGradient(-.64,0,0);
+                sweep.addColorStop(0,'#83cea000');
+                sweep.addColorStop(.101,'#83cea021');
+                sweep.addColorStop(.102,'#83cea000');
+                ctx.fillStyle=sweep;ctx.fillRect(-390,-390,780,780);
+            }
+            ctx.fillStyle='#a5d6a177';ctx.fillRect(0,0,400,.65);
+            ctx.restore();
+            for(let y=10;y<600;y+=10) {
+                const w=y%50?3:8;
+                ctx.fillStyle='#618771';
+                ctx.fillRect(0,y,w,.75);ctx.fillRect(400-w,y,w,.75);
+            }
+        }
+
+        function radarFighter(g,ship,guns,tick,shield) {
+            const ink='#bceaca';
+            g.save();g.translate(ship.x+ship.width/2,ship.y+ship.height/2);
+            if(shield) orbit(g,0,0,26,26,0,ink,1.3);
+            halo(g,0,0,29,'#80dea733');
+            paint(g,'#193d2d','M0 -21L18 13L0 6L-18 13Z',ink,2);
+            paint(g,ink,'M0 -13L5 3L0 0L-5 3Z');
+            g.fillStyle=ink;
+            g.fillRect(-1,5,2,9);
+            orbit(g,0,0,23,23,0,'#80bc9055',.7);
+            for(const sign of [-1,1]) {
+                g.save();g.scale(sign,1);
+                g.fillStyle=ink;
+                if(guns.side)g.fillRect(14,2,6,2);
+                if(guns.spread)g.fillRect(8,-5,2,9);
+                if(guns.heavy)g.fillRect(2,-14,2,7);
+                g.globalAlpha=.5;g.fillRect(5,13,1.4,8+Math.sin(tick*.5)*2);
+                g.restore();
+            }
+            g.restore();
+        }
+
+        function radarContact(g,e,tick,tint) {
+            const boss=e.isBoss;
+            const size=e.width;
+            const form=Math.min(2,Math.floor(((e.spawnLevel||1)-1)/2));
+            const signal=tint || (boss ? inks.radar.boss : inks.radar.enemy);
+            const x=e.x+size/2,y=e.y+e.height/2;
+            g.save();g.translate(x,y);
+            g.save();g.scale(size/40,e.height/40);
+            const hull=boss?'M0 19L-16 8L-16 -8L-9 -15H9L16 -8V8Z':
+                ['M0 19L-18 -9L0 -16L18 -9Z','M0 19L-17 0L0 -18L17 0Z','M-16 -14H16V6L0 18L-16 6Z'][form];
+            halo(g,0,0,25,'#eed0a322');
+            paint(g,'#19251a',hull,signal,boss?1.1:2);
+            if (boss || form===2) {
+                g.strokeStyle=signal;g.lineWidth=1;
+                g.beginPath();g.moveTo(-20,-8);g.lineTo(-20,10);g.lineTo(-9,18);
+                g.moveTo(20,-8);g.lineTo(20,10);g.lineTo(9,18);g.stroke();
+            }
+            g.fillStyle=signal;g.fillRect(-1,9,2,7);
+            if (boss) {
+                // 首领缩小后仍可通过顶部双杠与重装机区分。
+                g.fillRect(-6,-12,12,1.4);
+                g.fillRect(-4,-9,8,1.4);
+            }
+            if (tint) g.fillRect(-3,-3,6,6);
+            g.restore();
+            if(!tint) {
+                g.fillStyle='#ede4c2';
+                g.font='600 '+Math.max(10,Math.min(16,size*.32))+'px Consolas,monospace';
+                g.textAlign='center';g.textBaseline='middle';g.fillText(e.level,0,0);
+            }
+            if (tick-e.flash<5) orbit(g,0,0,size*.58,size*.58,0,signal);
+            if (e.statuses?.poison) orbit(g,0,0,size*.5+3,size*.5+3,0,'#88c48b');
+            if (e.statuses?.frost) orbit(g,0,0,size*.5+6,size*.5+6,0,'#9ccfc8');
+            g.restore();
         }
 
         // 生成小 Boss (高等级, 大体型, 慢速, 击杀给大量经验)
@@ -2026,14 +2167,14 @@ title: "飞机大战小游戏"
                     }
                 }
 
-                const enemyColor = enemy.isBoss ? '#ff5961' : '#ff9659';
+                const impact = enemy.isBoss ? 'boss' : 'enemy';
                 enemy.flash = battleTick;
                 // 创建小爆炸效果
                 createExplosion(
                     enemy.x + enemy.width / 2,
                     enemy.y + enemy.height / 2,
                     enemy.width,
-                    enemyColor // 使用敌机颜色
+                    impact
                 );
                 
                 // 如果敌机等级降为0，则移除敌机并增加分数
@@ -2043,7 +2184,7 @@ title: "飞机大战小游戏"
                         enemy.x + enemy.width / 2,
                         enemy.y + enemy.height / 2,
                         enemy.width * 2,
-                        enemyColor // 使用敌机颜色
+                        impact
                     );
                     
                     // 移除被击中的敌机
@@ -2255,6 +2396,31 @@ title: "飞机大战小游戏"
             return !trial && !gameOver && !gamePaused && !awaitingUpgrade && !codexOpen && !document.hidden;
         }
 
+        // 显示偏好独立于本局状态，暂停时只换界面和重绘当前帧。
+        const displayKey = 'game_plane.displayMode.v1';
+        const displayModes = document.getElementById('displayModes');
+        let displayMode = 'moon';
+        function applyDisplayMode(value) {
+            displayMode = value === 'radar' ? 'radar' : 'moon';
+            document.documentElement.dataset.display = displayMode;
+            document.getElementById(displayMode + 'Mode').checked = true;
+            needsRedraw = true;
+        }
+        displayModes.addEventListener('change', event => {
+            applyDisplayMode(event.target.value);
+            const note = document.getElementById('modeNote');
+            try {
+                localStorage.setItem(displayKey, displayMode);
+                note.hidden = true;
+            } catch {
+                note.hidden = false;
+            }
+        });
+        try {
+            displayMode = localStorage.getItem(displayKey);
+        } catch { /* 隐私设置可能禁止访问本地存储。 */ }
+        applyDisplayMode(displayMode);
+
         function syncPanels() {
             // 对话框打开前的按键和真实时间不能带入恢复后的第一步。
             clearInput();
@@ -2269,6 +2435,7 @@ title: "飞机大战小游戏"
             document.getElementById('upgradePanel').classList.toggle('hidden', !awaitingUpgrade);
             document.getElementById('breakPanel').classList.toggle('hidden', !onBreak);
             if (onBreak) {
+                displayModes.hidden = gameOver;
                 document.getElementById('breakTitle').textContent = gameOver ? '游戏结束' : '游戏暂停';
                 document.getElementById('continueBtn').textContent = gameOver ? '重新开始' : '继续飞行';
                 document.getElementById('breakHint').textContent = gameOver ? '按空格键重新开始' : '按空格键继续';
@@ -2484,139 +2651,139 @@ title: "飞机大战小游戏"
             g.stroke();
         }
 
-        function fighter(g, ship, guns, fired, tick, protectedShip = false) {
+        function fighter(g,ship,guns,fired,tick,protectedShip=false) {
+            if (displayMode === 'radar') return radarFighter(g,ship,guns,tick,protectedShip);
             g.save();
             g.translate(ship.x+ship.width/2,ship.y+ship.height/2);
-            const power = .82+.18*Math.sin(tick*1.35);
             if (protectedShip) {
-                halo(g,0,0,33,'#4fcaff8a');
-                orbit(g,0,0,25,25,0,'#83ecff',1.5);
-                orbit(g,0,0,28,28,0,'#6198ffe0');
+                orbit(g,0,0,26,26,0,'#a4ced9',1.25);
+                g.setLineDash([5,4]);
+                orbit(g,0,0,29,29,0,'#88b3bd8a');
+                g.setLineDash([]);
             }
-            halo(g,0,14,24,'#009aff9a');
+            // 两侧后掠翼共用轮廓，受光面朝左。暗槽分开机身和外挂。
             for (const sign of [-1,1]) {
                 g.save();
                 g.scale(sign,1);
+                const lit=sign<0;
                 g.save();
-                g.translate(6,13);
-                g.scale(1,power);
-                paint(g,'#1267ff','M-3 0L3 0L0 19Z');
-                paint(g,'#53f5ff','M-2 0L2 0L0 13Z');
-                paint(g,'#fff','M-1.6 0L1.6 0L0 7Z');
+                g.translate(5,13);
+                g.scale(1,.92+.08*Math.sin(tick*.7));
+                halo(g,0,3,7,'#b4dce45c');
+                paint(g,'#93b7c294','M-1.6 0H1.6L0 15Z');
+                paint(g,'#e1faff','M-1.2 0H1.2L0 7Z');
                 g.restore();
-                paint(g,'#3f6399','M0 -20L4 -7L9 0L15 3L19 1L20 12L9 10L8 16L4 16L0 9Z','#030d24',2.4);
-                paint(g,'#cae9ff','M2 -9L10 0L18 5L19 10L9 7L4 1Z');
-                paint(g,'#fff','M10 0L18 5L19 8L10 3Z');
-                paint(g,'#ff5534','M11 1L15 3L16 10L13 9Z');
-                paint(g,'#85b9eb','M5 -4L8 -8L10 9L7 14L4 13Z');
-                paint(g,'#f1ffff','M6 -3L8 -8L8 9L6 10Z');
-                paint(g,'#305888','M4 10L9 10L8 14L4 14Z');
-                g.fillStyle = '#b2ffff';
-                g.fillRect(4,13,4,1.3);
+                paint(g,lit ? '#acbbc0' : '#7b8b94','M1 -16L5 -6L19 6L20 11L9 8L10 15L5 12L2 15L0 7Z','#070d12',2);
+                paint(g,lit ? '#e5eceb' : '#c4cece','M3 -8L18 5L19 8L7 4Z');
+                paint(g,'#36454b','M9 2L17 6L18 8L9 5ZM3 12L9 12L8 15H3Z');
+                paint(g,lit ? '#cbd5d6' : '#899ba3','M3 -7L7 -2L8 11L4 10Z');
+                paint(g,'#252e33','M5 0L6 2L7 10L5 9Z');
+                paint(g,'#dedfd8','M1 4L4 10L3 15L1 10Z');
+                g.fillStyle='#ddba86';
+                g.fillRect(17,7,2,1.3);
                 if (guns.side) {
-                    paint(g,'#802d85','M10 0L18 -2L21 6L11 7Z','#101832',1.8);
-                    paint(g,'#ff87d9','M12 0L18 -2L20 4L15 2Z');
-                    g.fillStyle='#ffecfb'; g.fillRect(17,0,4,1.6);
+                    paint(g,'#586974','M12 2L17 -2L20 0L17 7L13 5Z','#111c22',1.3);
+                    paint(g,'#d7dfdc','M14 1L18 -2L20 0L16 2Z');
                 }
                 if (guns.spread) {
-                    paint(g,'#cd6034','M7 2L8 -10L13 -3L12 5Z','#121b38',2);
-                    paint(g,'#ffdc62','M8 -10L12 -3L9 2Z');
-                    g.fillStyle='#fff4c2'; g.fillRect(8,-10,2,4);
+                    paint(g,'#52646b','M6 -3L8 -10L10 -5L11 4L8 5Z','#0c161b',1.5);
+                    paint(g,'#d0d6cb','M8 -10L10 -5L9 1L8 0Z');
+                    g.fillStyle='#dbc9a6'; g.fillRect(8,-10,1,3);
                 }
                 g.restore();
             }
-            paint(g,'#7fa4d1','M0 -21L5 -4L4 8L0 15L-4 8L-5 -4Z','#162950',1.6);
-            paint(g,'#f6fcff','M0 -21L0 13L-4 7L-4 -5Z');
-            paint(g,'#136290','M0 -11Q5 0 2 4H-2Q-5 0 0 -11Z','#1d3765',1.6);
-            paint(g,'#7dffff','M0 -9L1 -3L-2 1L-2 -4Z');
-            paint(g,'#fa5d3b','M-2 6L0 5L2 6L0 12Z');
+            paint(g,'#b3c2c5','M0 -21L4 -6L3 8L0 14L-3 8L-4 -6Z','#222f36',1.4);
+            paint(g,'#f5f4e9','M0 -21V13L-3 7L-4 -5Z');
+            paint(g,'#142533','M0 -12L2 -6L1.7 2L0 4L-1.7 2L-2 -6Z');
+            paint(g,'#91bac6','M0 -11V-5L-1.2 1L-1.5 -6Z');
             if (guns.heavy) {
-                const c = guns.heavy===5 ? '#ce99ff' : '#ff913e';
-                paint(g,'#394770','M-4 -8L-4 -16L-2 -20H2L4 -16L4 -8Z','#071426',1.5);
-                g.fillStyle=c; g.fillRect(-2,-20,4,10);
-                g.fillStyle='#fff6d8'; g.fillRect(-1,-20,2,7);
+                paint(g,'#677680','M-3 -9L-2 -19H2L3 -9L0 -6Z','#101b22',1.4);
+                g.fillStyle=gunColor('heavy');
+                g.fillRect(-1,-19,2,8);
             }
             for (const id of Object.keys(guns)) {
-                const age = tick-fired[id];
-                if (!(age>=0 && age<6)) continue;
+                const age=tick-fired[id];
+                if (!(age>=0 && age<5)) continue;
                 g.save();
-                g.globalAlpha = 1-age/6;
-                const ink = gunColor(id,guns[id]);
+                g.globalAlpha*=1-age/5;
+                const ink=gunColor(id);
                 for (const sign of id==='main'||id==='heavy' ? [0] : [-1,1]) {
-                    const x = sign*(id==='spread' ? 9 : 19);
-                    const y = sign ? (id==='spread' ? -11 : 1) : -20;
-                    halo(g,x,y,id==='heavy' ? 23 : 12,ink);
-                    g.fillStyle='#fff'; g.fillRect(x-2,y-2,4,4);
+                    const x=sign*(id==='spread' ? 9 : 19);
+                    const y=sign ? (id==='spread' ? -11 : 1) : -20;
+                    halo(g,x,y,id==='heavy' ? 11 : 6,ink+'96');
+                    g.fillStyle='#f0f3e8'; g.fillRect(x-1,y-2,2,4);
                 }
                 g.restore();
             }
             g.restore();
         }
 
-        function raider(g, e, tick, tint = null) {
-            const boss = e.isBoss;
-            const form = boss ? 3 : Math.min(2,Math.floor(((e.spawnLevel||1)-1)/2));
-            const body = tint || ['#f54259','#ff7239','#c655c9','#df354d'][form];
-            const edge = tint ? '#effeff' : ['#ffc090','#ffdf94','#ffb3da','#ffcb6b'][form];
-            const r = e.width/2;
+        function raider(g,e,tick,tint=null) {
+            if (displayMode === 'radar') return radarContact(g,e,tick,tint);
+            const boss=e.isBoss;
+            const form=boss ? 3 : Math.min(2,Math.floor(((e.spawnLevel||1)-1)/2));
+            const signal=tint || (boss ? inks.moon.boss : inks.moon.enemy);
+            const r=e.width/2;
             g.save();
             g.translate(e.x+r,e.y+e.height/2);
             g.scale(r/20,e.height/40);
             for (const sign of [-1,1]) {
                 g.save();
                 g.scale(sign,1);
-                halo(g,10,-10,12,body+'88');
-                g.fillStyle = edge;
-                g.fillRect(9,-15-2*Math.sin(tick*.43),2,8);
+                const face=sign<0 ? '#aaa49a' : '#847e77';
                 if (form===0) {
-                    paint(g,body,'M1 4L6 -6L11 -6L18 -15L19 -3L15 7L10 11L4 9Z','#170d2a',3);
-                    paint(g,edge,'M6 -6L11 -6L18 -15L16 -7L10 -2Z');
-                    paint(g,'#8e2346','M8 3L18 -1L15 7L10 11Z');
-                    paint(g,'#ffdae2','M12 3L16 1L14 5Z');
+                    paint(g,'#554e4b','M0 -10L6 -11L11 -5L19 -11L17 2L9 9L0 14Z','#120f10',2);
+                    paint(g,face,'M6 -9L10 -3L19 -11L15 0L8 7Z');
+                    paint(g,signal,'M17 -6L16 2L9 9L10 5Z');
                 } else {
-                    paint(g,'#49355e','M2 -12L12 -12L19 -5L18 12L11 16L8 6L2 8Z','#100d29',2.6);
-                    paint(g,body,'M4 -7L10 -13L18 -7L19 7L11 3L6 6Z');
-                    paint(g,edge,'M9 -12L18 -7L19 1L15 -5L6 -8Z');
-                    paint(g,'#291d41','M11 -4L15 -2L16 9L11 6Z');
-                    g.fillStyle=edge; g.fillRect(12,1,2,5);
+                    paint(g,'#524e4b','M1 -12L10 -15L19 -7L18 7L13 13L9 6L2 12Z','#0c1114',2);
+                    paint(g,face,'M4 -9L10 -14L18 -7L17 3L13 -1L8 5Z');
+                    paint(g,'#292929','M11 -7L15 -5L15 6L12 3Z');
+                    paint(g,signal,'M12 3L18 5L15 10L12 8Z');
                     if (form>1) {
-                        paint(g,body,'M5 6L11 4L15 14L12 19L10 12Z','#180e2a',1.6);
-                        paint(g,edge,'M10 5L12 5L14 13L12 12Z');
+                        paint(g,face,'M6 4L11 2L14 17L10 13Z','#292626',1.5);
+                        paint(g,signal,'M10 4L12 6L14 17L12 14Z');
                     }
                     if (boss) {
-                        paint(g,'#ac3048','M3 -10L8 -19L11 -11L19 -10L20 3L17 7L16 -3L9 -4Z','#180e2a',1.5);
-                        paint(g,edge,'M6 -11L8 -18L10 -10L18 -9L16 -7L10 -8Z');
-                        g.fillStyle='#fef8e4'; g.fillRect(16,-4,1.5,6);
+                        paint(g,'#77716b','M4 -10L7 -19L11 -12L19 -10L20 4L17 7L15 -4L10 -5Z','#130f0d',1.3);
+                        paint(g,'#c7c1af','M6 -11L7 -18L10 -10L18 -9L15 -7L10 -8Z');
+                        g.fillStyle=signal; g.fillRect(16,-4,1.5,6);
                     }
                 }
+                g.fillStyle=signal;
+                g.fillRect(5,-13,4,1.7);
                 g.restore();
             }
-            paint(g,body,'M-9 -6L-5 -13H5L9 -6L7 9L0 19L-7 9Z','#24122d',2);
-            paint(g,edge,'M-6 -11H6L8 -6H-8Z');
-            paint(g,'#fff4cd','M-3 10H3L0 16Z');
-            paint(g,'#2c142e','M-8 -4L-4 -8H4L8 -4V5L4 9H-4L-8 5Z');
-            if (boss) orbit(g,0,0,8.5,8.5,0,'#ffbc5d',1);
-            if (tick-e.flash<5) halo(g,0,0,23,'#fff1c8');
+            paint(g,'#716560','M-8 -7L-4 -12H4L8 -7V7L0 19L-8 7Z','#282522',1.5);
+            paint(g,signal,'M-7 6H7L0 18Z');
+            paint(g,'#171819','M-8 -5L-5 -9H5L8 -5V6L0 10L-8 6Z');
+            paint(g,'#e4c6a9','M-2 12H2L0 18Z');
+            if (boss) {
+                g.fillStyle='#e2b080';
+                g.fillRect(-4,-11,8,1);
+                g.fillRect(-3,-13,6,1);
+            }
+            if (tick-e.flash<5) halo(g,0,0,20,'#ede3ce9c');
             g.restore();
             if (tint) return;
             const x=e.x+r, y=e.y+e.height/2;
             g.save();
-            g.font='bold '+Math.max(10,Math.min(16,r*.69))+'px Consolas, monospace';
+            g.font='600 '+Math.max(10,Math.min(16,r*.65))+'px Consolas, monospace';
             g.textAlign='center';
             g.textBaseline='middle';
-            g.fillStyle='#fffbe7';
-            g.fillText(e.level,x,y+.5);
-            if (e.statuses?.poison) orbit(g,x,y,r+2,r+2,0,'#88f873',2);
-            if (e.statuses?.frost) orbit(g,x,y,r+5,r+5,0,'#6beaff',2);
+            g.fillStyle='#fff7e7';
+            g.fillText(e.level,x,y);
+            if (e.statuses?.poison) orbit(g,x,y,r+2,r+2,0,'#9cc9a0',1.5);
+            if (e.statuses?.frost) orbit(g,x,y,r+5,r+5,0,'#96c6d9',1.5);
             g.restore();
         }
 
         function pickup(p, shield) {
-            const color=shield ? '#66daff' : '#5dffbd';
+            const color=shield ? gunColor('main') : '#9bbc9e';
             ctx.save();
             ctx.translate(p.x+10,p.y+10);
-            halo(ctx,0,0,19,color+'90');
-            paint(ctx,'#12273d','M-9 -5L0 -10L9 -5L9 5L0 10L-9 5Z',color,2);
+            halo(ctx,0,0,14,color+'45');
+            paint(ctx,inks[displayMode].dark,'M-9 -5L0 -10L9 -5L9 5L0 10L-9 5Z',color,2);
             if (shield) {
                 paint(ctx,color,'M-5 -4L0 -6L5 -4V1L0 6L-5 1Z');
                 paint(ctx,'#f7ffff','M0 -5L4 -3V0L0 4Z');
@@ -2629,97 +2796,84 @@ title: "飞机大战小游戏"
         }
 
         const ARSENAL = {
-            main:   { name: '主炮', advanced: '激光炮', color: '#58edff', mode: '正面点射', alt: '贯穿光束' },
-            spread: { name: '散炮', advanced: '苍穹炮', color: '#ffda65', mode: '扇形扫射', alt: '半环齐射' },
-            side:   { name: '侧炮', advanced: '燕返', color: '#ff7ece', mode: '两翼拦截', alt: '双程回旋' },
-            heavy:  { name: '重炮', advanced: '噬星', color: '#ff9454', mode: '熔核重弹', alt: '牵引坍缩' }
+            main:   { name: '主炮', advanced: '激光炮', mode: '正面点射', alt: '贯穿光束' },
+            spread: { name: '散炮', advanced: '苍穹炮', mode: '扇形扫射', alt: '半环齐射' },
+            side:   { name: '侧炮', advanced: '燕返', mode: '两翼拦截', alt: '双程回旋' },
+            heavy:  { name: '重炮', advanced: '噬星', mode: '熔核重弹', alt: '牵引坍缩' }
         };
-        const gunColor = (id,lv) => id==='heavy' && lv===5 ? '#bf97ff' : ARSENAL[id].color;
-
-        function drawHole(g, b) {
+        const inks = {
+            moon: {
+                main:'#a7cdd5', spread:'#d8c8a9', side:'#c1bfd0', heavy:'#ddb587', enemy:'#da9271', boss:'#f0986b',
+                text:'#e4e6dc', bg:'#0f1418', grid:'#364046', dark:'#0a1013'
+            },
+            radar: {
+                main:'#a9e2b9', spread:'#c2dab0', side:'#8bcdb9', heavy:'#dec592', enemy:'#e2c48e', boss:'#f0ce8c',
+                text:'#dbe9c7', bg:'#091612', grid:'#294738', dark:'#0a1a13'
+            }
+        };
+        function gunColor(id) { return inks[displayMode][id] || inks[displayMode].text; }
+        function drawHole(g,b) {
+            const c=inks[displayMode];
             g.save();
             g.translate(b.x+15,b.y+15);
-            halo(g,0,0,b.pullRadius,'#7038bb45');
-            halo(g,0,0,52,'#d296ffce');
-            const angle = -.31 + Math.sin(b.age*1.6)*.14;
-            g.rotate(angle);
-            // 吸积盘后缘被黑核遮挡，前缘从核心下方穿过。
-            orbit(g,0,0,35,8,0,'#a274ff',4);
-            orbit(g,0,0,42,10,0,'#b993ff',1);
-            for (let i=0;i<18;i++) {
-                const f = (b.age*.8+i*.27)%1;
-                const a = i*2.39+f*2.5;
-                const r = 17 + (1-f)*49;
-                g.fillStyle = '#edd7ffbc';
-                g.fillRect(Math.cos(a)*r,Math.sin(a)*r*.74,1.6,1.6);
+            g.rotate(-.25+Math.sin(b.age*.75)*.07);
+            if (displayMode === 'moon') halo(g,0,0,45,'#d7cdb04a');
+            orbit(g,0,0,34,6,0,c.heavy+'a1',.8);
+            orbit(g,0,0,39,7,0,c.heavy+'65',.6);
+            g.fillStyle='#040708';
+            g.beginPath();g.arc(0,0,14,0,Math.PI*2);g.fill();
+            orbit(g,0,0,14,14,0,c.heavy,1);
+            g.strokeStyle=c.text;
+            g.lineWidth=1.1;
+            g.beginPath();g.ellipse(0,0,32,5,0,0,Math.PI);g.stroke();
+            g.strokeStyle=c.heavy;g.lineWidth=.85;
+            g.beginPath();g.moveTo(-40,0);g.bezierCurveTo(-15,0,-18,-16,0,-16);
+            g.bezierCurveTo(18,-16,15,0,40,0);g.stroke();
+            for(let i=0;i<14;i++){
+                const f=(i*.39+b.age*.54)%1,theta=i*2.39+f*3,r=17+(1-f)*32;
+                g.fillStyle=c.heavy+'bd';g.fillRect(r*Math.cos(theta),r*.6*Math.sin(theta),1.2,1.2);
             }
-            g.fillStyle='#08051b';
-            g.beginPath(); g.arc(0,0,15,0,Math.PI*2); g.fill();
-            orbit(g,0,0,15,15,0,'#f1c7ff',1.8);
-            orbit(g,0,0,18,18,0,'#c394ff91');
-            g.strokeStyle='#ffe2ff'; g.lineWidth=2;
-            g.beginPath(); g.ellipse(0,0,35,7,0,0,Math.PI); g.stroke();
             g.restore();
         }
-
         function drawLaser(g,pl,tick,mods={}) {
-            for (const ray of laserRays(pl,mods)) drawRay(g,ray.x,ray.half,pl.y,tick);
-        }
-
-        function drawRay(g,x,half,y,tick) {
-            const glow = g.createLinearGradient(x-13,0,x+13,0);
-            glow.addColorStop(0,'#128dff00');
-            glow.addColorStop(.5,'#01fdffdc');
-            glow.addColorStop(1,'#128dff00');
-            g.fillStyle=glow;
-            g.fillRect(x-13,0,26,y);
-            g.fillStyle='#6bffff';
-            g.fillRect(x-half,0,2*half,y);
-            g.fillStyle='#f6ffff';
-            g.fillRect(x-1.6,0,3.2,y);
-            for (let k=0;k*60<y;k++) {
-                const cy = y-(tick*4%60)-k*60;
-                orbit(g,x,cy,6,2,0,'#95ffffad');
+            const {main,text}=inks[displayMode];
+            g.save();
+            for(const {x,half} of laserRays(pl,mods)){
+                g.fillStyle=main+'35';g.fillRect(x-half,0,2*half,pl.y);
+                g.fillStyle=main+'9b';
+                g.fillRect(x-half,0,.7,pl.y);g.fillRect(x+half-.7,0,.7,pl.y);
+                g.fillStyle=text;g.fillRect(x-.65,0,1.3,pl.y);
+                for(let y=pl.y-(tick*3%90);y>0;y-=90)g.fillRect(x-1.6,y,3.2,8);
             }
-            halo(g,x,y,23,'#62f7ff');
-            orbit(g,x,y,12,4,0,'#efffff',2);
+            g.restore();
         }
-
         function projectile(g,b,tick) {
-            if (b.blackhole) return drawHole(g,b);
             g.save();
             g.translate(b.x+b.width/2,b.y+b.height/2);
-            const c=ARSENAL[b.type]?.color || '#f9c881';
+            const c=gunColor(b.type), {text,dark}=inks[displayMode];
             g.rotate(Math.atan2(b.vy,b.vx)+Math.PI/2);
-            if (b.boom) {
-                halo(g,0,0,18,'#ff49bc80');
+            if(b.boom) {
                 g.rotate(b.spin);
-                for (let i=0;i<2;i++) {
-                    paint(g,b.turned ? '#ffd6fb' : '#f854b9','M0 -2Q9 -9 11 2L7 0L1 4Z','#ffd4fc',1.7);
+                for(let i=0;i<2;i++){
+                    paint(g,b.turned?text:dark,'M-1 0L5 -4L11 -3L5 -1L0 3Z',c,1.65);
                     g.rotate(Math.PI);
                 }
-                orbit(g,0,0,3,3,0,'#fff',1.5);
             } else if (b.type==='heavy') {
-                halo(g,0,0,20,'#ff6515d6');
-                paint(g,'#fb4324','M-7 0L-6 14L-3 10L0 23L6 10L7 0Z');
-                paint(g,'#ffbe39','M-5 0L0 15L5 0Z');
-                paint(g,'#ff951c','M0 -8L6 -4L7 3L0 8L-7 3L-6 -4Z','#fff2ac',1.6);
-                paint(g,'#fffac9','M0 -6L4 0L0 5L-4 0Z');
-                orbit(g,0,0,10,5,tick*.1,'#ffe095',1.2);
+                paint(g,c+'88','M-4 3L0 18L4 3Z');
+                paint(g,dark,'M0 -8L5 -4V5L0 7L-5 5V-4Z',c,2);
+                g.fillStyle=c; g.fillRect(-2,-4,4,8);
             } else if (b.type==='side') {
-                paint(g,'#de3190','M-3 -5L-1 -3V9L-3 13ZM3 -5L1 -3V9L3 13Z');
-                paint(g,c,'M0 -6L4 4L0 1L-4 4Z','#ffeafe',1.5);
+                paint(g,c,'M0 -6L4 4L0 1L-4 4Z');
             } else if (b.type==='spread') {
-                paint(g,'#ffb54180','M-2 0L0 16L2 0Z');
-                paint(g,c,'M0 -6L2.4 0L0 6L-2.4 0Z','#fff4bd',1.2);
-                if (b.arc) paint(g,'#fffce7','M-4 3L0 -2L4 3L0 1Z');
+                paint(g,c+'70','M-1.5 0L0 12L1.5 0Z');
+                paint(g,c,'M0 -5L2 1L0 4L-2 1Z');
+                if(b.arc) {g.fillStyle=c;g.fillRect(-2.2,4,4.4,1);}
             } else if (b.type==='main') {
-                halo(g,0,0,11,'#1ad9ffc0');
-                paint(g,'#189dff9c','M-2 1L0 21L2 1Z');
-                paint(g,'#faffff','M0 -6L1.5 -4L1 5L-1 5L-1.5 -4Z',c,2);
-            } else {
-                g.fillStyle=c; g.fillRect(-1.5,-3,3,6);
-            }
+                if (displayMode === 'moon') halo(g,0,0,6,c+'52');
+                paint(g,c+'56','M-1.5 1L0 17L1.5 1Z');
+                g.fillStyle=c;g.fillRect(-1.4,-5,2.8,10);
+                g.fillStyle=text;g.fillRect(-1,-5,2,4);
+            } else {g.fillStyle=c;g.fillRect(-1.5,-3,3,6);}
             g.restore();
         }
 
@@ -2733,13 +2887,14 @@ title: "飞机大战小游戏"
             for (const p of invinciblePowerUps) pickup(p,true);
             for (const p of explosions) {
                 const alpha=p.life/p.maxLife;
+                const color=inks[displayMode][p.tone];
                 ctx.globalAlpha=alpha;
                 if (p.ring) {
                     const r=p.radius*(1-alpha*alpha);
-                    orbit(ctx,p.x,p.y,r,r,0,p.color,1+alpha*2);
-                    if (alpha>.6) halo(ctx,p.x,p.y,p.radius,'#fff1c7b0');
+                    orbit(ctx,p.x,p.y,r,r,0,color,1+alpha*2);
+                    if (alpha>.6) halo(ctx,p.x,p.y,p.radius*.75,color+'40');
                 } else {
-                    ctx.strokeStyle=p.color;
+                    ctx.strokeStyle=color;
                     ctx.lineWidth=p.radius*alpha;
                     ctx.beginPath(); ctx.moveTo(p.x,p.y);
                     ctx.lineTo(p.x-p.vx*2,p.y-p.vy*2); ctx.stroke();
@@ -2752,7 +2907,7 @@ title: "飞机大战小游戏"
             if (battleTick < firstStarUntil) {
                 ctx.save();
                 ctx.font = 'bold 13px "Microsoft YaHei",sans-serif';
-                ctx.fillStyle = '#ecdfff';
+                ctx.fillStyle = inks[displayMode].text;
                 ctx.textAlign = 'center';
                 const x = player.x + player.width/2;
                 ctx.fillText('噬星 · 首发', x + (x < WORLD_WIDTH/2 ? 72 : -72), player.y+24);
@@ -2760,16 +2915,17 @@ title: "飞机大战小游戏"
             }
         }
 
-        function createExplosion(x, y, size, color) {
+        // 只记录粒子类型。命中瞬间暂停换色也能保留每粒火花的位置与寿命。
+        function createExplosion(x, y, size, tone) {
             const n = Math.min(42,Math.round(6+size*.34));
             const life = size>50 ? 20 : 10;
-            explosions.push({x,y,vx:0,vy:0,ring:true,radius:size*.56,color,life,maxLife:life});
+            explosions.push({x,y,vx:0,vy:0,ring:true,radius:size*.56,tone,life,maxLife:life});
             for (let i=0;i<n;i++) {
                 const a = i*2.4+randomFX()*.55;
                 const speed = (.8+randomFX()*2)*Math.min(3,size/32);
                 const life = 9+randomFX()*15;
                 explosions.push({ x,y, vx:Math.cos(a)*speed, vy:Math.sin(a)*speed,
-                    radius:1+randomFX()*2, color:i%3===0 ? '#fff1aa' : color, life,maxLife:life });
+                    radius:1+randomFX()*2, tone:i%3===0 ? 'text' : tone, life,maxLife:life });
             }
         }
 
@@ -3011,7 +3167,7 @@ title: "飞机大战小游戏"
                 bullets: [], vortices: [], pulses: [], trails: new Map(),
                 enemies: targetLayout(t.id).map(([x,y])=>target(x,y)),
                 hit(e, b) { shot.hits++; e.damage += b.damage; e.flash = shot.tick; },
-                burst(x,y,size,color) { shot.pulses.push({ x,y,size,color,start:shot.tick }); }
+                burst(x,y,size,tone) { shot.pulses.push({ x,y,size,tone,start:shot.tick }); }
             };
             fireSalvo(shot,t.id,shot.level,kind==='gun' ? t.mods : t.starMods);
             t.shot = shot;
@@ -3071,9 +3227,9 @@ title: "飞机大战小游戏"
             const s = trial.shot;
             const g = scope;
             g.setTransform(2,0,0,2,0,0);
-            g.fillStyle = '#070e25';
+            g.fillStyle = inks[displayMode].bg;
             g.fillRect(0,0,400,318);
-            g.fillStyle = '#33517a';
+            g.fillStyle = inks[displayMode].grid;
             for (let x=0;x<400;x+=20) for (let y=0;y<318;y+=20) g.fillRect(x,y,1.3,1.3);
             function ring(x,y,r,color,dotted=false) {
                 g.strokeStyle = color;
@@ -3086,20 +3242,20 @@ title: "飞机大战小游戏"
             const hole = s.bullets.find(b => b.blackhole);
             if (hole) {
                 drawHole(g, hole);
-                ring(hole.x+15,hole.y+15,hole.pullRadius,'#72deff',true);
+                ring(hole.x+15,hole.y+15,hole.pullRadius,gunColor('main'),true);
             }
             g.save();
-            g.strokeStyle=gunColor(s.weapon,s.level)+'73';
+            g.strokeStyle=gunColor(s.weapon)+'73';
             g.lineWidth=1.3;
             for (const track of s.trails.values()) g.stroke(track.outward);
             g.setLineDash([5,4]);
-            g.strokeStyle='#ffcbebc9';
+            g.strokeStyle=gunColor('side')+'c9';
             for (const track of s.trails.values()) g.stroke(track.back);
             if (s.weapon==='side' && s.level===5 && s.tick>35) {
-                ring(200,217,14,'#b5d5ffb3',true);
+                ring(200,217,14,gunColor('main')+'b3',true);
                 g.font='13px "Microsoft YaHei",sans-serif';
                 g.textAlign='center';
-                g.fillStyle='#ffcbeb';
+                g.fillStyle=gunColor('side');
                 g.fillText('虚线为回程',200,285);
             }
             g.restore();
@@ -3109,31 +3265,31 @@ title: "飞机大战小游戏"
                 g.globalAlpha=1;
             }
             for (const b of s.bullets) if (!b.blackhole) projectile(g,b,s.tick);
-            for (const v of s.vortices) ring(v.x,v.y,v.radius,'#8bd6ff',true);
+            for (const v of s.vortices) ring(v.x,v.y,v.radius,gunColor('main'),true);
             for (const p of s.pulses) {
                 const phase = Math.min(1,(s.tick-p.start)/65);
                 g.globalAlpha = 1-phase;
-                ring(p.x,p.y,p.size/1.8*phase,p.color);
+                ring(p.x,p.y,p.size/1.8*phase,inks[displayMode][p.tone]);
                 g.globalAlpha = 1;
             }
             if (star && !hole) {
                 const end = s.pulses.at(-1);
                 const r = starRadius('blast',trial.starMods.blast);
                 const glow = g.createRadialGradient(end.x,end.y,0,end.x,end.y,r);
-                glow.addColorStop(0,'#dfa2ff');
-                glow.addColorStop(.24,'#8545ee88');
-                glow.addColorStop(1,'#63289410');
+                glow.addColorStop(0,gunColor('heavy'));
+                glow.addColorStop(.24,gunColor('heavy')+'4a');
+                glow.addColorStop(1,gunColor('heavy')+'09');
                 g.fillStyle = glow;
                 g.beginPath(); g.arc(end.x,end.y,r,0,2*Math.PI); g.fill();
-                ring(end.x,end.y,r,'#ffb775',true);
-                ring(end.x,end.y,21,'#e1bdff');
+                ring(end.x,end.y,r,gunColor('heavy'),true);
+                ring(end.x,end.y,21,gunColor('spread'));
             }
             g.textAlign = 'center';
             g.font = 'bold 14px "Microsoft YaHei",sans-serif';
             const labels = [];
             for (const [i,e] of s.enemies.entries()) {
                 const x = e.x+12, y = e.y+12;
-                const ink = !heavy ? '#ff697f' : i===0 ? '#79e8ff' : i===1 ? '#ffbc77' : '#bad3ff';
+                const ink = !heavy ? gunColor('heavy') : i===0 ? gunColor('main') : i===1 ? gunColor('heavy') : gunColor('side');
                 if (Math.hypot(x-e.cx,y-e.cy)>1) {
                     ring(e.cx,e.cy,13,ink,true);
                     g.strokeStyle = ink;
@@ -3141,7 +3297,7 @@ title: "飞机大战小游戏"
                 }
                 raider(g,e,s.tick,ink);
                 if (e.damage) {
-                    if (s.tick-e.flash<32) ring(x,y,17,'#ffe091');
+                    if (s.tick-e.flash<32) ring(x,y,17,inks[displayMode].text);
                     // 牵引到同一位置的靶机只标一组总伤害，避免数字重叠。
                     const group = labels.find(p => Math.abs(p.x-x)<40 && Math.abs(p.y-y)<18);
                     if (group) group.damage += e.damage;
@@ -3154,11 +3310,11 @@ title: "飞机大战小游戏"
             }
             g.textAlign = 'left';
             for (const p of labels) {
-                g.fillStyle = '#ffe091';
+                g.fillStyle = inks[displayMode].text;
                 g.fillText('−'+p.damage,p.x+16,p.y+5);
             }
             fighter(g,s.ship,{[s.weapon]:s.level},{[s.weapon]:0},s.tick);
-            g.fillStyle = gunColor(s.weapon,s.level);
+            g.fillStyle = gunColor(s.weapon);
             const w=ARSENAL[s.weapon];
             g.fillText(star ? (hole ? '牵引' : '坍缩') : s.level===5 ? w.alt : w.mode,14,25);
             for (const kind of ['gun','star']) {
@@ -3307,7 +3463,7 @@ title: "飞机大战小游戏"
                 }
             }
             if (steps || needsRedraw) {
-                drawStars();
+                drawBackdrop();
                 draw();
                 needsRedraw = false;
             }
