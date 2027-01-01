@@ -43,7 +43,7 @@ const firstVolley = {
     sheep: '0/0/0/0/43 0/0/0/0/144 144/144/144/144/144 95/95/95/95/95',
     missile: '92/92/0/0/0 240/360/360/360/240 887/887/887/887/887 958/0/0/0/0',
     laser: '0/0/0/0/22 0/0/0/0/99 0/0/0/0/73 51/51/51/0/73',
-    magnet: '0/20/20/20/32 0/92/92/92/144 68/68/68/68/107 68/146/156/165/214',
+    magnet: '10/10/10/32/10 92/92/92/144/92 68/68/68/68/107 136/146/156/214/165',
     resonance: '28/28/28/47/47 94/226/226/226/226 94/158/158/158/158 94/158/158/158/158'
 };
 // 固定原先首击用的五个采样点，避免修改第一关道路时改变基准靶位。
@@ -192,7 +192,7 @@ for (const d of FAMILIES) {
     for (let b = 0; b < 4; b++) for (let form = 0; form < 3; form++) {
         const sample = practice(d.i, b, form);
         eq(sample.mobs.length, [1,2].includes(d.i) ? [1,4,1][form] :
-            [3,4].includes(d.i) ? [1,7,7][form] : d.i === 10 ? 5 : d.i === 7 ? [1, 5, 5][form] : [1, 3, 5][form]);
+            [5,9].includes(d.i) ? [5,4,5][form] : [3,4].includes(d.i) ? [1,7,7][form] : d.i === 10 ? 5 : d.i === 7 ? [1, 5, 5][form] : [1, 3, 5][form]);
         for (let j = 0; j < 210; j++) tick(sample);
         eq([sample.hp, sample.breaches], [12, []]);
         if (d.i === 0) eq([sample.pads[0].t.shots, sample.flights.length, sample.mobs.length], [6, 0, [1, 3, 5][form]]);
@@ -477,6 +477,100 @@ for (const gap of [38,38.01]) {
     b.y = a.y;
     for (let i = 0; i < 9; i++) advanceRelays(s,STEP);
     eq([s.trial.pops, archer.kills, fire.kills, b.hp], [1,1,gap === 38 ? 1 : 0,gap === 38 ? 0 : 150]);
+}
+
+// 风磁共用移动靶。逐个核对五秒实扣、单塔或搭档价格和对照卡片。
+for (const [f, form, pair, damage] of [
+    [5,0,0, [108,1418,1190,600]],
+    [5,1,0, [108,822,952,450]],
+    [5,2,0, [108,1490,1190,700]],
+    [5,0,1, [641,1819,1579,965]],
+    [5,1,1, [491,1205,1239,737]],
+    [5,2,1, [485,1837,1543,987]],
+    [9,0,0, [284,2268,2034,3422]],
+    [9,1,0, [194,1104,1092,2222]],
+    [9,2,0, [290,2656,2536,4268]],
+    [9,0,1, [835,3110,2843,4051]],
+    [9,1,1, [577,1618,1475,2605]],
+    [9,2,1, [781,3450,3171,4861]]
+]) {
+    for (let b = 0; b <= 3; b++) {
+        const s = practice(f, b, form, true, !!pair);
+        const original = s.mobs.slice();
+        for (let i = 0; i < 300; i++) tick(s);
+        const loss = original.reduce((n, e) => n + e.max - e.hp, 0);
+        eq(s.trial.cost, (b ? 425 : 95) + pair*110);
+        eq([loss, s.trial.total, compareTrial(f,b,form,true,!!pair)], Array(3).fill(damage[b]));
+        if (form === 2 && f === 5 && b === 1)
+            eq([s.trial.lifts, Math.round(s.trial.retreat), s.trial.whirl, s.trial.fire], [10,140,900,pair*347]);
+        if (form === 2 && f === 9 && b === 2)
+            eq([s.trial.pulls, s.trial.collisions, s.trial.impact, s.trial.fire], [20,17,1020,pair*635]);
+        if (form === 2 && f === 9 && b === 3)
+            eq([s.trial.collisions, s.trial.impact, s.trial.surge], [11,726,546]);
+    }
+}
+// 两路起点相差 33。风眼绕行到半程后落回原路，落地保护期免疫第二次卷起。
+{
+    const s = practice(5,1,2), t = s.pads[0].t;
+    const initial = s.mobs.map(e => e.d);
+    eq(stats(t).cd, 3);
+    for (let i = 1; i <= 107; i++) {
+        tick(s);
+        if (i === 29) eq(s.mobs.map(e => e.flow.age), [0,0,0,0,0]);
+        if (i === 68) {
+            eq(s.mobs.map(e => Math.round(e.lift)), [43,41,29,24,33]);
+            eq(s.mobs.map(e => Math.round(e.x)), [111,136,140,118,100]);
+            eq(s.mobs.map(e => Math.round(e.y)), [61,64,80,88,76]);
+        }
+    }
+    for (const [i,e] of s.mobs.entries()) {
+        const lane = +(i >= 3), d = initial[i] + 8*29/60 - 14;
+        eq([e.lane, e.y, e.lift, e.tilt, e.steady, e.flow], [lane, lane ? 90 : 63, 0, 0, 1.1, null]);
+        eq([e.d, e.x].map(v => +v.toFixed(5)), [d, d+lane*33].map(v => +v.toFixed(5)));
+    }
+    shoot(s,t);
+    eq(s.trial.lifts, 5);
+}
+{
+    const s = practice(5,2,1);
+    const start = s.mobs.map(e => e.d);
+    for (let i = 1; i <= 56; i++) tick(s);
+    eq(s.mobs.map((e,i) => [e.key, +(e.d-start[i]).toFixed(2)]),
+        [['m',-24.13],['g',-7.33],['w',7.47],['k',7.47]]);
+}
+// 首次接触发生在第 39 步，分离、回弹和收束都不能再次结算同一对。
+{
+    const s = practice(9,2,2);
+    const [a,b] = s.mobs;
+    for (let i = 1; i <= 75; i++) {
+        tick(s);
+        const r = s.trial;
+        if (i === 38 || i === 39) {
+            const gap = Math.hypot(a.x-b.x, a.y-b.y);
+            eq([gap <= 12.5, r.collisions, r.impact, r.total],
+                i === 38 ? [false,0,0,379] : [true,2,114,493]);
+        }
+        if (i === 40) eq(a.x < a.flow.oldX, true);
+        if (i === 41) eq(s.mobs.map(e => e.flow.contacts), [2,2,2,2,2]);
+    }
+    eq([s.trial.collisions, s.trial.impact], [5,310]);
+    eq(s.mobs.map(e => [e.lane, +e.x.toFixed(2), e.y, e.flow]),
+        [[0,115.25,63,null],[0,120.75,63,null],[0,126.25,63,null],[1,118.33,90,null],[1,124.27,90,null]]);
+}
+// 原本重叠、独立磁场和被冰封的敌人不产生撞伤。其余两组由相向速度决定伤害。
+for (const [gap, mode, count, damage] of [[5,'same',0,0],[21,'same',1,54],[30,'same',1,62],
+    [21,'split',0,0],[21,'frozen',0,0]]) {
+    const s = practice(9,2,2);
+    s.mobs.length = 2;
+    const [a,b] = s.mobs;
+    a.speed = b.speed = 0;
+    a.d = a.x = 95; b.d = b.x = 95+gap;
+    if (mode === 'frozen') a.frozen = a.iceSpan = 2;
+    for (let i = 1; i <= 75; i++) {
+        tick(s);
+        if (i === 29 && mode === 'split') b.flow.field = {...a.flow.field, pairs:new Set()};
+    }
+    eq([s.trial.pulls, s.trial.collisions, s.trial.impact], [mode === 'frozen' ? 1 : 2,count,damage]);
 }
 
 // 同位置换成铁甲兽，验证穿透无视物理减伤，普通箭矢逐次取整。
