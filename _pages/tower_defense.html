@@ -401,6 +401,9 @@ body[data-open] .stats{order:-1;gap:22px;margin:0;padding:8px 22px 9px;border-ra
 body[data-open] .stat{font-size:21px;text-shadow:0 2px 2px #321704}
 body[data-open] .stat svg{height:28px;width:28px;filter:drop-shadow(0 1px 1px #281308)}
 body[data-open] #waveNum{font-size:19px}
+/* 给织藤坡、三岔古林靠上方的高塔留出屋顶。 */
+body[data-open] #mapBtn{position:absolute;left:50%;translate:-50% 0}
+body[data-open] .stats{gap:14px;padding-inline:18px}
 body[data-open] .toolbar{margin-left:auto}
 body[data-open] .icon{width:46px;height:46px}
 body[data-open] .skill{display:flex;align-items:center;justify-content:center;position:relative;background:none;box-shadow:none;border:0;padding:0}
@@ -1929,28 +1932,30 @@ function cannonArt(b,k,a,time,t){
    for(const y of [-8,8])pin(15.7,y,1.05,cream)
   },1,g.angle);
   shape('M-13 0L-10 -12 0 -18 11 -12 14 -1 0 3Z',side(-13,26,'#6c3b36','#b46044','#713134'));
-  rim(0,-8,8,8,iron);rim(0,-8,6.3,6.3,'#672833',.8);
+  plank(0,-2,31,4);rim(0,-8,8,8,iron);rim(0,-8,6.3,6.3,'#672833',.8);
   fireTongue(0,-3,.51,scarlet,honey);
+  for(let i=0;i<5;i++)pin(7*cos(i*pi*.4),-8+7*sin(i*pi*.4),.84,steel);
   for(const x of [-10,10])pin(x,-4,1.4)
  }else if(b===2){
-  block(-15,-12,30,12,iron,4);
+  housing(0,0,15,12);plank(0,-8,32,4);pair(()=>pin(13,-8,1.2));
   for(let j=-1;j<2;j++)wheel(9*j,-3,4);
   at(0,g.y,()=>{
-   rim(-2,0,11,12,'#835642');
+   rim(-2,0,11,12,vert(-12,24,'#dfa967','#804229','#502316'));
    for(const i of [-1,1,0])at(0,i*7,()=>tube((i?11:16)-back*(i?.4:1),3.7,'#df9558'),1,.13*i);
-   block(-9,-10,6,20,honey);pin(-6,0,1.8,iron)
+   block(-9,-10,6,20,honey);for(const y of [-7,0,7])pin(-6,y,1.4,iron)
   },.95,g.angle)
  }else{
   pair(()=>{
    block(7,-20,6,21,iron);block(5,-5,11,6,steel);stroke(10,-15,10,-7,azure,2);
    pin(12,-2,1.1);rope(10,-9,6.6,2)
   });
-  plank(0,-5,16,5);
+  plank(0,-5,22,5);pair(()=>{plank(14,-6,16,3,1.07);shoe(17,0,7)});
   at(0,-21+6*kick,()=>{
    block(-4,-13,8,29,steel);block(-15,-10,30,14,iron,3);
    pair(()=>{block(9,-11,7,16,steel);stroke(12,-8,12,1,white,1.5)});
    for(const i of [-1,1]){pin(i*12,-8,1.3);pin(i*12,2,1.3)}
-   shape('M-7 -4L0 -10 7 -4 0 2Z',azure);block(-7,9,14,6,azure)
+   for(let i of [-1,1])path('M-6 '+(-5+2*i)+'l6 3 6 -3',null,azure,1.44);
+   block(-7,9,14,6,steel);stroke(-5,12,5,12,azure,1.4)
   })
  }
  if(t.flash>0){
@@ -1972,174 +1977,324 @@ function cannonArt(b,k,a,time,t){
   pair(()=>{for(let j=0;j<4;j++)smokeBall(10+u*(8+j*4),-1-u*j,2.4+u*1.7,true,(1-u)*.74)})
  }
 }
+// 砖缝随筒墙弯曲。门洞和压顶单独画，石座、砖窑、冰堡共用砌法，不共用外形。
+const limestone=['#f1d49a','#c4996b','#75513c'],slate=['#c0c6c7','#7f8e98','#444757'],
+ clay=['#e59a5e','#b45b37','#653233'],frostStone=['#d0e4de','#84b1bb','#536580'];
+function drum(x,y,w,h,stone=limestone){
+ at(x,y,()=>{
+  const a=-w,b=w*2;
+  shape('M'+a+' 0V-'+h+'h'+b+'V0Q0 3 '+a+' 0Z',side(a,b,stone[1],stone[0],stone[1],stone[2]),1.68);
+  const rows=Math.max(1,round(h/4.5)),step=h/rows;
+  for(let i=0;i<rows;i++){
+   const v=-h+i*step;
+   if(i)path('M'+a+' '+v+'q'+w+' 2 '+b+' 0',null,'#3f2a267b',.52);
+   for(let j=i%2?-1:0;j<2;j++){
+    const u=(i%2?j*.71:j*.8-.37)*w,top=v+(i?1-(u/w)**2:0);
+    stroke(u,top,u,top+step-.25,'#4e332c87',.51);
+    stroke(u+.46,top+.5,u+.46,top+step-1,'#ffefe358',.46)
+   }
+  }
+  rim(0,-h,w,1.66,stone[2],1.28);
+  path('M'+a+' -1q'+w+' 2.8 '+b+' 0',null,'#38213055',1.25)
+ })
+}
+function arch(x,y,s,lit=false){
+ at(x,y,()=>{
+  shape('M-4 0V-5A4 4 0 0 1 4 -5V0Z',vert(-9,9,'#674537','#3d241c'),1.3);
+  path('M-2.6 -.4V-5A2.6 2.6 0 0 1 2.6 -5V-.4Z',lit?vert(-7,7,'#f97429','#ffe786'):'#241b20');
+  if(lit){
+   stroke(0,-7,0,0,ink,.85);stroke(-3,-4,3,-4,ink,.8)
+  }else{
+   for(let i of [-1.6,0,1.6])stroke(i,-5.7,i,-.5,'#89522e',1.16);
+   stroke(-3,-3,3,-3,umber,.92);pin(1,-2.8,.65)
+  }
+  block(-4.7,-.5,9.4,1.6,'#a8805b',.6)
+ },s)
+}
+function stack(x,y,h,hot=false){
+ at(x,y,()=>{
+  block(-2.8,-h,5.6,h,side(-3,6,'#d8ae79','#8a5742','#55352b'));
+  for(let j=4;j<h;j+=3.5)stroke(-2.5,-j,2.4,-j,'#4c3027',.58);
+  block(-3.6,-h-1,7.2,3,iron);rim(0,-h-1,3.55,1.18,hot?'#ffb545':ink)
+ })
+}
+function shoe(x,y,w=7){
+ block(x-w/2,y-3,w,4,iron,.8);stroke(x-w/2+.6,y-2.2,x+w/2-.6,y-2.2,steel,.6);pin(x,y-.8,.78,honey)
+}
+function coil(x,y,w,turns){
+ at(x,y,()=>{
+  const wire=side(-w,w*2,'#763723','#ffa955','#ffd796','#ce6c30','#773920');
+  block(1-w,-turns*2.52-2,2*w-2,turns*2.52+4,iron);
+  for(let i=0;i<turns;i++){
+   const v=-1-i*2.52;
+   rim(0,v,w,2.4,wire,1.36);
+   el(-w*.26,v-.48,w*.32,.5,'#ffebaf')
+  }
+ })
+}
+function housing(x,y,w,h){
+ at(x,y,()=>{
+  block(-w,-h,2*w,h,iron,1.7);
+  for(let i=-w+3;i<w-1;i+=3.2){
+   stroke(i,-h+2,i,-2,'#211d21',1.65);
+   stroke(i+.88,-h+2,i+.88,-2,'#a09478',.51)
+  }
+  for(const s of [-1,1])pin((w-1.6)*s,-h*.5,.92)
+ })
+}
+function snowCap(x,y,w){
+ at(x,y,()=>{
+  path('M-15 0Q-16 -4 -10 -3Q-6 -6 -2 -3Q6 -6 9 -3Q15 -4 15 0L13 1 12 4 11 1Q7 2 6 1L4 6 3 1 -2 1 -3 3 -4 1 -9 1 -10 5 -11 1Z',
+   vert(-4,9,'#fffdf3','#d0f0f3','#70aabf'),'#405365',1.3);
+  path('M-13 -1Q-9 -3 -5 -2M0 -2L5 -2',null,white,.94)
+ },w/15,0,1)
+}
+// 与地形一样，只在实战复用固定的矢量构件。按当前像素密度绘制，转屏后重建。
+// 缓存只接收静止的局部造型，旋转、后坐、灯光及装填在外层逐帧处理。
+const fixtures=new Map();
+function fixture(name,paint){
+ if(c!==g){paint();return}
+ let plate=fixtures.get(name);
+ if(!plate){
+  plate=layer(48,48,Math.ceil(board.width/viewW*1.2));
+  onCanvas(plate,()=>at(24,42,paint));
+  fixtures.set(name,plate)
+ }
+ c.drawImage(plate,-24,-42,48,48)
+}
 function frostArt(b,k,time,t){
- const ice='#80d1e7',deep='#5b83c5',mint='#b4fff7';
+ const ice='#68c0dd',deep='#477ca5',mint='#bcffff';
  if(!b){
-  for(const i of [-1,1,0])shard(i*8,-10+(i?1:-5)-k*3,i?10:15,i?deep:ice,i*.5);
-  pair(()=>{
-   plank(9,-3,10,5,pi*.6);block(6,-2,7,3,steel)
+  // 瞭望堡的晶簇嵌进缺口，背后有一圈较高的女墙。
+  fixture('lookout',()=>{
+   drum(0,0,10.5,16,frostStone);
+   pair(()=>{block(7,-20,5,8,slate[1]);plank(10,-6,13,3,1.28);block(8,-3,6,4,frostStone[1]);pin(11,-2,.82,steel)});
+   arch(-2,1,1.09);arch(5,-5,.56,true);
   });
-  plank(0,-6,26,6);
-  path('M-14 -7Q-12 -11 -8 -9L-4 -9 0 -10Q4 -8 9 -9Q15 -11 14 -6L11 -5 10 0 8 -5Q4 -4 3 -6L1 -1 0 -6 -5 -5 -6 -2 -8 -6Z',mint,'#546078',.94);
+  for(let i of [-1,1,0])shard(i*7,-20-(i?0:4)-2*k,i?8:12,i?deep:ice,i*.48);
+  plank(0,-14,26,4);snowCap(0,-15,14)
  }else if(b===1){
-  for(const i of [-1,1])shard(i*10,-6,9,ice,i*.52);
-  shape('M-17 1L-8 -12 0 -4 13 -16 16 1Z',side(-16,32,'#457094','#8dd8d8','#4b69a1'));
-  path('M-13 0L-8 -9 -7 -2 0 -4 1 1Z','#bbeced');
-  plank(0,0,27,3);pin(-11,0,1.3,steel);pin(11,0,1.3,steel);
-  at(0,-19,()=>{
-   for(const w of [4,1.8])for(let i=0;i<6;i++)at(0,0,()=>path('M0 0V-15 M-4 -11L0 -7 4 -11',null,w===4?ink:mint,w),1,i*pi/3);
-   shard(0,0,7,ice)
-  },1+.15*k,time*.23+k*.46)
+  // 屋脊、结冰的水车和山墙分层。轮轴留在屋外，转动时不带动屋身。
+  fixture('snowmill',()=>{
+   stack(10,-13,17);
+   block(-12,-13,24,14,side(-12,24,'#7c5235','#d39152','#7b4a31'));
+   for(let j=0;j<3;j++)stroke(-11,-9+j*4,11,-9+j*4,umber,.62);
+   pair(()=>{plank(11,-6,15,3.5,pi*.5);shoe(11,0);arch(8,-2,.54,true)});
+   shape('M-19 -13L-9 -29 3 -35 18 -13Z',side(-18,34,'#3d5265','#6a92a4','#394859'));
+   shape('M-14 -14L-5 -30Q2 -40 8 -30L18 -15 14 -16 8 -22 5 -21 -2 -27 -7 -21Z','#d4edf1');
+   pair(()=>plank(9,-23,27,3.1,.94));
+   snowCap(0,-13,18);arch(0,1,.89);
+  });
+  at(0,-20,()=>{
+   rim(0,0,10.9,10.9,side(-11,22,'#977052','#d59d57','#724230'));
+   rim(0,0,8.9,8.9,'#27495e');
+   for(let i=0;i<6;i++)at(0,0,()=>{
+    block(-1.85,-13.3,3.7,3.5,steel);
+    path('M0 0V-11 M-2.7 -7L0 -4 2.7 -7',null,mint,1.38)
+   },1,i*pi/3);
+   pin(0,0,3.1,ice)
+  },1,time*.58+k*.36)
  }else if(b===2){
-  shape('M-13 0L-9 -29 0 -35 10 -29 13 0 0 3Z','#46507e');
-  shape('M-8 -27L0 -31 8 -27 5 -9 0 -3 -5 -9Z','#8c74c4');
-  pair(()=>{shard(12-k*3,-12,12,ice,.28);stroke(7,-26,5,-18,mint,1.2)});
-  shard(0,-18,10+k*2,mint);
-  shape('M-13 -7L0 -1 13 -7 10 1 0 3 -10 1Z',steel);
+  // 霜闸的三枚灯钉记录同一目标上的冻结进度。
+  fixture('sluice',()=>{
+   block(-11,-13,22,14,iron);
+   for(let i=-2;i<3;i++)stroke(i*2.8,-11,i*2.8,0,steel,1.22);
+   pair(()=>{
+    drum(12,0,5.15,21,slate);arch(12,-7,.68,true);
+    shard(12,-27,9,deep,.16,.68);
+    block(5.8,-23,12.4,4,steel);snowCap(12,-23,6.6);
+    shoe(12,0,11)
+   });
+   shape('M-9 -24L0 -37 9 -24 0 -7Z',side(-9,18,'#5f5898','#292940','#605b91'));
+  });
+  shard(0,-21-k*2,11,mint);
+  plank(0,-8,24,4);block(-10,-8,20,7,iron);
   for(let j=0;j<3;j++){
    const lit=j<t.focus||(!t.focus&&k>.12);
-   pin((j-1)*5,-4,2.1,lit?white:'#3e4674');
-   if(lit)glow((j-1)*5,-4,4,azure)
+   pin((j-1)*6,-4.5,2.22,lit?white:'#445580');
+   if(lit)glow((j-1)*6,-4.5,5,azure)
   }
  }else{
-  pair(()=>shape('M1 1Q-1 -12 16 -22Q6 -5 17 0Z',deep));
-  at(0,-19,()=>{for(let j=0;j<8;j++)shard(14*cos(j*pi/4),14*sin(j*pi/4),5.5+3*k,ice,j*pi/4+pi/2,.83)},1,time*.3);
-  rim(0,-19,12,12,'#3485a8');rim(-1,-20,9,9,vert(-29,18,'#e1faff',ice,'#648ab5'),.8);el(-4,-24,3,2,white);
-  at(0,-19,()=>{
-   el(0,0,19,5,null,ink,3.6);el(0,0,19,5,null,mint,1.8);pin(16,3,2.6,white)
-  },1+.09*k,-.47+sin(time*2)*.16)
+  // 玻璃穹顶两侧的冷凝罐向环形管道供气。
+  fixture('dome',()=>{
+   drum(0,0,12,12,frostStone);arch(0,1,1.18);
+   pair(()=>{
+    path('M8 -3H16V-21L10 -26',null,ink,5.5);
+    path('M8 -3H16V-21L10 -26',null,steel,3.3);
+    coil(15,-6,4.2,4);block(12,-20,6,6,steel);snowCap(15,-19,4.1)
+   });
+   rim(0,-21,12.5,13,side(-12,24,'#cae9e9',ice,'#244965'));
+   for(const i of [-1,1])path('M0 -34Q'+i*12+' -26 '+i*6+' -11',null,'#305367',.97);
+   block(-3,-36,6,4,steel);pin(0,-36,1.68,mint);
+   el(-4,-26,2,4,white,null,0,.62);
+  });
+  at(0,-21,()=>{
+   el(0,0,17,5,null,ink,3.1);el(0,0,17,5,null,mint,1.5);
+   for(let j=0;j<3;j++)pin(17*cos(time*2+j*2.094),5*sin(time*2+j*2.094),1.9,white)
+  },1+.07*k,-.4+sin(time*2)*.12);
+  block(-13,-12,26,4,deep);snowCap(0,-12,13)
  }
 }
 function bolt(x,y,s,color=sun){
  at(x,y,()=>shape('M1 -10L-7 1H-1L-3 10 7 -3H2L6 -10Z',color,1.15),s)
 }
-// 雷塔分别用线圈、双极电弧、雷锤与悬浮电环区分。蓄电和释放按战斗时间驱动。
+// 雷塔以铜绕组、跨塔放电、锻锤和屏蔽笼表现四种不同的供电机构。
 function stormArt(b,k,time,t){
- const brass=side(-9,18,'#9c5f3f','#ead48b','#a96f41'),blue='#497695';
- const live=1+sin(time*6)*.08,charge=clamp(1-t.cd/.4,0,1);
+ const brass=side(-9,18,'#854326','#f7c97c','#8c462b');
  if(!b){
-  shape('M-12 0L-7 -7V-21H7V-7L12 0Q0 5 -12 0Z',iron);
-  for(let i=0;i<4;i++){
-   const y=-6-i*4;
-   rim(0,y,10-i,2.7,brass,1);
-   stroke(-4,y-.6,1,y-.4,sun,.84)
-  }
-  plank(0,-4,26,4);pair(()=>{block(8,-5,4,7,brass);pin(10,-2,1.12)});
-  pin(0,-24,7.3,side(-6,13,'#545569','#c8d6d3','#525c66'));
-  glow(0,-24,12*live,'#89e5e9ab');bolt(0,-24,.64+k*.25,white)
- }else if(b===1){
-  shape('M-10 1L-6 -9 0 -12 6 -9 10 1 0 4Z',iron);
-  pair(()=>{
-   shape('M3 -6L11 -15 8 -20 16 -29 20 -16 16 -6 6 0Z',vert(-25,25,'#89b7cd','#475f86','#1c284c'));
-   shape('M9 -7L15 -13 14 -19 20 -22 20 -14 15 -7Z',brass,1);
-   shape('M8 -19L14 -23 15 -32 9 -28 6 -22Z',sun);
-   pin(12,-18,3.8,azure);
-   path('M7 -10L13 -12 11 -9 6 -6Z',azure)
-  });
-  const y=-24+sin(time*4)-k*3;
-  glow(0,y,16*live,'#6ecae4a3');
-  for(const sign of [-1,1])forkBolt(sign*12,-18,0,y,time,1.5,azure);
-  at(0,y,()=>{
-   shape('M0 -10L6 -1 0 8 -6 -1Z',blue);
-   path('M0 -9L4 -1 0 6 -4 -1Z',azure);
-   path('M0 -8V4L-4 -1Z',white)
-  },1+.15*k);
-  bolt(0,-6,.83,honey);
- }else if(b===2){
-  // 雷锤落在金砧上，锤头和上方风暴同时放电。
-  const lift=charge*4-k*4;
-  shape('M-11 0L-7 -6 -15 -10 -16 -14H16L14 -9 7 -6 11 0 0 3Z',iron);
-  path('M-15 -13H15L12 -10H-11Z',steel);
-  pair(()=>shape('M5 -13L12 -20 18 -22 14 -15 19 -16 12 -9 6 -7Z',brass,1));
-  plank(0,-2,21,4);pin(-7,-2);pin(7,-2);
-  plank(0,-15-lift/2,20+lift,5,pi/2);
-  for(let j=0;j<3;j++)stroke(-2,-12-j*3,2,-10-j*3,honey,1);
-  at(0,-23-lift,()=>{
-   block(-13,-6,26,12,side(-12,24,'#8596c7','#30366b','#5b669d'),2);
+  fixture('dynamo',()=>{
+   drum(0,0,10,10);
+   arch(-2,1,.97,true);
    pair(()=>{
-    shape('M9 -7L14 -8 17 -4V5L14 8 9 7Z',brass);
-    stroke(11,-5,14,-4,sun,1.2)
+    plank(10,-9,19,3.8,1.19);rope(12,-5,5.3,3);
+    pin(8,-16,1.34,steel);
+    path('M7 -13Q15 -11 10 -4',null,umber,1.52)
    });
-   shape('M0 -10L8 -5V5L0 9 -8 5V-5Z','#39355a');
-   if(charge)glow(0,0,14,'#e8cd7f9b');
-   bolt(0,0,.91,sun)
+   plank(0,-10,25,3.7);
+   coil(0,-12,7,5);
+   block(-3.2,-28,6.4,8,steel);
+   pin(0,-27,6.65,side(-6,13,'#525e6b','#e2e4d8','#596579','#303741'));
   });
-  if(k||t.cd>2)forkBolt(-10,-19-lift,8,-11,time,1.8,sun)
+  glow(0,-27,10+3*k,'#93e7f2ab');
+  if(k>.12)forkBolt(-6,-19,0,-28,time,1.1,azure);
+  bolt(0,-27,.52+k*.22,white)
+ }else if(b===1){
+  housing(0,0,14,9);
+  for(const i of [-1,1]){
+   const x=i*12,h=i<0?28:23;
+   path('M0 -7Q'+(i*9)+' -7 '+x+' -22',null,umber,2.4);
+   drum(x,0,5.9,13,slate);
+   block(x-4,-h,8,h-7,iron);coil(x,-11,5.8,i<0?6:4);
+   pin(x,-h,5.26,side(x-5,10,'#7c542e','#f5d485','#925531'));
+   block(x-6,-10,12,3,steel);shoe(x,0,13);
+   forkBolt(x,-h,0,-24-2*k,time+i,1.5,azure);
+  }
+  plank(0,-9,26,3.6);pin(-11,-9);pin(11,-9);
+  block(-3,-19,6,9,steel);rim(0,-17,5,1.8,honey);
+  glow(0,-24,14,'#5cecff99');shard(0,-24-2*k,7.8,azure);
+  bolt(0,-4,.56)
+ }else if(b===2){
+  // 滑轨上的锤头先落砧，再由侧面绞盘提升。
+  const age=.32-t.flash,drop=t.flash?Math.min(1,age/.106):clamp(t.cd/.43,0,1);
+  fixture('forge',()=>{
+   pair(()=>{
+    plank(13,-17,34,4,pi*.5,true);
+    plank(15,-7,16,3.5,1.2);
+    shoe(16,0,9);rope(13,-31,5.2,3);
+    block(9,-29,2.7,22,steel)
+   });
+   plank(0,-34,36,4.2);pair(()=>pin(13,-34,1.6,steel));
+  });
+  at(0,-33,()=>wheel(0,0,4.8),1,drop*1.6);stroke(-2,-30,-2,-18,umber,1.4);
+  shape('M-12 -1L-7 -6 -11 -7 -12 -11H12L10 -7 6 -6 11 0Z',side(-12,24,'#847365','#cdc6aa','#443d3f'));
+  block(-12,-11,24,3,honey);
+  plank(0,0,23,3.4);at(12,-5,()=>wheel(0,0,5.6),1,-drop*1.3);
+  at(0,-24+drop*7,()=>{
+   block(-13,-6,26,12,vert(-6,12,'#8e9bb4','#425374','#242535'),1.8);
+   pair(()=>{block(7,-7,6,13,honey);pin(10,-3,1.12,steel);pin(10,3,1.12,iron)});
+   bolt(0,0,.7)
+  });
+  if(k>.12){forkBolt(-9,-12,10,-10,time,1.4,sun);glow(0,-11,13,'#ffb93dba')}
  }else{
-  shape('M-16 0L-11 -15 0 -7 11 -15 16 0 0 4Z',iron);
-  const y=-18+sin(time*3)*1.25;
-  pin(0,y,12,side(-12,24,'#1d2242','#746bb2','#332642'));
-  glow(0,y,12,'#8f75e5');pin(0,y,6+2*k,violet);
-  for(let j=0;j<2;j++)at(0,y,()=>{
-   el(0,0,18,6,null,ink,3.8);
-   el(0,0,18,6,null,j?honey:azure,1.7);
-   pin(cos(time*2)*18,sin(time*2)*6,2.7,white)
-  },1,.66+j*1.82);
-  pin(0,-3,3,azure)
+  drum(0,0,14,10,slate);
+  for(let i=-1;i<=1;i++)arch(i*7,0,.73,true);
+  block(-15,-11,30,4,iron);
+  rim(0,-21,11.8,12.5,side(-12,24,'#443159','#9076ba','#30254a'));
+  for(let j=0;j<3;j++){
+   const a=time*1.6+j*2*pi/3;
+   forkBolt(0,-21,11*cos(a),11*sin(a)-21,time+j,.92,'#c6afeb')
+  }
+  glow(0,-21,11,'#edd3fc');pin(0,-21,3.3+k,white);
+  pair(()=>{
+   for(let j of [7,15]){
+    const d='M4 -32Q'+(j*1.42)+' -25 '+(j*.83)+' -10';
+    path(d,null,ink,3.6);path(d,null,brass,2.1)
+   }
+   coil(14,-7,4.4,3);
+   pin(14,-17,2,azure)
+  });
+  rim(0,-32,7.7,2.4,brass);block(-3.4,-36,6.8,4,iron);pin(0,-36,2.1,honey)
  }
 }
-// 炉火不照亮地基。龙首逐层亮起，凤凰振翼送火，熔核的引信持续燃烧。
+// 炉口、龙吻、鸟巢和引信与各自的抛射或喷火起点相接。
 function flameArt(b,k,time,t){
- const sway=sin(time*5)*.11,gold=vert(-28,26,'#ebde90','#e0a04f','#934837');
- const coal=side(-12,25,'#633340','#38202f','#74343d');
+ const sway=sin(time*5)*.11,gold=vert(-32,21,'#ffe690','#d98631','#74312a');
  if(!b){
-  shape('M-12 1L-5 -6V-14H5V-6L12 1 0 3Z',coal);
-  pair(()=>{plank(9,-5,11,4,pi*.35);block(7,-2,7,3,iron)});
-  block(-8,-5,16,4,honey);
-  glow(0,-22,13,'#de93409a');
-  fireTongue(0,-15,1+.12*k,scarlet,honey,sway);
-  pair(()=>plank(6,-16,11,4,-.54));
-  shape('M-15 -17H15L10 -9Q0 -4 -10 -9Z',side(-13,26,'#83402b','#4a3330','#382528'));
-  block(-15,-18,30,4,gold);
-  for(const x of [-7,0,7])pin(x,-10.7,1.5,sun)
+  fixture('kiln',()=>{
+   stack(-10,-5,21,true);
+   drum(1,0,10,16,clay);arch(1,1,1.26,true);
+  });
+  for(let i=0;i<3;i++){
+   const u=(time*1.25+i/3)%1;el(-10+2*sin(5*u+i),-27-9*u,.94-u*.8,1.2-u,'#ffe184')
+  }
+  for(let i of [-1,1]){plank(1+i*10,-6,13,3,i*1.25);block(i*12-2,-3,6,4,clay[1])}
+  glow(0,-22,14,'#de93409a');
+  fireTongue(0,-16,.9+.14*k,scarlet,honey,sway);
+  shape('M-14 -18H14L10 -11Q0 -7 -10 -11Z',side(-13,26,'#60352b','#804736','#3b2420'));
+  block(-14,-18,28,3.8,honey);
+  for(const x of [-7,0,7])pin(x,-12,1.18,sun)
  }else if(b===1){
-  pair(sign=>{
-   shape('M4 1L12 -1 17 -10 14 -9 18 -19 8 -16 5 -8Z',coal);
-   for(let j=0;j<2;j++)shape('M'+(7+j*3)+' '+(-3-j*5)+'l6 -4 -1 5 -6 3Z',t.focus>j*2+(sign>0?1:0)?sun:scarlet,.9)
-  });
-  at(0,0,()=>{
-   pair(()=>{
-    shape('M7 -20Q16 -23 17 -35Q14 -30 5 -30Z',gold);
-    shape('M7 -14L18 -24 16 -14 19 -16 14 -7 8 -8Z',scarlet)
-   });
-   shape('M-12 -22L-7 -29 -3 -28 0 -33 4 -28 9 -28 13 -21 10 -12 0 -8 -10 -12Z','#ac4940');
-   pair(()=>{
-    shape('M3 -17L11 -21 8 -15 4 -14Z',sun,1);
-    stroke(7,-18,7,-16,ink,1)
-   });
-   path('M0 -29L3 -23 0 -18 -3 -23Z',honey);
-   rim(0,-8,8,4+4*k,coal);
-   if(k>.12)fireTongue(0,-3,.72*k,scarlet,sun);
-   shape('M-9 -10L-6 -14H6L10 -10 6 -6H-5Z','#e38c61');
-   for(const i of [-4,4]){
-    el(i,-11,1.3,1.4,ink);shape('M'+i+' -7l3 0 -1 4Z',white,.7)
+  drum(0,0,12,16,clay);arch(0,1,1.24,true);
+  pair(i=>{
+   drum(13,0,5.2,21,slate);
+   block(7,-24,12,5,iron);block(8,-21,10,1.8,honey);
+   for(let j=0;j<2;j++){
+    const hot=t.focus>j*2+(i>0?1:0);
+    block(11,-8-j*7,4,5,hot?sun:'#692c23');if(hot)glow(13,-6-j*7,6,'#ffd045a8')
    }
-  },1,-.09*k)
- }else if(b===2){
-  shape('M-10 0Q-1 -5 -6 -20H5L11 -14 5 -13Q2 -6 12 0L1 3Z','#9c423a');
-  pair(()=>at(3,-11,()=>{
-   shape('M0 0Q11 -7 17 -24L18 -15 15 -9 19 -13 17 -6 12 -1 16 -2 9 4 2 3Z','#bb5041');
-   path('M2 -1Q10 -7 16 -20L13 -9 15 -10 10 -4 13 -4 6 2Z',honey);
-   path('M4 0L11 -8 8 -2Z',sun)
-  },1,.34*k+sway));
-  fireTongue(0,-16,.84+k*.24,scarlet,sun,sway);
-  shape('M-6 -10L-6 -21 1 -27 8 -23 4 -21 4 -13 0 -7Z',gold);
-  shape('M-1 -21L7 -18 -1 -16Z',honey,.9);
-  el(1,-22,1.5,1.4,ink);
-  pin(0,-9,4,sun)
- }else{
-  block(-5,-30,10,7,iron);
-  path('M0 -28Q3 -36 10 -32',null,ink,3);star(10,-32,5+1.6*sin(time*9),honey,time);
-  rim(0,-14,14+k,14+k,coal);
-  at(0,-14,()=>{
-   const crack='M-11 -6L-5 -5 -2 -1 3 -5 5 -12 6 -5 12 -3 5 -1 4 3 8 8 1 5 -3 11 -4 3 -12 5 -7 0Z';
-   path(crack,scarlet);glow(0,0,10,'#dc6137');
-   fireTongue(0,5,.65+.16*k,honey,sun,sway)
+   shoe(13,0,11)
   });
-  pair(()=>{
-   shape('M1 1L12 -6 17 -17 19 -8 14 0 8 3Z',iron);
-   path('M6 0L15 -7 17 -11 14 -4Z',steel)
+  at(0,-13-k*.7,()=>{
+   pair(()=>{
+    shape('M5 -12Q13 -16 14 -24Q16 -18 11 -10Z',gold);
+    shape('M6 -3L16 -14 15 -8 19 -10 14 -2 8 0Z','#bd5931')
+   });
+   shape('M-11 -10L-7 -16 -3 -15 0 -21 4 -15 8 -16 11 -10 8 -3 0 0 -8 -3Z',side(-10,20,'#87352b','#d56937','#752929'));
+   pair(()=>{
+    shape('M2 -7L9 -12 7 -7 4 -6Z',sun,1);stroke(5,-9,5,-6,ink,.96);
+    path('M3 -9L8 -14 10 -13Z','#f5a13e');pin(11,-7,1.22)
+   });
+   path('M0 -16L2 -12 0 -8 -2 -12Z',honey);
+   rim(0,0,7.8,3.6+2*k,'#4e201d');el(0,0,5,1.8+2*k,k>.1?sun:'#ce522d');
+   shape('M-8 -3L-5 -7H5L8 -3 5 -1H-5Z','#e88946');
+   for(const i of [-4,4]){
+    el(i,-4,1.18,1,ink);shape('M'+i+' -2l2.2 0 -1 3Z',white,.7)
+   }
   })
+ }else if(b===2){
+  // 火鸟栖在红瓦楼阁上，双翼由两枚铜铰链带动。
+  fixture('roost',()=>{
+   block(-12,-13,24,14,'#5d3026');
+   for(let i of [-1,1]){arch(i*5,0,.81,true);plank(i*11,-6,13,3.8,pi/2);shoe(i*11,0)}
+   plank(0,-10,31,3);
+   shape('M-18 -14Q-9 -12 0 -22Q9 -12 18 -14L13 -10H-13Z',side(-16,32,'#763321','#ce6a30','#86361f'));
+   for(let j=-2;j<3;j++)stroke(j*4,-16,j*6,-11,'#823223',.84);
+  });
+  pair(()=>at(3,-17,()=>{
+   shape('M0 0Q11 -6 15 -19L16 -11 13 -7 17 -10 15 -4 10 -1 13 0 6 3 2 3Z','#af4225');
+   path('M2 -1Q10 -7 14 -15L11 -7 13 -8 8 -3 11 -3 5 1Z','#f3ac3a');
+   path('M4 0L10 -7 7 -2Z',sun)
+  },1,.39*k+sway));
+  fireTongue(0,-22,.71+k*.16,scarlet,sun,sway);
+  shape('M-6 -15Q-2 -18 -6 -24L-10 -30 -4 -28 -6 -32 2 -29Q7 -28 6 -24L4 -21 5 -16 0 -12Z',gold);
+  path('M-5 -25L3 -24 -2 -22M-3 -21L0 -19 3 -21 0 -16Z','#9f4321');
+  shape('M2 -25Q9 -25 8 -20L6 -22 1 -22Z',sun);
+  path('M-3 -28L4 -26 -1 -26Z',cream);el(1,-25.5,1.16,1.05,ink);el(1.3,-25.8,.4,.4,white);
+  for(let x of [-5,5])pin(x,-15,1.7)
+ }else{
+  stack(-12,-6,26,true);stack(12,-5,17,true);
+  path('M-13 -21Q-5 -36 2 -25',null,ink,4);
+  path('M-13 -21Q-5 -36 2 -25',null,honey,2.4);
+  block(-4,-29,8,7,iron);
+  path('M1 -28Q3 -36 10 -32',null,ink,2.6);star(10,-32,4+sin(time*9),honey,time);
+  rim(0,-16,11.8+k,12.4,side(-12,24,'#452821','#bf6036','#662d27','#381d20'));
+  rim(0,-16,7.2,7.2,iron);rim(0,-16,5.8,5.8,'#601e15');
+  fireTongue(0,-12,.51+.11*k,scarlet,sun,sway);
+  for(let x of [-2,1.7])stroke(x,-21,x,-11,iron,1.22);
+  for(let j of [-24,-8]){
+   block(-10,j-1,20,3,honey);pair(()=>pin(8,j+.5,1.1,iron))
+  }
+  housing(0,0,14,7);pair(()=>{plank(13,-6,15,4,1.24);shoe(16,0,8)})
  }
 }
 // 风塔从亚麻风车进化为风眼祭坛、帆船或檐下风铃。
@@ -2147,17 +2302,19 @@ function windArt(b,k,time,t){
  const linen='#f6ead0',deep='#325d5c',teal='#5f978e',oak='#916749';
  const patina=side(-14,28,deep,'#7faaa0','#527f78',deep);
  if(!b){
-  shape('M-12 0L-8 -25H6L10 0Q2 3 -12 0Z',side(-12,22,'#bb8145','#ffe6ab','#ddad70','#99633b'),1.8);
-  shape('M-15 -21L-9 -26 -4 -33 2 -33 6 -27 12 -21Q5 -17 -15 -21Z',side(-15,26,'#973c22','#e17634','#9b4024','#632b20'),1.6);
-  path('M-11 -24Q-3 -21 8 -24M-7 -28Q-2 -26 5 -28M-6 -23L-6 -20M1 -26L1 -23M4 -23V-20',null,'#652e1c',.66);
-  block(-3.5,-35,5,3,rust);rim(-1,-35,2.7,.87,honey);
-  shape('M-12 -11L-6 -10 -7 0H-17V-9Z','#a0652e');
-  shape('M-18 -9L-13 -15 -4 -14 -7 -8Z','#bf5929');
-  for(let i=0;i<3;i++)stroke(-16+i*3,-9,-12+i*3,-14,'#f8ae55',.62);
-  for(let j=0;j<4;j++)block(-11+5*j,-2,4.9,3,j===3?'#ac7f52':'#c7945e');
-  path('M-4 0V-6Q-1 -11 2 -6V0Z','#5a331c',umber,1.3);
-  for(let j of [-3,-1,1])stroke(j,-5,j,-1,timber,1);
-  block(3,-15,2.2,4,'#512f1b');plank(4,-11,4,1.25);
+  fixture('mill',()=>{
+   shape('M-12 0L-8 -25H6L10 0Q2 3 -12 0Z',side(-12,22,'#bb8145','#ffe6ab','#ddad70','#99633b'),1.8);
+   shape('M-15 -21L-9 -26 -4 -33 2 -33 6 -27 12 -21Q5 -17 -15 -21Z',side(-15,26,'#973c22','#e17634','#9b4024','#632b20'),1.6);
+   path('M-11 -24Q-3 -21 8 -24M-7 -28Q-2 -26 5 -28M-6 -23L-6 -20M1 -26L1 -23M4 -23V-20',null,'#652e1c',.66);
+   block(-3.5,-35,5,3,rust);rim(-1,-35,2.7,.87,honey);
+   shape('M-12 -11L-6 -10 -7 0H-17V-9Z','#a0652e');
+   shape('M-18 -9L-13 -15 -4 -14 -7 -8Z','#bf5929');
+   for(let i=0;i<3;i++)stroke(-16+i*3,-9,-12+i*3,-14,'#f8ae55',.62);
+   for(let j=0;j<4;j++)block(-11+5*j,-2,4.9,3,j===3?'#ac7f52':'#c7945e');
+   path('M-4 0V-6Q-1 -11 2 -6V0Z','#5a331c',umber,1.3);
+   for(let j of [-3,-1,1])stroke(j,-5,j,-1,timber,1);
+   block(3,-15,2.2,4,'#512f1b');plank(4,-11,4,1.25);
+  });
   at(1,-21,()=>{
    for(let i=0;i<4;i++)at(0,0,()=>{
     shape('M-4 -18L3 -18 1.8 -4H-1.6Z',vert(-18,14,'#ffecb7','#e8bd7d'),1.38);
@@ -2168,45 +2325,72 @@ function windArt(b,k,time,t){
    rim(0,0,3.8,3.8,'#935123',1.72);pin(0,0,2.05,'#ecc373')
   },1,.79+time*1.35+k*.35)
  }else if(b===1){
-  // 风眼由两片石翼托起，小涡流的收束方向和场上的漏斗一致。
-  el(0,-3,14,4,'#405c58');
-  pair(()=>{
-   shape('M-1 1L4 -11 17 -22 15 -14 12 -12 16 -13 13 -7 8 -4 6 1Z',patina);
-   path('M3 -3L15 -19 13 -14 9 -10 11 -10Z','#b7d4be');
-   shape('M5 -4L14 -9 12 -4 6 0Z',honey,.9)
+  // 风井的抽气轮驱动风眼，导流板方向向内。
+  fixture('well',()=>{
+   drum(0,0,13,11,slate);
+   rim(0,-11,15,4,iron);rim(0,-12,11,2.4,deep);
+   pair(()=>{
+    plank(12,-8,17,4,.92,true);
+    block(12,-2,8,3,slate[1]);
+    shape('M7 -10L13 -19 18 -23 16 -14 11 -9Z',patina);
+    path('M10 -12L16 -19 14 -14Z',linen);
+    rope(13,-9,5,2)
+   });
   });
-  glow(0,-21,18,'#c6f4ddb3');
-  at(0,-9,()=>{
+  glow(0,-23,14,'#c6f4ddb3');
+  at(0,-12,()=>{
    path('M0 0C11 -8 -21 -16 -26 -45Q0 -53 26 -45C34 -23 -10 -18 0 0Z',vert(-49,48,'#406f70','#afdbcd',deep),deep,1.1);
    el(0,-45,26,6,'#355761',linen,2);
    funnelBands(time,1,false);funnelBands(time,1,true)
-  },.48+k*.06);
-  pin(0,-6,5.3,deep);path('M0 -10L2 -6 0 -3 -2 -6Z',linen)
+  },.46+k*.05);
+  plank(0,-6,26,3);
+  at(0,-6,()=>{
+   rim(0,0,7,7,iron);
+   for(let j=0;j<5;j++)at(0,0,()=>shape('M0 0Q-5 -3 -1 -6L2 -6Z','#bbdcc8'),1,j*pi*.4);
+   pin(0,0,2,honey)
+  },1,time*2+k)
  }else if(b===2){
-  // 船头向上，帆面受风鼓起。
-  at(0,-1+sin(time*2)*.75,()=>{
-   shape('M-18 -9Q0 -3 20 -15L14 -4Q-4 5 -14 -2Z',side(-14,29,'#774732','#a88462','#7c5b43'));
+  // 船坞固定，船沿龙骨摇摆。帆受风时向外鼓起。
+  fixture('dock',()=>{
+   pair(()=>{plank(11,-4,12,4,.93);shoe(14,0);rope(12,-4,5,2)});
+   plank(0,-2,25,3);
+  });
+  at(0,-6+sin(time*2)*.75,()=>{
+   shape('M-18 -9Q0 -3 20 -15L14 -4Q-4 5 -14 -2Z',side(-14,29,'#673419','#c27132','#753516'));
    path('M-17 -8Q0 -3 19 -14M-12 -4Q0 0 14 -8',null,honey,.95);
-   stroke(-4,-7,-4,-34,ink,1.45);
-   shape('M-4 -35Q1 -32 7 -33L4 -30 7 -28 -4 -30Z','#a9705b',.84);
-   shape('M-5 -27Q-12 -25 -17 -11L-6 -10Z',patina);
-   shape('M-3 -28Q12 -24 15 -13Q7 -10 -3 -10Q0 -19 -3 -28Z',side(-3,19,linen,'#e0d4b8',linen));
-   path('M1 -26Q6 -23 9 -12L5 -11Q4 -21 1 -26Z',teal);
-   pin(17,-12,2,honey);
-   path('M-20 1Q-6 -3 2 0T18 -3M-15 3Q-7 1 4 2',null,'#d2ece3',1.25)
-  },1,-.06-k*.12)
+   for(let j=-1;j<3;j++)pin(j*5-3,-3.6-j*.68,1.02,iron);
+   plank(-4,-17,27,2.1,pi/2);
+   path('M-17 -9L-4 -28 18 -14',null,umber,.75);
+   shape('M-4 -31Q1 -29 7 -30L4 -27 7 -25 -4 -26Z','#bb4b27',1.2);
+   shape('M-5 -24Q-12 -22 -16 -11L-6 -10Z',patina);
+   at(-3,-25,()=>{
+    shape('M0 0Q14 2 17 11Q10 15 0 15Q3 7 0 0Z',side(0,18,linen,'#deb778',linen));
+    path('M3 1Q9 4 12 13L8 14Q6 6 3 1Z',teal);
+    path('M2 6Q7 7 13 5M3 11Q10 12 15 9',null,'#6d512d8f',.55)
+   },1+k*.11,0,1);
+   pin(17,-12,2,honey)
+  },1,-.04-k*.12)
  }else{
-  shape('M-16 0Q0 -9 16 0L10 2H-9Z',deep);
-  stroke(0,-30,0,-1,oak,2);
-  for(const j of [-1,1,0])at(10*j,-23,()=>{
-   const l=j?12:18;
-   stroke(0,0,0,l,deep,.8);
-   shape('M-4 10Q-2 8 -3 5Q0 0 3 5Q2 8 4 10Z',j?patina:honey);
-   pin(0,10,1.35,linen);
-   path('M-1 '+(l-1)+'l3 0 1 6 -4 -1Z',j?linen:'#b38068',ink,.48)
-  },1,sin(time*3+j)*(.18+k*.38));
-  shape('M-19 -21Q-6 -24 0 -33Q7 -24 19 -21Q2 -17 -19 -21Z',patina);
-  path('M-18 -21Q0 -16 18 -21',null,honey,1.1);pin(0,-32,2.1,honey)
+  fixture('chimes',()=>{
+   pair(()=>{
+    plank(14,-12,25,3.8,pi/2);plank(11,-18,11,2.8,-.81);
+    shoe(14,0,8);rope(14,-6,4.6,2)
+   });
+   plank(0,-2,28,2.8);plank(0,-22,35,3.8);
+  });
+  for(const j of [-1,1,0])at(8*j,-22,()=>{
+   const l=j?8:12;
+   stroke(0,0,0,l,oak,.88);
+   at(0,l-7,()=>{
+    shape('M-4 7Q-2 4 -3 1Q0 -4 3 1Q2 4 4 7Z',j?patina:honey);
+    rim(0,7,4.1,1.13,deep);pin(0,8,1.35,linen);
+    path('M-1 9h2.5l1 5 -4 -1Z',j?linen:'#ba6150',ink,.8)
+   })
+  },1,sin(time*3+j)*(.15+k*.29));
+  shape('M-19 -25Q-6 -26 0 -35Q7 -26 19 -25Q10 -19 0 -22Q-10 -19 -19 -25Z',patina);
+  path('M-18 -24Q-13 -21 0 -23Q13 -21 18 -24M-10 -26Q0 -29 10 -26',null,honey,1);
+  pair(()=>path('M2 -32Q3 -26 10 -23M4 -29L6 -23',null,deep,.8));
+  pin(0,-34,2.4,honey);pair(()=>pin(14,-22,1.16))
  }
 }
 function heart(x,y,s){
@@ -2214,26 +2398,52 @@ function heart(x,y,s){
 }
 function flockArt(b,k,time){
  if(!b){
-  rim(0,-4,14,6,'#78985c');wool(0,-16-k*3,white,1.24);
-  for(const y of [-7,-2])plank(0,y,31,3);
-  for(const x of [-11,0,11]){plank(x,-4,13,4,pi/2,true);pin(x,-7,.88,steel)}
-  pin(0,-4,2.3)
+  // 羊舍门前的木围栏与草垫。
+  fixture('fold',()=>{
+   block(-12,-19,24,17,'#5e331c');
+   for(let i of [-1,1])plank(11*i,-12,20,4,pi*.5,true);
+   shape('M-17 -18L-6 -30 4 -32 17 -18Z',vert(-32,14,'#ffdc87','#bb7636'));
+   for(let i=-3;i<=3;i++)stroke(2*i,-28,4*i,-18,i%2?'#78401d':'#fff4ae',.84);
+   plank(0,-18,33,3);pair(()=>pin(12,-18));
+  });
+  rim(0,-4,14,5,'#879845');wool(0,-14-k*3,white,1.03);
+  for(const y of [-6,-2])plank(0,y,31,2.6);
+  for(const x of [-12,0,12]){plank(x,-4,12,3.6,pi/2,true);pin(x,-6,.88,steel)}
+  pin(0,-4,2.1)
  }else if(b===1){
-  shape('M-10 1L-6 -17H6L11 1Z','#72316a');
-  pair(()=>at(7,-14,()=>shape('M0 0L6 -9 12 -11 11 3 7 0 4 5Z','#b65e88'),1,sin(time*4)*.2-k*.3));
-  wool(0,-16,'#bc9bd7',1.18);pair(()=>shape('M5 -22L12 -30 11 -20Z','#e87e95'));
-  heart(0,-30,.85+.3*k);heart(0,-5,.74)
+  // 占卜棚内的羊从帷幕里探出头。
+  pair(()=>{
+   plank(12,-12,24,3.7,pi/2);shoe(12,0);
+   at(12,-23,()=>shape('M-6 0H3L1 12 4 19 -4 17 -1 11Z',vert(0,19,'#703554','#d78583','#813967')),1,k*.21);
+   rope(12,-11,5,2)
+  });
+  plank(0,-4,26,6);plank(0,-7,31,2.7,0,true);
+  shape('M-17 -22Q-6 -26 0 -35Q5 -26 17 -22L15 -19Q0 -17 -15 -19Z',side(-16,32,'#763750','#ca7a81','#6f365b'));
+  for(let i=-2;i<3;i++)at(i*6,-21,()=>shape('M-3 -1H3V1Q0 6 -3 1Z',i%2?'#f7cd8b':'#aa475a'));
+  heart(0,-32,.78+.14*k);
+  wool(0,-13-k*3,'#e5bccd',.87);heart(0,-4,.56)
  }else if(b===2){
-  rim(0,-4,16,6,'#478550');rim(0,-10,13,9,'#7daf6c');
-  for(const i of [0,-1,1])wool(i*9,(i?-10:-23)-k*2,i?white:'#ffebaa',i?.97:1.04);
-  plank(0,-3,30,4);pair(()=>wheel(11,-1,4.2));
-  for(const i of [-1,1])star(i*5,-3,3,sun)
+  // 高低两层的牧车。后排先跳，前排两只依次跟上。
+  block(-13,-17,26,14,'#a56535');plank(0,-15,28,4);
+  pair(()=>{plank(14,-12,19,3.5,1.48);rope(14,-19,4.5,2)});
+  wool(0,-24-2*k,'#ffebaa',.99);
+  for(const i of [-1,1])wool(i*8,-13-3*k*(.75+.25*i),white,.85);
+  plank(0,-6,32,5,.02,true);plank(0,-3,26,3);
+  pair(()=>wheel(12,-3,5.4));rope(0,-6,7,2)
  }else{
-  pair(()=>shape('M2 0L12 -15 14 1Z','#d0a064'));
-  pair(()=>at(6,-13,()=>shape('M0 2Q5 -14 14 -15L12 -8 9 -7 12 -7 8 -2 5 -2 8 0 2 5Z',white),1,-k*.3));
-  wool(0,-16,white,1.12);pin(0,-5,4,honey);star(0,-5,3,white);
-  const y=-29-k*3-sin(time*2);
-  el(0,y,9,3,null,ink,4);el(0,y,9,3,null,sun,2.1);
+  fixture('abbey',()=>{
+   drum(0,0,12,14,limestone);arch(0,1,1,true);
+   pair(()=>{
+    drum(12,0,4.7,20);arch(12,-6,.63,true);
+    shape('M6 -19L12 -32 18 -19Q12 -17 6 -19Z',side(6,12,'#40586a','#7fada4','#324856'));
+    pin(12,-31,1.6);plank(12,-19,12,2.1)
+   });
+   plank(0,-10,20,3.6);
+  });
+  pair(()=>at(6,-13,()=>shape('M0 2Q5 -9 14 -11L12 -5 9 -4 12 -4 8 -1 5 -1 8 1 2 4Z',white),1,-k*.3));
+  wool(0,-18,white,.94);pin(0,-10,2.5,honey);
+  const y=-30-k*2-sin(time*2);
+  el(0,y,8,2.5,null,ink,3.6);el(0,y,8,2.5,null,'#ffde7d',1.86)
  }
 }
 // 弹仓、飞行和图鉴共用弹体，保证从发射架到落点都能认出同一枚弹头。
@@ -2273,9 +2483,9 @@ function rocketBody(b,fire=0){
   path('M-2 7L0 '+(y-3)+' 2 7Z',sun)
  }
  pair(()=>shape('M2 -1L7 4 7 9 2 6Z',nose,1));
- shape('M-4 6V-6Q-3 -10 0 -13Q3 -10 4 -6V6Z','#f2f1df',1.05);
+ shape('M-4 6V-6Q-3 -10 0 -13Q3 -10 4 -6V6Z',side(-4,8,'#928573','#fff4d7','#9ea19c'),1.16);
  shape('M-4 -5Q-3 -10 0 -13Q3 -10 4 -5Z',nose,1);
- stroke(-2,-4,-2,3,white,1);
+ stroke(-2,-4,-2,3,white,1);stroke(-2,-7,-.6,-10,'#fff5d5',.84);
  block(-3,5,6,2.4,iron,.3);
  if(b===1)for(let i=-1;i<=1;i++)stroke(i*2,-2,i*2,3,'#895dae',1);
  else pin(0,-1,2.2,b===3?jade:azure)
@@ -2289,26 +2499,29 @@ function missileArt(b,k,t,time){
     c.save();c.beginPath();c.rect(-9,-36,18,24);c.clip();
     at(0,6-25*reload,()=>rocketBody(b));c.restore()
    }
-   block(-7,-12,14,4,b===2?honey:steel);block(-7,-4,14,4,iron)
+   block(-7,-12,14,4,b===2?honey:steel);block(-7,-4,14,4,iron);
+   for(let i of [-5,5]){pin(i,-10,.92,iron);pin(i,-2,1.05)}
   },r,tilt)
  }
  if(!b){
   pair(()=>{
-   plank(10,-8,20,5,pi*.43);rope(11,-7,6.2,2);
+   plank(10,-11,25,4,pi*.41);plank(11,-10,17,3,-.89,true);
+   rope(8,-20,5.5,3);pin(12,-10,1.35,steel);
    block(7,-2,10,4,iron)
   });
   launchRack(0,-2,.96,0);
-  block(-13,-7,26,8,iron);block(-8,-9,16,5,scarlet);
-  for(const x of [-9,9])pin(x,-3)
+  plank(0,-5,32,5,0,true);housing(0,0,8,8);
+  for(const x of [-12,12])pin(x,-5,1.35,steel)
  }else if(b===1){
-  block(-13,-10,26,10,'#695486',3);
-  for(const x of [-11,11])wheel(x,-3,5);
+  plank(0,-7,34,6,0,true);plank(0,-3,30,4);
+  pair(()=>plank(11,-11,20,4,-.7));
   for(const j of [-1,1,0])launchRack(j*8,j?-6:-7,j?.72:.88,j*.29);
-  block(-14,-10,28,6,iron);
-  for(let x=-8;x<=8;x+=4)stroke(x,-8,x+2,-6,violet,1.45)
+  plank(0,-10,34,4);housing(0,0,8,10);
+  for(const x of [-12,12])wheel(x,-4,6.3)
  }else if(b===2){
   const open=1-reload;
   pair(()=>{
+   plank(14,-10,22,4,1.22);
    block(9,-24,5,24,iron);
    for(let j=0;j<3;j++)stroke(10,-22+j*4,13,-19+j*4,steel,.95);
    at(11,-12,()=>{
@@ -2322,16 +2535,20 @@ function missileArt(b,k,t,time){
   shape('M-19 1L-14 -14H14L19 1Z',side(-18,36,'#313747','#767986','#2b3240'));
   pair(()=>{
    for(let i=0;i<3;i++)path('M7 '+(-11+i*4)+'l5 -1 1 2 -5 1Z',honey);
-   block(10,-3,10,5,iron);pin(15,-.6,1.25,steel)
+   block(10,-3,10,5,iron);pin(15,-.6,1.25,steel);
+   stroke(14,-12,17,-4,steel,.8);pin(13,-11,1.12,steel)
   });
   radiation(0,-7,7.4)
  }else{
   launchRack(-5,-1,1,-.28);
-  block(5,-16,5,17,steel);block(-14,-6,29,7,iron);
+  drum(8,0,8,13,slate);arch(10,0,.91,true);
+  block(5,-18,6,6,steel);plank(8,-13,18,3);
+  plank(-6,-6,23,4);housing(-6,0,9,8);
   at(8,-18,()=>{
-   shape('M-9 -4Q0 14 10 -4Z',azure);stroke(0,-1,0,-10,ink,1.6);pin(0,-10,2.5,scarlet)
+   shape('M-9 -4Q0 14 10 -4Z',side(-9,19,'#395869','#a6dfdd','#446582'));
+   rim(0,-4,9.5,2.32,'#dfede2');stroke(0,-2,0,-10,ink,1.6);pin(0,-10,2.5,scarlet)
   },1,.55+sin(time*2)*.3);
-  stroke(-9,-3,9,-3,azure,1.6)
+  wheel(-12,-3,4.5)
  }
 }
 function lightArt(b,k,a,time){
@@ -2339,34 +2556,74 @@ function lightArt(b,k,a,time){
   rim(x,y,r,r,vert(y-r,r*2,'#efe0b4','#b17944','#553729'));rim(x,y,r*.79,r*.78,'#7f2937');el(x,y,r*.66,r*.65,vert(y-r,r*2,'#ffc586','#df4944','#912d31'));el(x-r*.2,y-r*.18,.24*r,.24*r,white)
  };
  if(!b){
-  shape('M-13 1L-9 -18H9L13 1Z',side(-13,26,'#a57348','#ead39a','#855a36'));
-  for(let i=0;i<3;i++)stroke(-11,-3-i*4,11,-3-i*4,'#71412891',.7);
-  roundBox(-3,-8,6,10,2.7,'#4e3021',umber,1.2);
-  for(const x of [-7,6])pin(x,-4,1.2,iron);
-  plank(0,-11,28,4);
-  shape('M-14 -24L-7 -27 0 -35 7 -27 14 -24Z',side(-13,26,'#913a24','#dd7739','#71311d'));
-  pin(0,-34,1.95);
-  pair(()=>{plank(11,-19,13,3,pi/2);pin(11,-16,1.3)})
+  fixture('lantern',()=>{
+   drum(0,0,11.5,13);arch(0,1,1.08);pair(()=>arch(7,-2,.54,true));
+   plank(0,-11,28,4);
+   shape('M-14 -24L-7 -27 0 -35 7 -27 14 -24Z',side(-13,26,'#913a24','#dd7739','#71311d'));
+   path('M-8 -27Q0 -25 8 -27M-5 -29L-8 -24M5 -29L8 -24',null,'#602913',.73);
+   pin(0,-34,1.95);
+   pair(()=>{plank(11,-19,13,3,pi/2);pin(11,-16,1.3)})
+  });
   gem(0,-19,10+k);el(3*cos(a),-19+3*sin(a),2,2,sun)
  }else if(b===1){
-  shape('M-13 0L0 -15 13 0Z','#68384b');plank(0,-1,26,4);pair(()=>pin(9,-1));
-  at(0,-17,()=>{
-   for(let i=0;i<8;i++)at(0,0,()=>shape('M-4 -8L0 -18 4 -8Z',honey,1),1,i*pi/4);
-   gem(0,0,11);el(0,0,3,7,sun)
-  },1+k*.11,time*.28)
+  // 聚光镜由蜗轮和两个支座托住，出光时光圈收拢。
+  fixture('iris',()=>{
+   drum(0,0,10,9,slate);housing(0,0,8,7);
+   pair(()=>{
+    plank(12,-10,21,4.7,1.23);plank(14,-4,11,3.8,.87);
+    shoe(16,0,9);rope(13,-9,5,2)
+   });
+   plank(0,-10,27,3.7);
+   rim(0,-21,14.6,14.6,side(-14,28,'#69411e','#efb860','#914c25'),1.8);
+   rim(0,-21,12.4,12.4,iron);
+  });
+  at(0,-21,()=>{
+   for(let j=0;j<8;j++)at(0,0,()=>{
+    shape('M-3 -12L5 -11 1 -5 -5 -7Z',vert(-12,7,'#ffd989','#ad6430'));
+    pin(0,-13,.8,iron)
+   },1,j*pi/4);
+  },1,time*.15+k*.38);
+  gem(0,-21,8.9-k*2);el(1.7*cos(a),-21+1.7*sin(a),2.6,5.1,sun);
+  for(const i of [-1,1]){block(i*14-2,-24,5,10,iron);pin(i*14,-19,1.8)}
+  wheel(9,-6,4.6)
  }else if(b===2){
-  shape('M-17 1L-11 -7 0 -3 12 -9 17 1Z',iron);
-  pair(()=>{block(6,-22,6,23,iron);stroke(9,-13,9,-4,scarlet,2);gem(10,-21,7)});
-  path('M-8 -21L0 -31 8 -21 0 -12Z',null,ink,3.8);
-  path('M-8 -21L0 -31 8 -21 0 -12Z',null,'#ea8a98',2);
-  pin(0,-31,3,sun);pin(0,-12,3,scarlet)
+  // 光桥的两座镜塔共用一排拱券，顶部通过悬索相接。
+  path('M-11 -30Q0 -17 11 -30M-11 -28Q0 -15 11 -28',null,umber,1.13);
+  block(-11,-12,22,12,'#ba8750');arch(0,0,1.28);
+  for(const i of [-1,1]){
+   const x=i*10;
+   drum(x,0,6.6,16);arch(x,-3,.68,true);
+   plank(x,-13,15,3.2);
+   at(x,-21,()=>{
+    block(-6,-9,12,16,iron);
+    shape('M-9 -6L-5 -10 0 -15 5 -10 9 -6Z',side(-9,18,'#803630','#d5753b','#7b3423'));
+    pin(0,-14,1.4);
+    gem(0,0,7.36);el(cos(a)*2,sin(a)*2,1.3,1.6,sun)
+   })
+  }
+  plank(0,-12,17,2);
+  shard(0,-19-k*3,5.75,'#df8092',0,1.27)
  }else{
-  pair(()=>{shape('M1 0L16 -14 12 1Z',iron);pin(10,-3,1.6);plank(14,-12,9,4,pi*.42)});
-  at(0,-18-k*3,()=>{
-   shape('M0 -16L16 10H-16Z','#a4eae9');
-   path('M0 -13L2 2 -13 8Z',violet);path('M0 -13L14 9 2 2Z','#ece198');
-   path('M-12 9L2 2 14 9Z','#e87c8d');path('M-11 7L2 2 12 7 M2 2L0 -12',null,white,1.2)
-  })
+  // 黄铜三脚仪，三棱镜随聚焦抬升。
+  fixture('tripod',()=>{
+   pair(()=>{
+    plank(10,-10,25,4.8,1.04,true);
+    plank(9,-5,16,3,-.53);block(12,-2,8,3,steel);pin(9,-9,1.4,steel);
+    rope(13,-6,5,2)
+   });
+   housing(0,0,7,9);wheel(0,-5,4.8);
+   plank(0,-10,32,4);block(-12,-14,24,4,honey);
+  });
+  at(0,-21-k*2,()=>{
+   el(0,-1,13.8,13.8,null,ink,3.45);
+   el(0,-1,13.8,13.8,null,'#d79843',2.24);
+   for(let i=0;i<12;i++)at(0,-1,()=>stroke(0,-13,0,-15,umber,.69),1,i*pi/6);
+   shape('M0 -14L13 8H-13Z',azure,1.75);
+   path('M0 -12L-1 1 -12 7Z','#94b6ed');path('M0 -12L12 7 -1 1Z','#ffe796');
+   path('M-11 7L-1 1 11 7Z','#dd6073');path('M-11 7L-1 1 11 7 M-1 1L0 -12M-4 -5L-7 1',null,white,1.1);
+   pin(0,-14,1.72,steel)
+  });
+  for(const i of [-1,1]){block(i*14-2,-23,4,14,iron);pin(i*14,-20,1.47)}
  }
 }
 // 一对冷暖磁极是共同标识，衔铁、绕组、夹爪和磁环各有不同的运动。
@@ -2380,14 +2637,16 @@ function magnetArt(b,k,time){
   if(sign<0)stroke(x,y-r*.55,x,y+r*.55,white,1.1)
  }
  if(!b){
-  pair(()=>{
-   plank(12,-5,13,4,pi*.55,true);
-   block(9,-2,7,3,steel);plank(10,-6,9,3,-.88)
+  fixture('horseshoe',()=>{
+   pair(()=>{
+    plank(12,-5,13,4,pi*.55,true);
+    block(9,-2,7,3,steel);plank(10,-6,9,3,-.88)
+   });
+   plank(0,-12,33,5);plank(0,-2,26,2);
+   block(-9,-10,18,8,'#522b19');
+   for(let j=0;j<7;j++)roundBox(-8+j*2.35,-10,2.8,8,1.25,vert(-10,8,'#a34a24','#ffc970','#c96824','#654026'),umber,.88);
+   for(let i of [-1,1])pin(i*12,-12,1.3,steel);
   });
-  plank(0,-12,33,5);plank(0,-2,26,2);
-  block(-9,-10,18,8,'#522b19');
-  for(let j=0;j<7;j++)roundBox(-8+j*2.35,-10,2.8,8,1.25,vert(-10,8,'#a34a24','#ffc970','#c96824','#654026'),umber,.88);
-  for(let i of [-1,1])pin(i*12,-12,1.3,steel);
   at(0,-22,()=>{
    for(const [w,col] of [[9,ink],[6.9,metal]])path('M-8 -8V-1C-8 10 8 10 8 -1V-8',null,col,w);
    for(const i of [-1,1]){
@@ -2397,62 +2656,94 @@ function magnetArt(b,k,time){
    pin(0,7,2.7,honey)
   },1,-.18+k*.21)
  }else if(b===1){
-  shape('M-14 1L-10 -9H10L14 1Z',metal);
-  block(-8,-27,16,22,iron);
-  for(let i=0;i<4;i++){
-   const h=-6-i*4;
-   rim(0,h,12,3.2,copper,.95);
-   path('M-9 '+h+'q9 3 18 0',null,brassLight,.58)
-  }
-  rim(0,-23,14,6,metal);rim(0,-23,10,4,iron);
-  pin(0,-27-k*3,6.6,violet);
-  pair(i=>{pole(i,12,-21,3.4);stroke(12,-18,10,-10,ink,1)});
-  bolt(0,-11,.66,sun)
+  // 脉冲机的铁芯沿轴抽动，双极通过粗缆接入两侧瓷座。
+  fixture('solenoid',()=>{
+   drum(0,0,12,8,slate);
+   coil(0,-7,10.4,6);
+   rim(0,-22,11,3.8,metal);rim(0,-22,8,2.4,iron);
+  });
+  at(0,-23-k*4,()=>{
+   block(-4,-6,8,9,steel);
+   rim(0,-4,6.6,5.9,side(-6,12,'#423452','#cfaac9','#574775'));pin(-1.6,-6.3,1.52,white)
+  });
+  fixture('gauge',()=>{
+   pair(i=>{
+    path('M7 -6C19 -1 18 -13 14 -18',null,umber,3.3);
+    path('M7 -6C19 -1 18 -13 14 -18',null,copper,1.5);
+    plank(12,-10,19,3.8,1.34);rope(12,-12,4.5,2);
+    pole(i,12,-20,3.8);shoe(14,0,9)
+   });
+   rim(0,-5,4.3,4.3,iron);rim(0,-5,3.25,3.25,cream);
+  });
+  at(0,-5,()=>stroke(0,0,0,-2.5,'#b73c22',1.18),1,-.8+k*1.83);
+  pin(0,-5,.92,iron)
  }else if(b===2){
-  shape('M-15 0L-7 -7 0 -5 7 -7 15 0 0 3Z',metal);
-  pair(sign=>at(0,-2,()=>{
-   shape('M-1 0L13 -3 19 -15 17 -26 11 -26 11 -14 7 -9 -1 -6Z',metal);
-   path('M4 -5L13 -10 16 -20',null,brassLight,1);
-   pin(14,-12,3.4,iron);pin(14,-12,1.65,honey);
-   pole(sign,12,-26,4.8)
-  },1,-k*.19));
+  // 收拢时两只夹爪绕自己的肩轴转动，支柱和底下的绞索不动。
+  fixture('claw',()=>{
+   housing(0,0,13,9);
+   pair(()=>{plank(13,-6,15,4,1.23);plank(8,-7,14,4,-.78);shoe(15,0,9)})
+  });
+  pair(sign=>{
+   at(11,-12,()=>{
+    shape('M-3 0L-1 -5 1 -16 7 -16 6 -4 3 2Z',metal);
+    block(-1,-11,8,2.55,honey);stroke(1,-8,0,-4,cream,1.1);
+    pole(sign,4,-16,4.55)
+   },1,-.13-.4*k);
+   pin(11,-12,4.1,iron);pin(11,-12,2.3,honey)
+  });
   const y=-18-k*3;
   el(0,y,8,2,null,'#ebdcb1',.84,.39);
   at(0,y,()=>{
-   shape('M0 -8L5 -2 0 8 -5 2Z',southPole);
-   path('M0 -8L5 -2 -5 2Z',northPole);pin(0,0,1.55,brassLight)
+   shape('M0 -7L4.6 -2 0 7 -4.6 2Z',southPole);
+   path('M0 -7L4.6 -2 -4.6 2Z',northPole);pin(0,0,1.55,brassLight)
   },1,time*1.23);
-  pin(0,-4,4,copper);pin(0,-4,1.6,sun)
+  fixture('winch',()=>wheel(0,-5,6.3))
  }else{
-  pair(()=>shape('M1 0L16 -11 13 1 4 2Z',iron));
-  at(0,-18,()=>{
-   el(0,0,13,13,null,iron,2.8);
+  // 用磁极替换水车叶片，铜线从轮毂通向两侧绕组。
+  fixture('axle',()=>{
+   pair(()=>{
+    plank(13,-9,21,5,1.19);rope(14,-6,6,2);
+    shoe(16,0,8)
+   });
+   plank(0,-2,31,3);
+  });
+  at(0,-19,()=>{
+   rim(0,0,14.2,14.2,iron);rim(0,0,10.2,10.2,'#382422');
    for(let i=0;i<6;i++)at(0,0,()=>{
-    shape('M-7 -15L-3 -19 5 -17 6 -12 1 -9 -5 -11Z',i%2?northPole:southPole);
-    path('M-5 -15L2 -16 4 -14 -4 -13Z',brassLight)
-   },1,i*pi/3);
-  },.91+k*.17,time*.67+.38*k);
-  glow(0,-18,13,'#c4bdd980');pin(0,-18,7,'#5b536f');
-  bolt(0,-18,.66,'#eee4fd')
+    plank(0,-7,12,3,pi/2);
+    block(-5,-17,10,6,i%2?northPole:southPole,1.6);
+    stroke(-3,-16,3,-16,brassLight,.86);pin(-3,-13,1,steel);pin(3,-13,1,steel)
+   },1,i*pi/3)
+  },.94+k*.06,time*.67+.38*k);
+  fixture('winding',()=>{
+   pair(()=>{
+    path('M0 -19L11 -5',null,umber,5);path('M0 -19L11 -5',null,honey,2.9);
+    coil(11,-4,4.8,3)
+   });
+   pin(0,-19,6,metal);pin(0,-19,4.4,'#544465');bolt(0,-19,.43,'#f9ede2')
+  });
  }
 }
 function soundArt(b,k,time){
  const brass=side(-10,20,'#a4683b','#efe0a8','#e2b55b','#995c3c');
  if(!b){
-  pair(()=>{
-   plank(11,-11,24,4.7,pi/2);block(7,-4,9,5,iron);rope(11,-6,5.5,2)
+  fixture('belfry',()=>{
+   pair(()=>{
+    plank(11,-11,24,4.7,pi/2);block(7,-4,9,5,iron);rope(11,-6,5.5,2)
+   });
+   plank(0,-21,32,4);pair(()=>plank(9,-18,9,2.6,.81));
   });
-  plank(0,-21,32,4);
   at(0,-23,()=>{
    pin(0,17,3);shape('M-10 15C-1 9 -10 1 0 0C10 1 1 9 10 15Z',brass);
-   stroke(-8,13,8,13,sun,1.4)
+   stroke(-8,13,8,13,sun,1.4);stroke(-4,5,4,5,honey,.88);
+   star(0,9,2.3,white)
   },1,k*.3);
   shape('M-17 -21L-9 -25 0 -32 10 -24 17 -21Q0 -18 -17 -21Z',side(-15,30,'#8e3b26','#d36a34','#803821'));
   path('M-10 -25Q0 -23 10 -25M-11 -24L-14 -21M-3 -24L-5 -20M3 -24L5 -20M10 -24L13 -21',null,'#652e18',.7);
   pin(0,-31,2.5)
  }else if(b===1){
   pair(()=>{plank(13,-14,31,4,pi/2);block(10,-3,9,4,iron);rope(13,-27,5,3)});
-  plank(0,-29,36,5);pair(()=>pin(13,-29,1.3,steel));
+  plank(0,-29,36,5);pair(()=>{pin(13,-29,1.3,steel);plank(14,-5,13,3,.8);rope(13,-9,5,2)});
   at(0,-14,()=>{
    rim(0,0,13,13,brass);rim(0,0,10,10,'#a55f3e');rim(0,0,7,7,brass);
    for(let i=0;i<8;i++)el(8.7*cos(i*pi/4),8.7*sin(i*pi/4),.84,.84,sun);
@@ -2460,19 +2751,62 @@ function soundArt(b,k,time){
   },1+.08*k)
   at(14,-2,()=>{block(-1,-18,3,19,timber);block(-4,-21,9,8,'#7a3b41',3)},1,-.36-.47*k)
  }else if(b===2){
-  shape('M-15 -1L0 -10 14 -1 8 2H-9Z','#387674');
-  for(let x=-8;x<=8;x+=4)stroke(x,-24,x+sin(time*7+x)*k*2,-6,sun,1.8);
-  shape('M-11 -30C-2 -34 4 -18 12 -32L14 -23Q8 -17 -11 -24Z',honey);
-  pair(()=>{shape('M0 0Q20 -8 12 -31L7 -28Q11 -12 0 -6Z',jade);pin(12,-30,3.3)});
-  shard(0,-6,6,azure)
+  // 斜置的共鸣箱、弦枕和弦轴均固定，拨弦只改变弦中段。
+  pair(()=>{plank(10,-5,14,4,.79);shoe(14,0);pin(10,-5)});
+  shape('M-14 -7L12 -12 15 -4 -10 1Z',side(-13,26,'#663519','#d6944f','#733214'));
+  rim(-4,-5,3.4,2.4,umber);pin(8,-7,1.3);
+  shape('M-15 -28Q-4 -34 3 -26Q9 -22 14 -33L15 -25Q11 -19 5 -20Q-5 -25 -15 -19Z',brass);
+  shape('M-13 -6L-16 -27 -10 -28 -7 -8Z',side(-16,10,'#24565c','#74a999','#35443d'));
+  shape('M2 -9Q14 -20 11 -31L17 -33Q20 -17 7 -7Z',side(4,13,'#29524b','#76ada3','#304d44'));
+  for(let i=0;i<6;i++){
+   const x=i*3.1-8,y=-25+3*sin(i*.85-.9);
+   pin(x,y,1.08,iron);
+   c.beginPath();c.moveTo(x,y+1);c.quadraticCurveTo(x+sin(time*65+i)*k*3,-15,x,-7-(x+8)*.16);
+   finish(null,umber,1.95);finish(null,i%2?white:sun,1.05)
+  }
+  pin(-13,-28,3);pin(14,-32,3.35);
+  rope(-12,-15,5,3);shard(6,-6,4.6,azure)
  }else{
-  plank(0,-4,32,6);pair(()=>{block(8,-6,6,7,iron);pin(11,-3)});
-  pair(()=>at(9,-4,()=>{
-   for(const w of [6,3.4])path('M0 0V-10L-5 -14V-25 M0 -10L5 -14V-25',null,w>4?ink:jade,w);
-   for(const x of [-5,5])pin(x,-25,3,sun)
-  },1,sin(time*8)*k*.13));
-  shard(0,-13,7,honey)
+  // 各音管依次变长，两支音叉从风箱中伸出。
+  fixture('pipes',()=>{
+   for(let j=-2;j<3;j++){
+    const x=j*4,h=35-Math.abs(j)*6;
+    block(x-2,-h,4,h-6,side(x-2,4,'#814621','#fac576','#9c5d32'));
+    rim(x,-h,2.45,1.16,umber);stroke(x-1,-h+6,x+1,-h+6,ink,.96)
+   }
+   housing(0,0,15,11);plank(0,-10,35,3.5);
+  });
+  pair(()=>{
+   shoe(12,0,9);
+   at(11,-9,()=>{
+    for(const w of [5.9,3.7])path('M0 0V-5L-5 -9V-20 M0 -5L5 -9V-20',null,w>4?ink:jade,w);
+    for(const x of [-5,5]){pin(x,-20,2.56,brass);stroke(x-.5,-17,x-.5,-10,'#a6d9c7',.77)}
+    rope(0,-4,5,2)
+   },1,sin(time*45)*k*.13)
+  });
+  rim(0,-8,6,6,brass);rim(0,-8,4.1,4.1,iron);shard(0,-8,4.1,azure)
  }
+}
+// 基座下移 5 单位。实战与试射的塔身比例不同，发射点和武器使用同一比例。
+const trialSizes=[1.06,1.27,1.18,1.18,1.18,1.27,1.27,1.27,1.27,1.27,1.15];
+function artScale(f,b,ally=false){
+ if(!inTrial)return b?1.18:1.12;
+ if(ally)return f===1?1.27:f===2?1.04:.96;
+ return trialSizes[f]
+}
+// 中继光束从上一只敌人出发，只有首段按塔身高度定位。
+const emitters={
+ ice:[2,0,24],ice_splash:[2,1,20],ice_freeze:[2,2,21],
+ wind:[5,0,21],wind_vortex:[5,1,23],
+ sheep:[6,0,14],sheep_turncoat:[6,1,13],sheep_contagion:[6,2,21],
+ laser:[8,0,19],laser_core:[8,1,21],laser_resonance:[8,2,21],laser_refract:[8,3,21],
+ magnet_storm:[9,3,19]
+};
+function emitterHeight(f,s){
+ const port=emitters[f.type];
+ if(!port||f.sourceHeight===8)return f.sourceHeight;
+ const [family,b,height]=port;
+ return artScale(family,b,s.trial?.battery&&s.pads[0].t.f!==family)*height-5
 }
 const illustrators=[bowArt,cannonArt,frostArt,stormArt,flameArt,windArt,flockArt,missileArt,lightArt,magnetArt,soundArt];
 function towerArt(t,x,y,size,angle=-2.4,time=0){
@@ -2880,30 +3214,36 @@ function drawFlights(s){
   }
  }
 }
-// 炮弹命中后的第一圈对应伤害半径。尘浪和被掀起的碎石只作视觉反馈。
+// 炮弹沿用原有弹体。落地光晕、焦坑和火海按屏幕上的地面透视绘制。
+// 这个比例只影响贴地投影。伤害范围仍由战斗里的实际距离决定。
+const impactDepth=.5;
 function shellImpact(p,t,r,kind){
  const hot=kind==='heavy',shock=kind==='quake',split=kind==='flak';
  const tint=shock?'#94e1eb':hot?'#de7144':'#e1ac55';
  const u=clamp(t/(hot?.55:.39),0,1),v=1-(1-u)**4;
  at(p.x,p.y,()=>{
-  c.save();
-  c.globalAlpha*=1-u;
-  el(0,0,r*v,r*v*.65,tint+'3c','#582e26',hot?5:3);
-  el(0,-1,r*v,r*v*.65,null,shock?azure:sun,hot?3.5:2);
-  if(shock||hot){
-   el(0,1,r*v*.77,r*v*.47,null,white,2);
-   el(0,0,r*v*1.35,r*v*.78,null,tint,1.1)
-  }
-  c.restore();
+  // 径向渐变与同心波在同一局部坐标里压扁，避免只压轮廓、内部仍然正圆。
+  at(0,0,()=>{
+   c.save();c.globalAlpha*=1-u;
+   const d=r*v;
+   glow(0,0,r*(1.16+.42*v),shock?'#9aeaffdb':hot?'#f68c38f0':'#ffce75da');
+   el(0,0,d,d,tint+'3c','#582e26',hot?5:3);
+   el(0,0,d,d,null,shock?azure:sun,hot?3.5:2);
+   if(shock||hot){
+    el(0,0,d*.77,d*.77,null,white,2);
+    el(0,0,d*1.35,d*1.35,null,tint,1.1)
+   }
+   c.restore();
+   if(shock)for(let j=0;j<3;j++){
+    const k=clamp((t-.05*j)/.42,0,1),radius=(1+j*.2)*k*r;
+    c.save();c.globalAlpha*=1-k;
+    el(0,0,radius,radius,null,azure,3.8);
+    el(0,0,radius,radius,null,white,1.6);c.restore()
+   }
+  },1,0,impactDepth);
   const lift=1-Math.exp(-7*t);
-  if(shock)for(let j=0;j<3;j++){
-   const k=clamp((t-.05*j)/.42,0,1);
-   c.save();c.globalAlpha*=1-k;
-   el(0,0,(1+j*.2)*k*r,.7*k*r,null,azure,3.8);
-   el(0,0,(1+j*.2)*k*r,.7*k*r,null,white,1.6);c.restore()
-  }
   for(let i=0;i<14;i++){
-   const a=i*2.4,x=cos(a)*r*v*.87,y=sin(a)*r*v*.46;
+   const a=i*2.4,x=cos(a)*r*v*.87,y=sin(a)*r*v*.87*impactDepth;
    smokeBall(x,y-lift*4,2+lift*(i%3+3),i%4!==1,.68)
   }
   if(!shock){
@@ -2916,36 +3256,37 @@ function shellImpact(p,t,r,kind){
      path('M-16 0L-24 -15 -10 -10 -13 -25 -3 -12 2 -32 7 -15 18 -26 13 -9 29 -15 13 3 2 7Z',sun)
     },Math.sin(pi*Math.min(1,t/.49))*.98)
    }
-   glow(0,-7,r*(.5+heat),hot?'#dd823dea':'#e8c07bbb');
    for(let j=0;j<7;j++){
     const a=2.4*j,x=cos(a)*r*lift*.39;
     const y=sin(a)*r*.23*lift-(1+j%3)*lift*(hot?9:5);
     fireCloud(x,y,(2+lift*(8+j%3))*(hot?1:.68),heat*1.43,j*.58)
    }
   }
-  if(hot&&t<.46){
-   const heat=1-t/.46;
-   glow(0,-9,45,'#df9a49f0');
-   el(0,-9,19*heat,24*heat,'#e6d26fee');
-   glow(0,-10,28,'#ede89dff')
-  }
-  if(t<.23){
+  // 二次闪光与放射纹沿地面铺开，火球、烟柱和腾空的碎石保留高度。
+  if(t<.23||hot&&t<.46)at(0,0,()=>{
+   if(hot){
+    const heat=1-t/.46;
+    c.save();c.globalAlpha*=heat;
+    glow(0,0,52,'#df9a49f0');
+    el(0,0,24*heat,24*heat,'#e6d26fee');
+    glow(0,0,31,'#ede89dff');c.restore()
+   }
+   if(t>=.23)return;
    const light=1-t/.23;
-   c.save();c.globalAlpha*=light;
-   if(!reduceMotion.matches)glow(0,-6,hot?70:35,'#fff8cfe8');
-   for(let j=0;j<11;j++)at(0,-6,()=>{
+   c.globalAlpha*=light;
+   if(!reduceMotion.matches)glow(0,0,hot?70:38,'#fff8cfe8');
+   for(let j=0;j<11;j++)at(0,0,()=>{
     const len=(8+r*(.7+(j%4)*.26)*v)*light;
     path('M-3 1L0 -'+len+' 3 1Z',j%3?tint:white)
    },1,j*2.4);
-   el(0,-7,14*light,11*light,shock?white:sun);
-   el(0,-6,10*light,7*light,white);
-   c.restore()
-  }
+   el(0,0,15*light,15*light,shock?white:sun);
+   el(0,0,10*light,10*light,white)
+  },1,0,impactDepth);
   for(let i=0;i<(hot?22:12);i++){
    const f=t/(.25+.085*(i%6));
    if(f>=1)continue;
    const a=i*2.4,reach=r*(.6+.26*(i%5)),h=(hot?24:13)+sin(i*4.5)*12;
-   const x=cos(a)*reach*f,y=sin(a)*reach*.42*f-4*h*f*(1-f);
+   const x=cos(a)*reach*f,y=sin(a)*reach*impactDepth*f-4*h*f*(1-f);
    if(i%3&&!shock){
     stroke(x,y,x-3*cos(a),y+5*(1-2*f),split?'#77442e':scarlet,2.1);
     el(x,y,1.35,1.2,sun)
@@ -2966,16 +3307,20 @@ function drawCrater(f){
     if(f.max>2)path('M.26 0L.61 -.07 .56 .02Z','#e09550')
    },1,2.4*i)
   }
- },r,0,r*.62);
+ },r,0,r*impactDepth);
  c.restore()
 }
 function firePit(z,p,time){
  c.save();c.globalAlpha=clamp(z.time*2,0,1);
- el(p.x,p.y,z.r,z.r, mix(c.createRadialGradient(p.x,p.y,2,p.x,p.y,z.r),
-  ['#6a34276e','#dc713948','#e19a5519']),'#cc6d36b5',1);
+ at(p.x,p.y,()=>{
+  const ground=mix(c.createRadialGradient(0,0,2,0,0,z.r),
+   ['#6a342797','#d5622b80','#f79b464d','#d9672900']);
+  el(0,0,z.r,z.r,ground);
+  el(0,0,z.r*.89,z.r*.89,null,'#e57c3e99',1.25)
+ },1,0,impactDepth);
  for(let i=0;i<13;i++){
   const a=i*2.4,d=z.r*(.28+(i%4)*.18),pulse=time*9+i*15;
-  const x=p.x+cos(a)*d,y=p.y+sin(a)*d;
+  const x=p.x+cos(a)*d,y=p.y+sin(a)*d*impactDepth;
   fireTongue(x,y,.41+.16*sin(pulse),scarlet,honey,sin(pulse*.47)*.22);
   const u=(time*1.8+i*.35)%1;
   el(x+4*sin(5*u+i),y-6-u*18,.97*(1-u),1.9*(1-u),sun)
@@ -3171,7 +3516,7 @@ function forkBolt(x,y,X,Y,clock,w,col,branches=0){
 }
 function jumpArc(f,p,q,u){
  const chain=f.type==='tesla_chain',hop=f.size;
- const x=p.x,y=p.y-(hop?8:(inTrial||chain?1.18:1.12)*24-5);
+ const x=p.x,y=p.y-(hop?8:artScale(3,chain)*(chain?24:27)-5);
  const col=chain?'#3ba5dc':'#d29e49',t=f.max-f.life;
  const strength=chain?1+.09*hop:1-hop*.17;
  const r=(1-u)*strength;
@@ -3270,9 +3615,9 @@ function wildfire(z,p,time){
  }
  c.restore()
 }
-function flySeed(m,u){
+function flySeed(m,u,ally){
  const a=project(m),b=project(m.target),low=m.ground,bomb=m.b===3;
- const origin=a.y-(low?2:(inTrial||m.b?1.18:1.12)*(m.b===2?22:m.b===3?14:21)-5);
+ const origin=a.y-(low?2:artScale(4,m.b,ally)*(m.b===2?22:m.b===3?16:21)-5);
  const height=low?6:Math.min(24,Math.max(3,origin-9));
  const spot=k=>[a.x+(b.x-a.x)*k,origin+(b.y-5-origin)*k-4*height*k*(1-k)];
  const [x,y]=spot(u),[X,Y]=spot(u+.01);
@@ -3301,7 +3646,7 @@ function ember(x,y,t,k){
  },k)
 }
 function flameBreath(p,q,u,level){
- const x=p.x,y=p.y-5,X=q.x,Y=q.y-7;
+ const x=p.x,y=p.y+5-13*artScale(4,1),X=q.x,Y=q.y-7;
  const d=Math.hypot(X-x,Y-y),power=(.77+level*.12);
  const len=d*Math.min(1,.41+u*7),w=(5+level*1.6)*(1-.55*u);
  at(x,y,()=>{
@@ -3355,7 +3700,7 @@ function drawRelays(s){
  for(const m of s.relays){
   const u=m.age/m.duration;
   if(m.kind==='strike')callStorm(project(m),u,true);
-  else if(m.kind==='seed')flySeed(m,u);
+  else if(m.kind==='seed')flySeed(m,u,s.trial?.control);
   else if(m.kind==='fuse'){
    const p=project(m);
    el(p.x,p.y,13-10*u,6-4*u,'#de6e5546',sun,1.3);
@@ -3504,7 +3849,7 @@ function drawEffects(s){
   if(f.life>f.max||f.type==='crater')continue;
   const p=project(f),q=project({x:f.u,y:f.v}),u=1-f.life/f.max;
   const r=f.size,col=f.color,mode=f.type;
-  const x=p.x,y=p.y-f.sourceHeight,X=q.x,Y=q.y-7;
+  const x=p.x,y=p.y-emitterHeight(f,s),X=q.x,Y=q.y-7;
   const point=(v,arc=0)=>[x+(X-x)*v,y+(Y-y)*v-arc*sin(v*pi)];
   const [tx,ty]=point(u);
   const ray=(tint,w=2)=>{
@@ -3652,7 +3997,8 @@ function drawEffects(s){
     ray('#c63e4a',7*(1-u)+2);stroke(x,y,X,Y,'#e6c46f',2.6);star(X,Y,10,sun,u*3);break;
    case 'laser_resonance':
     for(const i of [-1,1]){
-     c.beginPath();c.moveTo(x+10*i,y);c.quadraticCurveTo(tx+10*i,ty,X,Y);finish(null,i>0?'#e3627b':'#ffe5ee',2)
+     const dx=10*i*artScale(8,2);
+     c.beginPath();c.moveTo(x+dx,y);c.quadraticCurveTo(tx+dx,ty,X,Y);finish(null,i>0?'#e3627b':'#ffe5ee',2)
     }
     break;
    case 'laser_refract':{
@@ -3664,13 +4010,14 @@ function drawEffects(s){
    }
    case 'attract':
     if(u<.61)for(const i of [-1,1]){
-     const d=(1-u)*i;
-     c.beginPath();c.moveTo(x+10*i,p.y-17);
+     const d=(1-u)*i,scale=artScale(9,f.sourceHeight);
+     const poleX=[8,12,13,10][f.sourceHeight]*scale,poleY=[30,20,28,19][f.sourceHeight]*scale-5;
+     c.beginPath();c.moveTo(x+poleX*i,p.y-poleY);
      c.bezierCurveTo(x+20*d,p.y-28,(x+X)/2+d*27,q.y-16,X,q.y-2);
      finish(null,i<0?'#ab5750aa':'#4a7e98ae',1.46);
      const k=1-u/.61;
-     const a=X+(x-X)*k+sin(k*pi)*d*10;
-     el(a,q.y+(p.y-q.y)*k-16*k-sin(k*pi)*7,1.6,1.6,white)
+     const a=X+(x+poleX*i-X)*k+sin(k*pi)*d*10;
+     el(a,q.y+(p.y-poleY-q.y)*k-sin(k*pi)*7,1.6,1.6,white)
     }
     break;
    case 'magnet_storm':
@@ -3772,7 +4119,7 @@ function draw(s){
     el(a.x,a.y+3,21,10,'#e6bb7060',cream,1.6);
     glow(a.x,a.y-10,32,'#ede09a9c');
    }
-   towerArt(t,a.x,a.y+5,t.branch?1.18:1.12,t.angle+(portrait?pi/2:0),s.elapsed);
+   towerArt(t,a.x,a.y+5,artScale(t.f,t.branch),t.angle+(portrait?pi/2:0),s.elapsed);
   }});
  }
  for(const e of s.mobs)objects.push({y:project(e).y,paint:()=>drawMob(e)});
@@ -4275,10 +4622,10 @@ function paintRange(s){
  drawZones(s);
  if((s.trial.control||s.trial.element)&&s.pads[1]){
   const a=s.pads[1].t;
-  towerArt(a,a.x,a.y+5,.96,a.angle,s.elapsed)
+  towerArt(a,a.x,a.y+5,artScale(a.f,a.branch,true),a.angle,s.elapsed)
  }else if(s.trial.battery&&s.pads[1]){
   const other=s.pads[1].t;
-  towerArt(other,other.x,other.y+5,other.f===1?1.27:1.04,other.angle,s.elapsed)
+  towerArt(other,other.x,other.y+5,artScale(other.f,other.branch,true),other.angle,s.elapsed)
  }else if(t.f===10){
   for(const a of s.pads)for(const q of links(s,a.t))if(q.x>a.x)bellLink(a.t,q);
   for(const p of s.pads.slice(1))towerArt(p.t,p.x,p.y+3,.92,0,s.elapsed);
@@ -4287,7 +4634,7 @@ function paintRange(s){
   stroke(t.x,t.y-17,link.x,link.y-10,stats(t).color,1.4);
   towerArt(link,link.x,link.y,.72,-2.36,s.elapsed)
  }
- towerArt(t,t.x,t.y+5,t.f===0?1.06:t.f===10?1.15:t.f===2||s.trial.element?1.18:1.27,t.angle,s.elapsed);
+ towerArt(t,t.x,t.y+5,artScale(t.f,t.branch),t.angle,s.elapsed);
  const actors=s.trial.control?s.mobs.slice().sort((a,b)=>a.y-b.y):s.mobs;
  for(const e of actors)drawMob(e);
  blastShade(s,228,112);drawEffects(s);cloudHealth(s);c.restore()
@@ -4658,6 +5005,7 @@ function layout(){
  const factor=Math.min(3.75,Math.max(1.7,devicePixelRatio*width/viewW));
  board.width=round(viewW*factor);board.height=round(viewH*factor);
  g.setTransform(board.width/viewW,0,0,board.height/viewH,0,0);g.lineCap=g.lineJoin='round';
+ fixtures.clear();
  bg=landscape(game.map,portrait,factor);
  rebuildSlots();hud();
  if(slot>=0)openSlot(slot);
