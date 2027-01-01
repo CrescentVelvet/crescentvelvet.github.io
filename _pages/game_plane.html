@@ -76,7 +76,18 @@ title: "飞机大战小游戏"
         .mission { gap: 12px; color: var(--muted); font-size: 13px; }
         .mission b { font: 500 15px var(--mono); color: var(--white); }
         #bossBar { height: 100%; background: var(--warn); }
-        #bossText { font: bold 14px var(--mono); color: var(--warn); }
+        #bossText { font-size: 13px; font-weight: 500; color: var(--warn); white-space: nowrap; }
+        #formationName { color: var(--signal); font-size: 12px; }
+        .score-line { display: flex; justify-content: space-between; }
+        #sector { font: 12px var(--mono); letter-spacing: .06em; color: var(--sky); }
+        #bossTrack { position: relative; }
+        #bossTrack::after {
+            content: ""; position: absolute; inset: 0;
+            background: repeating-linear-gradient(to right,transparent 0 calc(25% - 1px),var(--base) calc(25% - 1px) 25%);
+        }
+        .flight-guide { border-left: 2px solid var(--signal); padding-left: 12px; margin: 0 0 20px; }
+        .flight-guide b { color: var(--signal); font-weight: 500; }
+        .flight-guide p { color: var(--muted); font-size: 13px; margin: 4px 0 0; }
         #field {
             position: relative; aspect-ratio: 2/3; min-width: 0; width: 100%; align-self: center;
             background: var(--base);
@@ -122,6 +133,8 @@ title: "飞机大战小游戏"
             .status { display: grid; grid-template-columns: 1fr auto; gap: 10px 4px; }
             .level { grid-area: 2/1/3/3; }
             .mission { gap: 5px; flex-wrap: wrap; }
+            #formationName { display: none; }
+            #bossTrack { flex-basis: 100%; }
             .help { align-self: start; height: auto; flex-wrap: wrap; justify-content: start; }
             @media (max-width: 530px), (max-height: 320px) {
                 .brand { font-size: 16px; }
@@ -409,7 +422,7 @@ title: "飞机大战小游戏"
             .level { grid-column: 1/3; grid-row: 2; }
             #lives { gap: 5px; }
             .heart { width: 17px; height: 11px; }
-            .mission { font-size: 14px; color: var(--muted); flex-wrap: wrap; }
+            .mission { font-size: 13px; gap: 5px; }
             .mission b { font-size: 17px; }
             .head .actions { order: 2; gap: 10px; }
             .head .actions button { flex: 1; }
@@ -442,7 +455,7 @@ title: "飞机大战小游戏"
                             <path stroke="var(--signal)" stroke-width="2" d="M20 31V40"/>
                         </svg>飞机大战
                     </h1>
-                    <div class="desk-score">本局得分<b id="flightScore">000000</b></div>
+                    <div class="desk-score"><div class="score-line">本局得分<span id="sector"></span></div><b id="flightScore">000000</b></div>
                     <div class="actions">
                         <button id="codexBtn" title="图鉴 (G)">
                             <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
@@ -466,9 +479,10 @@ title: "飞机大战小游戏"
                 </div>
                 <div class="mission">
                     <span>击杀 <b id="kills">0</b></span>
+                    <span id="formationName"></span>
                     <span id="nextBoss">距首领 <b id="remaining">25</b> 架</span>
-                    <span id="bossText" hidden>BOSS</span>
-                    <div id="bossTrack" hidden><div id="bossBar"></div></div>
+                    <span id="bossText" hidden>双翼母舰</span>
+                    <div id="bossTrack" role="progressbar" aria-label="双翼母舰生命" hidden><div id="bossBar"></div></div>
                 </div>
             </header>
             <div id="field"><canvas id="gameCanvas" width="400" height="600" aria-label="飞机大战，方向键或拖动移动，自动开火"></canvas></div>
@@ -580,7 +594,7 @@ title: "飞机大战小游戏"
          * 核心原则:
          *   1. 单文件零依赖 — 纯原生 Canvas 2D，无引擎无框架
          *   2. 战斗固定每秒 60 步，渲染、战斗和视口尺寸分离
-         *   3. 难度平滑递增 — 敌机等级/速度/生成间隔随时间演化，无突变
+         *   3. 按击杀推进编队和母舰战。战斗步驱动航线、预告与窗口。
          *   4. 按机身局部坐标绘制装甲和武器，试射与实战共用弹道和外观
          *
          * 玩家操作:
@@ -611,11 +625,9 @@ title: "飞机大战小游戏"
          * │   冷却: 各武器独立 cooldown, ×fireRateMul(被动 fire_rate) │
          * │   强化态: 同时发射中+左斜+右斜三发 (dx=-2/0/+2)         │
          * ├─────────────────────────────────────────────────────────┤
-         * │ enemies[] — 下落敌机                                   │
-         * │   width/height = 30 + (level-1)*10 (等级越高越大)       │
-         * │   speed/originalSpeed — 被击中减速后线性恢复(1秒)       │
-         * │   vx — 随机水平速度(-1~1)，碰墙反弹，敌机间弹性碰撞    │
-         * │   level — 每击中一次 -1，归零时销毁并 +100分/+1击杀     │
+         * │ enemies[] — 固定机体尺寸，level 表示剩余生命。
+         * │ 普通机的 drift 指定整段横移量，冰霜、击退、牵引按实际位置结算。
+         * │ bossRef — 母舰的阶段、当前步和锁定航道。离场回航仍属于同一战。
          * ├─────────────────────────────────────────────────────────┤
          * │ 道具 ×2 (均为 20×20 方块，下落速度 2)                  │
          * │   healthPowerUps[]   绿色十字    生命+1 (上限5)        │
@@ -631,22 +643,16 @@ title: "飞机大战小游戏"
          * 四、难度曲线
          * ============================================================
          *
-         *   敌机等级: min(100, 1 + floor(gameTime/10))  — 每10秒+1级
-         *   敌机速度: max(minSpeed, maxSpeed - (level-1)*0.18 - gameTime*0.01)
-         *             范围 [minEnemySpeed=1.2, maxEnemySpeed=4.5]
-         *   生成间隔: enemyInterval *= 0.995, 下限 350ms
-         *             初始 1000ms，每生成一只递减
-         *   道具周期: 生命每23只 / 无敌每17只敌机
-         *
-         *   注: handleEnemyDamage 中敌机受伤后 speed 重算依赖 level，
-         *       level 越高体积越大但下落越慢，给玩家击杀窗口。
+         *   0–5 杀侦察，6–15 杀两翼，16–24 杀护航，每 25 杀迎战双翼母舰。
+         *   每轮提高机体生命，队列间隔按轮次缩短。每 23 架补血，每 17 架护盾。
+         *   母舰在第一次俯冲时解除护盾，回场核心开放 120 步。
          *
          * ============================================================
          * 五、轨道战场
          * ============================================================
          *
          *   drawBackdrop 按战斗时间绘制近景或扫描线，切换模式不推进战斗。
-         *   fighter 根据实际装配绘制挂架和炮口，raider 以出生等级决定机型。
+         *   fighter 根据实际装配绘制挂架和炮口，raider 按编队职责决定机型。
          *   projectile、drawLaser、drawHole 在独立靶场和战斗中共用。
          *
          * ============================================================
@@ -654,7 +660,7 @@ title: "飞机大战小游戏"
          * ============================================================
          *
          *   子弹 → 拾取回血/无敌 → 撞机，接触同一敌机只结算一次。
-         *   撞机时敌机减 1 级，未受保护的玩家扣 2 HP 并获得 2 秒保护。
+         *   普通机撞击减 1 点生命。母舰仅俯冲时撞人。无保护的玩家扣 2 HP 并获得 2 秒保护。
          *   handleEnemyDamage 处理击退、计分和经验。1 心 = 2 HP。
          *
          * ============================================================
@@ -674,11 +680,11 @@ title: "飞机大战小游戏"
          * 九、修改指引（常见改动锚点）
          * ============================================================
          *
-         *   调难度     → 顶部 enemyInterval / Decay / minMaxSpeed / 等级公式
+         *   调难度     → planFormation / createEnemy / carrierTicks
          *   调道具     → healthPowerUpsTimeInterval 等三个 interval
          *               / 各 duration 常量 / 道具 speed
          *   调玩家     → player.speed / HURT_TICKS / fireRateMul(射速)
-         *   调敌机     → createEnemy 等级公式 / handleEnemyDamage 速度重算
+         *   调敌机     → launchMember / moveCarrier / handleEnemyDamage
          *   换皮肤     → fighter / raider / cannonIcon / ARSENAL
          *   加新道具   → 仿 healthPowerUps 三件套(create/update/draw/collision)
          *   加新敌人种 → enemies[] 增加 type 字段, drawEnemy 分支渲染
@@ -812,7 +818,7 @@ title: "飞机大战小游戏"
         let awaitingUpgrade = false; // 升级选择期间暂停游戏逻辑
         let currentChoices = [];   // 当前浮窗展示的 3 张卡
         let codexOpen = false;     // 图鉴打开期间暂停游戏逻辑
-        // 小 Boss: 每 N 次击杀生成一只, 高等级厚血量, 击杀给大量经验
+        // 每轮击杀门槛包含上一艘母舰。开局与重开的第一艘均在第 25 杀。
         let bossRef = null;            // 当前 Boss 引用 (null=无)
         let nextBossAt = 25;           // 下次 Boss 出现的击杀数
         const bossEveryKills = 25;     // Boss 间隔(击杀数)
@@ -1192,7 +1198,7 @@ title: "飞机大战小游戏"
                     const cx = e.x + e.width / 2, cy = e.y + e.height / 2;
                     const dx = v.x - cx, dy = v.y - cy;
                     const d = Math.hypot(dx, dy) || 1;
-                    if (d < v.radius) {
+                    if (!e.isBoss && d < v.radius) {
                         const force = v.strength * (1 - d / v.radius);
                         e.x += (dx / d) * force;
                         e.y += (dy / d) * force;
@@ -1224,10 +1230,12 @@ title: "飞机大战小游戏"
 
         // 再次命中延长状态时间，保留已经累积的毒伤时间。
         function applyPoison(enemy, level) {
+            if (enemy.isBoss && carrierShield(enemy)) return;
             if (!enemy.statuses) enemy.statuses = {};
             enemy.statuses.poison = { time: 2 + level, tick: enemy.statuses.poison?.tick ?? 0.5 }; // 3/4/5s, 每 0.5s 掉 1
         }
         function applyFrost(enemy, level) {
+            if (enemy.isBoss) return;
             if (!enemy.statuses) enemy.statuses = {};
             enemy.statuses.frost = { time: 1.5 + 0.5 * level, slow: 0.6 - 0.1 * level }; // 2/2.5/3s, 0.5/0.4/0.3
         }
@@ -1601,6 +1609,7 @@ title: "飞机大战小游戏"
             weaponLastFire = {};
             weaponMods = {};
             vortices = [];
+            formation = null;
             bossRef = null;
             nextBossAt = bossEveryKills;
             document.getElementById('upgradePanel').replaceChildren();
@@ -1623,6 +1632,10 @@ title: "飞机大战小游戏"
                     (id==='heavy' ? '改装试射' : w.advanced)+'</small></button>';
             }
             html += '</div>';
+            html += '<div class="flight-guide"><b>穿越星带 · 双翼母舰</b>' +
+                '<p>先截击侦察编队，留意后排向内切入的尖翼机。重装机由两架僚机护航，宽翼能扛住更多火力。</p>' +
+                '<p>每 25 杀迎战母舰。首次俯冲前护盾挡住伤害。虚线出现后横移出航道，等母舰掠过就切回原位。回航结束后，核心开放 2 秒，伤害翻倍。</p>' +
+                '<p>母舰仅在俯冲时撞击，免疫击退、减速和牵引。回航时有护盾，其他时间可持续攻击。</p></div>';
             // ── 武器 ──
             const weapons = UPGRADE_REGISTRY.filter(u => u.type === 'weapon');
             html += '<div class="codex-section"><h3>武器 (' + weapons.length + ')</h3>';
@@ -1712,21 +1725,8 @@ title: "飞机大战小游戏"
         let invinciblePowerUps = []; // 蓝色方块数组（无敌奖励）
         let healthPowerUpsTimeInterval = 23; // 每23个敌人生成一个绿色方块
         let invinciblePowerUpsTimeInterval = 17; // 每17个敌人生成一个蓝色方块
-        let enemyMaxLevel = 100; // 最大敌机等级
-        let lastEnemyTime = -Infinity; // 上次生成敌机的战斗步
-        let enemyInterval = 1000; // 初始敌机生成间隔（毫秒）
-        // 难度动态调整参数
-        let minEnemyInterval = 350; // 最快生成间隔
-        let enemyIntervalDecay = 0.995; // 每生成一架递减
-        let minEnemySpeed = 1.2; // 敌机最小速度
-        let maxEnemySpeed = 4.5; // 敌机最大速度
-        // 敌机体型: 亚线性增长 + 封顶, 防止后期铺满屏幕
-        // size = min(75, 30 + 8 * sqrt(level-1))  调 8=增长快慢, 75=封顶
-        const maxEnemySize = 75;
-        const enemySizeGrowth = 8;
-        function enemySizeForLevel(level) {
-            return Math.min(maxEnemySize, 30 + enemySizeGrowth * Math.sqrt(Math.max(0, level - 1)));
-        }
+        let lastEnemyTime = -Infinity; // 上一批编队开始的战斗步
+        let enemyInterval = 1000; // 编队间隔，毫秒
 
         // 子弹数组
         let bullets = [];
@@ -1734,7 +1734,6 @@ title: "飞机大战小游戏"
 
         // 敌机数组
         let enemies = [];
-        const enemySpeed = 3;
 
         // 远景只生成一次，缓慢漂移的近景按战斗时间定位。关卡、粒子和试射互不消耗随机数。
         function halo(g, x, y, radius, color) {
@@ -1939,28 +1938,26 @@ title: "飞机大战小游戏"
         }
 
         function radarContact(g,e,tick,tint) {
-            const boss=e.isBoss;
             const size=e.width;
-            const form=Math.min(2,Math.floor(((e.spawnLevel||1)-1)/2));
-            const signal=tint || (boss ? inks.radar.boss : inks.radar.enemy);
+            const form=airframe(e);
+            const signal=tint || inks.radar.enemy;
             const x=e.x+size/2,y=e.y+e.height/2;
             g.save();g.translate(x,y);
             g.save();g.scale(size/40,e.height/40);
-            const hull=boss?'M0 19L-16 8L-16 -8L-9 -15H9L16 -8V8Z':
-                ['M0 19L-18 -9L0 -16L18 -9Z','M0 19L-17 0L0 -18L17 0Z','M-16 -14H16V6L0 18L-16 6Z'][form];
+            const hull=[
+                'M0 19L-18 -9L0 -16L18 -9Z',
+                'M0 19L-17 0L0 -18L17 0Z',
+                'M-16 -14H16V6L0 18L-16 6Z',
+                'M0 19L-18 -16L0 -9L18 -16Z'
+            ][form];
             halo(g,0,0,25,'#eed0a322');
-            paint(g,'#19251a',hull,signal,boss?1.1:2);
-            if (boss || form===2) {
+            paint(g,'#19251a',hull,signal,2);
+            if (form===2) {
                 g.strokeStyle=signal;g.lineWidth=1;
                 g.beginPath();g.moveTo(-20,-8);g.lineTo(-20,10);g.lineTo(-9,18);
                 g.moveTo(20,-8);g.lineTo(20,10);g.lineTo(9,18);g.stroke();
             }
             g.fillStyle=signal;g.fillRect(-1,9,2,7);
-            if (boss) {
-                // 首领缩小后仍可通过顶部双杠与重装机区分。
-                g.fillRect(-6,-12,12,1.4);
-                g.fillRect(-4,-9,8,1.4);
-            }
             if (tint) g.fillRect(-3,-3,6,6);
             g.restore();
             if(!tint) {
@@ -1974,57 +1971,135 @@ title: "飞机大战小游戏"
             g.restore();
         }
 
-        // 生成小 Boss (高等级, 大体型, 慢速, 击杀给大量经验)
-        function spawnBoss() {
-            const level = Math.min(enemyMaxLevel, 1 + Math.floor(gameTime / 10) + 5);
-            const size = Math.min(110, 50 + 10 * Math.sqrt(level));
-            const speed = Math.max(minEnemySpeed, maxEnemySpeed - (level - 1) * 0.18 - gameTime * 0.01) * 0.55;
-            const boss = {
-                x: Math.random() * (WORLD_WIDTH - size),
-                y: -size,
-                width: size, height: size,
-                level, spawnLevel: level, bossMaxLevel: level,
-                speed, originalSpeed: speed,
-                vx: (Math.random() - 0.5) * 1.2,
-                hitTime: 0,
-                isBoss: true
-            };
-            enemies.push(boss);
-            bossRef = boss;
+        // 每 25 杀为一轮，最后一批只补齐缺额。逃出屏幕的敌机不占名额。
+        const formationNames = { scout:'侦察编队', wings:'两翼夹击', convoy:'重装护航' };
+        let formation = null;
+        function formationKind() {
+            const progress = kills % bossEveryKills;
+            return progress < 6 ? 'scout' : progress < 16 ? 'wings' : 'convoy';
         }
 
-        // 创建敌机
-        function createEnemy() {
-            // 每隔一段时间或达到一定条件生成敌机
-            if ((battleTick - lastEnemyTime) * 1000 > enemyInterval * STEP_HZ) {
-                lastEnemyTime = battleTick;
-                
-                // 根据游戏时间动态调整敌机等级，最大等级enemyMaxLevel是100级，每10秒增加1级，基础等级为1
-                const level = Math.min(enemyMaxLevel, 1 + Math.floor(gameTime / 10)); 
+        function planFormation(kind, count) {
+            const sector = nextBossAt / bossEveryKills;
+            const extra = Math.min(9, sector - 1);
+            const center = 200 + (enemyCounter === 0 ? 0 : Math.round(Math.random() * 100) - 50);
+            const sign = Math.random() < .5 ? 1 : -1;
+            const members = [];
+            // 同一编队共用航线参数。尚未到达入场时刻的成员不参与瞄准、碰撞或掉落。
+            function add(delay, role, x, toX, hp, speed) {
+                if (members.length >= count) return;
+                members.push({ delay, role, x, toX, level:hp + extra, speed:speed + extra * .09 });
+            }
+            if (kind === 'scout') {
+                add(0, 'scout', center, center, 1, 3.35);
+                for (const side of [sign, -sign]) {
+                    add(side === sign ? 11 : 17, 'scout', center + side * 60, center + side * 32, 1, 3.35);
+                }
+            } else if (kind === 'wings') {
+                // 前排向两侧拉开，后排由外向内切线。两边镜像，交汇点随批次略偏移。
+                const mid = 200 + (center - 200) * .45;
+                for (const side of [sign, -sign]) add(0, 'dart', mid + side * 78, mid + side * 146, 1, 4.1);
+                for (const side of [sign, -sign]) add(26, 'dart', mid + side * 148, mid + side * 23, 2, 3.55);
+            } else {
+                add(0, 'armor', center, center, 4, 2.25);
+                for (const side of [sign, -sign]) add(20, 'escort', center + side * 82, center + side * 51, 2, 3.05);
+            }
+            return { kind, members, start:battleTick };
+        }
 
-                // 根据等级设置敌机属性
-                const enemyWidth = enemySizeForLevel(level); // 等级越高体积越大(亚线性+封顶)
-                const enemyHeight = enemySizeForLevel(level);
-                // 敌机速度随时间递增，难度平滑提升
-                let baseSpeed = Math.max(minEnemySpeed, maxEnemySpeed - (level - 1) * 0.18 - gameTime * 0.01);
-                baseSpeed = Math.max(minEnemySpeed, Math.min(maxEnemySpeed, baseSpeed));
-                const enemySpeed = baseSpeed;
-                
-                enemies.push({
-                    x: Math.random() * (WORLD_WIDTH - enemyWidth),
-                    y: -enemyHeight,
-                    width: enemyWidth,
-                    height: enemyHeight,
-                    level: level, // 敌机等级
-                    spawnLevel: level, // 生成时等级(用于计算经验)
-                    speed: enemySpeed, // 敌机速度
-                    originalSpeed: enemySpeed, // 记录原始速度
-                    vx: (Math.random() - 0.5) * 2, // 随机左右速度，范围在 -1 到 1 之间
-                    hitTime: 0 // 记录被击中的时间
-                });
-                enemyCounter++; // 每创建一个敌人就计数
-                // 难度递增：每生成一个敌人，生成间隔略微减少
-                enemyInterval = Math.max(minEnemyInterval, enemyInterval * enemyIntervalDecay);
+        function launchMember(member) {
+            const {role, x, toX, level, speed} = member;
+            const width = role === 'armor' ? 62 : role === 'dart' ? 28 : 32;
+            const height = role === 'armor' ? 45 : role === 'dart' ? 36 : 32;
+            enemies.push({
+                role, x:x-width/2, y:-height, width, height, drift:toX-x,
+                level, spawnLevel:level, speed, originalSpeed:speed, vx:0, hitTime:0
+            });
+            enemyCounter++;
+            // 同步入场时逐架过计数点。即使计数停在整倍数，捡走后也不会重复生成。
+            createHealthPowerUp();
+            createInvinciblePowerUp();
+        }
+
+        function createEnemy() {
+            if (bossAlive() || kills >= nextBossAt) return;
+            if (!formation?.members.length) {
+                if ((battleTick - lastEnemyTime) * 1000 <= enemyInterval * STEP_HZ) return;
+                const available = nextBossAt - kills - enemies.filter(e => !e.dead).length;
+                if (available <= 0) return;
+                formation = planFormation(formationKind(), available);
+                lastEnemyTime = battleTick;
+                const cadence = { scout:1550, wings:1900, convoy:2050 };
+                enemyInterval = Math.max(1300, cadence[formation.kind] - (nextBossAt / bossEveryKills - 1) * 70);
+            }
+            const {start, members} = formation;
+            while (members.length && battleTick - start >= members[0].delay) launchMember(members.shift());
+        }
+
+        function easeRoute(t) {
+            t = Math.max(0, Math.min(1, t));
+            return t*t*(3 - 2*t);
+        }
+
+        // 以战斗步计时。母舰首轮蓄力有护盾，第一次俯冲即破盾，回场后有两秒双倍伤害。
+        const carrierTicks = { approach:72, lock:48, dive:36, return:45, core:120, track:72 };
+        const carrierLabels = {
+            approach:'护盾', lock:'锁定', dive:'俯冲', return:'回航', core:'核心 ×2', track:'追踪'
+        };
+        const carrierY = 58;
+        function spawnBoss() {
+            const width = 108, height = 68;
+            const round = nextBossAt / bossEveryKills;
+            const level = Math.min(240, 40 + (round - 1) * 24);
+            bossRef = {
+                x:(WORLD_WIDTH - width)/2, y:-height, width, height, isBoss:true,
+                level, spawnLevel:level, bossMaxLevel:level, round,
+                phase:'approach', phaseTick:0, dives:0, laneX:null
+            };
+            formation = null;
+            enemies.push(bossRef);
+            nextBossAt += bossEveryKills;
+        }
+
+        function carrierShield(boss) {
+            return boss.dives === 0 || boss.phase === 'return';
+        }
+
+        function moveCarrier(boss) {
+            const {phase, height, width} = boss;
+            const t = ++boss.phaseTick / carrierTicks[phase];
+            if (phase === 'approach' || phase === 'track') {
+                const target = Math.max(0, Math.min(WORLD_WIDTH - width, player.x + (player.width - width)/2));
+                boss.x += Math.max(-4.5, Math.min(4.5, target - boss.x));
+                if (phase === 'approach') boss.y = -height + (carrierY + height) * easeRoute(t * 1.4);
+            } else if (phase === 'dive') {
+                boss.y = carrierY + (WORLD_HEIGHT - carrierY) * t;
+            } else if (phase === 'return') {
+                boss.y = -height + (carrierY + height) * easeRoute(t);
+            }
+            if (t < 1) return;
+            boss.phaseTick = 0;
+            switch (phase) {
+                case 'approach':
+                case 'track':
+                    boss.laneX = boss.x;
+                    boss.phase = 'lock';
+                    break;
+                case 'lock':
+                    boss.dives++;
+                    boss.phase = 'dive';
+                    break;
+                case 'dive':
+                    boss.y = -height;
+                    boss.phase = 'return';
+                    break;
+                case 'return':
+                    boss.phase = 'core';
+                    break;
+                case 'core':
+                    boss.laneX = null;
+                    boss.phase = 'track';
+                    break;
             }
         }
 
@@ -2068,10 +2143,14 @@ title: "飞机大战小游戏"
                 }
                 if (enemy.dead) return false; // 毒杀后不再移动
 
-                enemy.y += enemy.speed * speedMul * deltaTime * 60; // 垂直移动(受减速)
-                enemy.x += enemy.vx * speedMul * deltaTime * 60; // 水平移动(受减速)
-
-                // 左右墙壁反弹
+                if (enemy.isBoss) return true;
+                const prev = enemy.y;
+                enemy.y += enemy.speed * speedMul * deltaTime * 60;
+                enemy.x += enemy.vx * speedMul * deltaTime * 60;
+                // 只叠加这一步的横移量，保留击退和黑洞造成的位移。
+                if (enemy.drift) {
+                    enemy.x += enemy.drift * (easeRoute(enemy.y/380) - easeRoute(prev/380));
+                }
                 if (enemy.x <= 0 || enemy.x + enemy.width >= WORLD_WIDTH) {
                     enemy.vx *= -1; // 反转水平方向
                 }
@@ -2089,6 +2168,7 @@ title: "飞机大战小游戏"
                 for (let j = i + 1; j < enemies.length; j++) {
                     const enemy1 = enemies[i];
                     const enemy2 = enemies[j];
+                    if (enemy1.isBoss || enemy2.isBoss) continue;
                     
                     // 检测碰撞
                     if (enemy1.x < enemy2.x + enemy2.width &&
@@ -2130,71 +2210,39 @@ title: "飞机大战小游戏"
 
         }
 
-        // 碰撞检测
-        // 处理敌机被击中 (子弹/玩家撞击/DoT/激光/爆炸/噬星共用) — 顶层函数, 各处均可调用
-        function handleEnemyDamage(enemy, bullet) { // bullet 可选: 子弹/激光/DoT/爆炸溅射等
-                // 降低敌机等级 (按子弹伤害; 玩家撞击为 1)
-                let dmg = (bullet && bullet.damage) ? bullet.damage : 1;
-                if (bullet && bullet.crit && Math.random() < 0.15 * bullet.crit) dmg *= 2; // 暴击双倍
-                enemy.level -= dmg;
-                
-                // 更新敌机体积和速度
-                enemy.width = enemySizeForLevel(enemy.level);
-                enemy.height = enemySizeForLevel(enemy.level);
-
-                // enemy.speed = Math.max(-0.5, 4 - (enemy.level - 1)); // 速度上限为4，下限为-0.5，避免被子弹撞得下不来
-                // 确保速度始终为正，并设置最小下落速度，避免向上飞出屏幕
-                const baseSpeed = 4;
-                const speedReductionPerLevel = 0.2; // 每级降低的速度
-                const minFallSpeed = 0.5; // 最小下落速度
-                const newOriginalSpeed = Math.max(minFallSpeed, baseSpeed - (enemy.level - 1) * speedReductionPerLevel);
-                enemy.originalSpeed = newOriginalSpeed;
-
-                // 如果敌机碰到顶部并且向上移动，则反弹
-                if (enemy.y < 0 && enemy.speed < 0) { // 检查是否在顶部且向上移动
-                    enemy.speed = Math.abs(enemy.speed) * 0.5; // 反弹并减速
-                }
-
-                // 子弹击中敌机时，给敌机一个短暂的向上阻碍 (激光 noImpulse 跳过, 避免光束把敌机顶在空中)
-                if (bullet && !bullet.noImpulse) {
-                    const impulseStrength = 3; // 减小冲量强度
-                    enemy.speed = -impulseStrength; // 短暂向上
-                    enemy.hitTime = battleTick; // 记录被击中时间
-
-                    // 稍微影响水平速度
-                    if (typeof bullet.vx !== 'undefined') {
-                        enemy.vx += bullet.vx * 0.05;
-                    }
-                }
-
-                const impact = enemy.isBoss ? 'boss' : 'enemy';
+        // 母舰的机翼和核心共用固定碰撞框。位移效果只改变普通机的航线。
+        function handleEnemyDamage(enemy, bullet) {
+            if (enemy.dead || (enemy.isBoss && carrierShield(enemy))) return;
+            let dmg = bullet?.damage || 1;
+            if (bullet?.crit && Math.random() < .15 * bullet.crit) dmg *= 2;
+            if (enemy.isBoss && enemy.phase === 'core') dmg *= 2;
+            enemy.level = Math.max(0, enemy.level - dmg);
+            if (!enemy.isBoss && bullet && !bullet.noImpulse) {
+                enemy.speed = enemy.role === 'armor' ? -.6 : -2;
+                enemy.hitTime = battleTick;
+                enemy.vx += (bullet.vx || 0) * .05;
+            }
+            const impact = enemy.isBoss ? 'boss' : 'enemy';
+            const x = enemy.x + enemy.width/2, y = enemy.y + enemy.height/2;
+            // 激光快于散射，限制母舰中心的火花密度，保持弱点清晰。
+            if (!enemy.isBoss || enemy.flash == null || battleTick - enemy.flash >= 6) {
                 enemy.flash = battleTick;
-                // 创建小爆炸效果
-                createExplosion(
-                    enemy.x + enemy.width / 2,
-                    enemy.y + enemy.height / 2,
-                    enemy.width,
-                    impact
-                );
-                
-                // 如果敌机等级降为0，则移除敌机并增加分数
-                if (enemy.level <= 0) {
-                    // 创建大爆炸效果
-                    createExplosion(
-                        enemy.x + enemy.width / 2,
-                        enemy.y + enemy.height / 2,
-                        enemy.width * 2,
-                        impact
-                    );
-                    
-                    // 移除被击中的敌机
-                    enemy.dead = true; // 标记死亡, 统一在 checkCollisions 末尾过滤(避免 splice 扰乱循环)
-
-                    // 不管是不是子弹击中，都增加分数和击杀数
-                    score += 100;
-                    kills++;
-                    gainXP(enemy.isBoss ? (50 + enemy.spawnLevel * 10) : (5 + (enemy.spawnLevel || 1) * 3)); // Boss 给大量经验
-                }
+                createExplosion(x, y, enemy.isBoss ? 24 : enemy.width, impact);
+            }
+            if (enemy.level > 0) return;
+            enemy.dead = true;
+            createExplosion(x, y, enemy.width * 2, impact);
+            score += 100;
+            kills++;
+            if (enemy.isBoss) {
+                lastEnemyTime = battleTick;
+                enemyInterval = 1000;
+                bossRef = null;
+                // 单挑时没有普通编队提供经验。按轮次补偿，最多计五轮。
+                gainXP(110 * Math.min(5, enemy.round));
+            } else {
+                gainXP(5 + (enemy.spawnLevel || 1) * 3);
+            }
         }
 
         function resolveShots(arena) {
@@ -2296,12 +2344,16 @@ title: "飞机大战小游戏"
             // 从分离变为接触时才结算。护盾和受伤保护只影响玩家，不阻止撞击敌机。
             for (const enemy of enemies) {
                 if (enemy.dead) continue;
+                if (enemy.isBoss && enemy.phase !== 'dive') {
+                    enemy.touchingPlayer = false;
+                    continue;
+                }
                 const touching = player.x < enemy.x + enemy.width && player.x + player.width > enemy.x &&
                                  player.y < enemy.y + enemy.height && player.y + player.height > enemy.y;
                 const entered = touching && !enemy.touchingPlayer;
                 enemy.touchingPlayer = touching;
                 if (!entered) continue;
-                handleEnemyDamage(enemy);
+                if (!enemy.isBoss) handleEnemyDamage(enemy);
                 if (!player.invincible) {
                     lives = Math.max(0, lives - 2);
                     player.hurtUntil = battleTick + HURT_TICKS;
@@ -2571,7 +2623,7 @@ title: "飞机大战小游戏"
                         const ex = e.x + e.width / 2, ey = e.y + e.height / 2;
                         const dx = cx - ex, dy = cy - ey;
                         const d = Math.hypot(dx, dy) || 1;
-                        if (d < bullet.pullRadius) {
+                        if (!e.isBoss && d < bullet.pullRadius) {
                             const force = bullet.pullForce * (1 - d / bullet.pullRadius);
                             e.x += (dx / d) * force;
                             e.y += (dy / d) * force;
@@ -2718,11 +2770,168 @@ title: "飞机大战小游戏"
             g.restore();
         }
 
+        function inDiveLane(boss) {
+            return player.x < boss.laneX + boss.width && player.x + player.width > boss.laneX;
+        }
+
+        // 航道左右边界与俯冲碰撞框共用 laneX / width。预警只给方向，不会伤人。
+        function drawLane(g, boss) {
+            const {phase, phaseTick, laneX, width} = boss;
+            if (phase !== 'lock' && phase !== 'dive') return;
+            const warning = phase === 'lock';
+            const ink = inks[displayMode].boss;
+            const t = phaseTick / carrierTicks[phase];
+            const top = boss.y + boss.height/2;
+            g.save();
+            g.translate(laneX,0);
+            g.fillStyle = ink;
+            g.globalAlpha = warning ? .06+.08*t : .09;
+            g.fillRect(0,top,width,WORLD_HEIGHT-top);
+            g.globalAlpha = .9;
+            g.lineWidth = 1.25;
+            g.strokeStyle = ink;
+            if (warning) g.setLineDash([9,6]);
+            g.beginPath();
+            for (const x of [0,width]) {
+                g.moveTo(x,top);
+                g.lineTo(x,WORLD_HEIGHT);
+            }
+            g.stroke();
+            g.setLineDash([]);
+            const offset = (phaseTick * (warning ? 1.4 : 4)) % 74;
+            for (let y=top+43+offset; y<600; y+=74) {
+                g.globalAlpha = warning ? .43+.39*t : .5;
+                g.beginPath();
+                g.moveTo(width/2-9,y); g.lineTo(width/2,y+5); g.lineTo(width/2+9,y);
+                g.stroke();
+                g.fillRect(0,y,5,1.3);
+                g.fillRect(width-5,y,5,1.3);
+            }
+            g.globalAlpha = 1;
+            if (warning && inDiveLane(boss)) {
+                // 靠边的航道只指向有空间移出的方向。
+                for (const dir of [-1,1]) {
+                    const free = dir < 0 ? laneX : WORLD_WIDTH - laneX - width;
+                    if (free < player.width + 4) continue;
+                    g.save();
+                    g.translate(dir < 0 ? 0 : width,Math.min(564,Math.max(212,player.y+20)));
+                    g.scale(dir,1);
+                    g.translate(13 + t*8,0);
+                    paint(g,ink,'M0 -8L9 0L0 8V4L5 0L0 -4ZM9 -8L18 0L9 8V4L14 0L9 -4Z');
+                    g.restore();
+                }
+            }
+            g.restore();
+        }
+
+        function drawCarrier(g,b,tick) {
+            const radar = displayMode === 'radar';
+            const c = inks[displayMode];
+            const locked = b.phase === 'lock', open = b.phase === 'core';
+            const signal = open ? c.main : c.boss;
+            const shield = carrierShield(b);
+            const damaged = b.level <= b.bossMaxLevel / 2;
+            const x = b.x+b.width/2, y = b.y+b.height/2;
+            g.save();
+            g.translate(x,y);
+            const pulse = .5+.5*Math.sin(tick*.28);
+            for (const side of [-1,1]) {
+                g.save();
+                g.scale(side,1);
+                const lit = side < 0;
+                if (b.phase === 'dive') {
+                    const wake = g.createLinearGradient(0,-18,0,-108);
+                    wake.addColorStop(0,signal+'99'); wake.addColorStop(1,signal+'00');
+                    g.fillStyle=wake;
+                    g.fillRect(24,-108,8,90);g.fillRect(45,-77,2,63);
+                }
+                // 外翼、内翼和引擎各有独立的切面，破损后露出底层结构。
+                const wing = 'M0 -17L14 -19L22 -31L31 -31L38 -18L49 -22L54 -13L53 9L46 17L39 8L33 23L24 28L15 14L0 23Z';
+                if (radar) {
+                    paint(g,'#11261c',wing,signal,2.4);
+                    paint(g,'#233728','M23 -19L29 -23L36 -10L31 16L26 19L21 5Z',signal,1.6);
+                    paint(g,signal,'M42 -13L48 -16V5L42 0Z');
+                    g.fillStyle=signal;
+                    g.fillRect(8,-25,7,1.5);g.fillRect(8,-29,7,1.5);
+                } else {
+                    paint(g,'#38383a',wing,'#0b1014',2.4);
+                    paint(g,lit?'#a29f96':'#726f6d','M7 -13L21 -22L41 -10L45 4L29 19L8 9Z');
+                    paint(g,lit?'#d0cdc1':'#a9a397','M36 -12L48 -21L53 -12L52 7L46 15L41 6Z');
+                    paint(g,'#48484a','M41 -10L50 -15L52 6L46 14L42 1Z');
+                    paint(g,'#131b21','M42 -8L48 -11L49 4L45 9L43 1Z');
+                    paint(g,'#262d30','M13 -14L22 -30H31L38 -16L37 4L32 22L24 27L18 13Z','#1b2024',1.8);
+                    paint(g,lit?'#d7d4c8':'#928e87','M15 -15L23 -29H30L35 -15L29 -11L20 -6Z');
+                    paint(g,lit?'#8f8c87':'#656266','M21 -4L35 -13L34 7L30 19L24 23Z');
+                    paint(g,'#343234','M24 -2L31 -7L30 10L26 18Z');
+                    paint(g,signal,'M24 11L27 17L30 14L26 23Z');
+                    g.fillStyle='#21272a';
+                    for (let i=0;i<3;i++) g.fillRect(23-i,-26+i*4,7+i*2,2);
+                }
+                if (damaged) {
+                    paint(g,c.dark,'M34 -15L24 -5L29 -6L23 7L32 -3L29 -3Z');
+                    g.fillStyle=signal;g.fillRect(24,7,2,2);
+                }
+                if (locked) halo(g,46,0,17,signal+'ab');
+                g.fillStyle=locked ? c.text : signal;
+                g.fillRect(44,-7,3,locked ? 14 : 7);
+                if (shield) {
+                    g.strokeStyle=c.main+'a8';g.lineWidth=1.3;
+                    g.beginPath();g.moveTo(56,2);g.lineTo(55,15);g.lineTo(29,35);g.lineTo(12,35);g.stroke();
+                }
+                g.restore();
+            }
+            paint(g,radar ? '#152c20' : '#655f5d','M0 -23L15 -15L21 2L15 18L0 33L-15 18L-21 2L-15 -15Z',radar ? signal : '#181b20',2);
+            paint(g,c.dark,'M-13 -10L0 -18L13 -10L16 6L0 25L-16 6Z');
+            if (open) {
+                halo(g,0,0,32,c.main+'aa');
+                orbit(g,0,0,12,12,0,c.main,1.7);
+                g.setLineDash([6,3]);
+                g.lineDashOffset=-tick*.4;
+                orbit(g,0,0,18,18,0,c.text,1.2);
+                g.setLineDash([]);
+                orbit(g,0,0,6+pulse*2,6+pulse*2,0,c.text,2);
+                paint(g,c.text,'M0 -6L4 0L0 6L-4 0Z');
+            } else {
+                g.fillStyle=signal;
+                g.fillRect(-6,-19,12,1.5);g.fillRect(-4,-15,8,1.5);
+                g.fillStyle=c.text;g.textAlign='center';g.textBaseline='middle';
+                g.font='bold 14px Consolas, monospace';g.fillText(b.level,0,1);
+                paint(g,shield ? c.main : signal,shield ? 'M0 10L6 12L5 18L0 22L-5 18L-6 12Z' : 'M-6 13H6L0 23Z');
+            }
+            if (tick-b.flash<4) halo(g,0,0,19,'#fff1c985');
+            if (b.statuses?.poison) orbit(g,0,0,20,20,0,'#9cc9a0',1.4);
+            g.restore();
+        }
+
+        // 短提示贴在母舰下方，计时线用战斗步驱动，暂停或试射时不走时。
+        function drawCarrierCue(g,b) {
+            const lock=b.phase==='lock', core=b.phase==='core';
+            if (!lock && !core) return;
+            const c=inks[displayMode];
+            const danger=lock && inDiveLane(b);
+            const ink=danger ? c.boss : c.main;
+            g.save();
+            g.translate(b.x+b.width/2,b.y+b.height+25);
+            g.fillStyle=c.dark+'f5';g.fillRect(-46,-14,92,28);
+            g.fillStyle=ink;
+            g.font='600 14px "Microsoft YaHei","PingFang SC",sans-serif';
+            g.textAlign='center';g.textBaseline='middle';
+            g.fillText(core ? '核心 ×2' : danger ? '横移避开' : '已避开',0,-1);
+            const left=1-b.phaseTick/carrierTicks[b.phase];
+            g.fillRect(-46,12,92*left,2);
+            g.restore();
+        }
+
+        // 靶场沿用原有的分级靶机，实战以编队分工决定外形。
+        const airframes = { scout:0, escort:1, armor:2, dart:3 };
+        function airframe(e) {
+            return airframes[e.role] ?? Math.min(2,Math.floor(((e.spawnLevel||1)-1)/2));
+        }
         function raider(g,e,tick,tint=null) {
+            if (e.isBoss) return drawCarrier(g,e,tick);
             if (displayMode === 'radar') return radarContact(g,e,tick,tint);
-            const boss=e.isBoss;
-            const form=boss ? 3 : Math.min(2,Math.floor(((e.spawnLevel||1)-1)/2));
-            const signal=tint || (boss ? inks.moon.boss : inks.moon.enemy);
+            const form=airframe(e);
+            const signal=tint || inks.moon.enemy;
             const r=e.width/2;
             g.save();
             g.translate(e.x+r,e.y+e.height/2);
@@ -2731,7 +2940,11 @@ title: "飞机大战小游戏"
                 g.save();
                 g.scale(sign,1);
                 const face=sign<0 ? '#aaa49a' : '#847e77';
-                if (form===0) {
+                if (form===3) {
+                    paint(g,'#564e49','M0 -7L9 -8L18 -18L15 0L4 13L0 16Z','#121011',2);
+                    paint(g,face,'M6 -3L18 -17L13 2L8 4Z');
+                    paint(g,signal,'M13 -1L8 9L6 10L8 3Z');
+                } else if (form===0) {
                     paint(g,'#554e4b','M0 -10L6 -11L11 -5L19 -11L17 2L9 9L0 14Z','#120f10',2);
                     paint(g,face,'M6 -9L10 -3L19 -11L15 0L8 7Z');
                     paint(g,signal,'M17 -6L16 2L9 9L10 5Z');
@@ -2740,14 +2953,9 @@ title: "飞机大战小游戏"
                     paint(g,face,'M4 -9L10 -14L18 -7L17 3L13 -1L8 5Z');
                     paint(g,'#292929','M11 -7L15 -5L15 6L12 3Z');
                     paint(g,signal,'M12 3L18 5L15 10L12 8Z');
-                    if (form>1) {
+                    if (form===2) {
                         paint(g,face,'M6 4L11 2L14 17L10 13Z','#292626',1.5);
                         paint(g,signal,'M10 4L12 6L14 17L12 14Z');
-                    }
-                    if (boss) {
-                        paint(g,'#77716b','M4 -10L7 -19L11 -12L19 -10L20 4L17 7L15 -4L10 -5Z','#130f0d',1.3);
-                        paint(g,'#c7c1af','M6 -11L7 -18L10 -10L18 -9L15 -7L10 -8Z');
-                        g.fillStyle=signal; g.fillRect(16,-4,1.5,6);
                     }
                 }
                 g.fillStyle=signal;
@@ -2758,11 +2966,6 @@ title: "飞机大战小游戏"
             paint(g,signal,'M-7 6H7L0 18Z');
             paint(g,'#171819','M-8 -5L-5 -9H5L8 -5V6L0 10L-8 6Z');
             paint(g,'#e4c6a9','M-2 12H2L0 18Z');
-            if (boss) {
-                g.fillStyle='#e2b080';
-                g.fillRect(-4,-11,8,1);
-                g.fillRect(-3,-13,6,1);
-            }
             if (tick-e.flash<5) halo(g,0,0,20,'#ede3ce9c');
             g.restore();
             if (tint) return;
@@ -2878,6 +3081,7 @@ title: "飞机大战小游戏"
         }
 
         function draw() {
+            if (bossAlive()) drawLane(ctx,bossRef);
             for (const b of bullets) if (b.blackhole) drawHole(ctx,b);
             drawVortices();
             if (ownedWeapons.main===5) drawLaser(ctx,player,battleTick,weaponMods.main);
@@ -2901,6 +3105,7 @@ title: "飞机大战小游戏"
                 }
             }
             ctx.globalAlpha=1;
+            if (bossAlive()) drawCarrierCue(ctx,bossRef);
             if (player.invincible && Math.floor(battleTick/5)%2) ctx.globalAlpha=.72;
             fighter(ctx,player,ownedWeapons,weaponLastFire,battleTick,player.invincible);
             ctx.globalAlpha=1;
@@ -3361,7 +3566,7 @@ title: "飞机大战小游戏"
         }
 
         function bossAlive() {
-            return bossRef && !bossRef.dead && bossRef.y < WORLD_HEIGHT;
+            return bossRef && !bossRef.dead;
         }
 
         function updateHud() {
@@ -3385,15 +3590,30 @@ title: "飞机大战小游戏"
             if (timeElement.textContent !== time) timeElement.textContent = time;
             if (killsElement.textContent !== String(kills)) killsElement.textContent = kills;
             const active = !!bossAlive();
+            const sector = document.getElementById('sector');
+            const round = active ? bossRef.round : nextBossAt / bossEveryKills;
+            const title = active ? '双翼母舰 · ' + carrierLabels[bossRef.phase] : '星带 ' + String(round).padStart(2,'0');
+            if (sector.textContent !== title) sector.textContent = title;
+            const phase = document.getElementById('formationName');
             const next = document.getElementById('nextBoss');
             if (next.hidden !== active) {
-                next.hidden = active;
+                next.hidden = phase.hidden = active;
                 document.getElementById('bossTrack').hidden = !active;
                 document.getElementById('bossText').hidden = !active;
             }
             if (active) {
-                document.getElementById('bossBar').style.width = 100 * bossRef.level / bossRef.bossMaxLevel + '%';
+                const track = document.getElementById('bossTrack');
+                const label = document.getElementById('bossText');
+                const text = '母舰 ' + bossRef.level + '/' + bossRef.bossMaxLevel;
+                if (label.textContent !== text) {
+                    label.textContent = text;
+                    track.setAttribute('aria-valuenow',bossRef.level);
+                    track.setAttribute('aria-valuemax',bossRef.bossMaxLevel);
+                    document.getElementById('bossBar').style.width = 100 * bossRef.level / bossRef.bossMaxLevel + '%';
+                }
             } else {
+                const kind = formation ? formationNames[formation.kind] : round > 1 ? '母舰击破' : formationNames.scout;
+                if (phase.textContent !== kind) phase.textContent = kind;
                 const remaining = document.getElementById('remaining');
                 const count = String(Math.max(0, nextBossAt - kills));
                 if (remaining.textContent !== count) remaining.textContent = count;
@@ -3411,21 +3631,17 @@ title: "飞机大战小游戏"
                 }
             }
             updatePlayer(dt);
+            if (bossAlive()) moveCarrier(bossRef);
             fireWeapons();
             bullets = moveShots(dt, liveShots());
             createEnemy();
-            if (kills >= nextBossAt && !bossAlive()) {
-                spawnBoss();
-                nextBossAt = kills + bossEveryKills;
-            }
             updateEnemies(dt);
-            createHealthPowerUp();
-            createInvinciblePowerUp();
             updateHealthPowerUps(dt);
             updateInvinciblePowerUps(dt);
             updateExplosions();
             vortices = moveVortices(dt, vortices, enemies);
             checkCollisions();
+            if (lives > 0 && kills >= nextBossAt && !bossAlive()) spawnBoss();
 
             // 整步伤害与击杀都已入账，再决定唯一的前台界面。
             if (lives === 0) {
