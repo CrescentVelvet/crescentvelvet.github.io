@@ -11,9 +11,9 @@ new Function(script);
 const boundary = script.indexOf('// 画布基于固定世界单位');
 assert.ok(boundary > 0, '找不到纯战斗逻辑边界');
 const api = new Function(script.slice(0, boundary) +
-    ';return {FAMILIES,MAPS,FOES,STEP,plan,fresh,tower,stats,makeMob,begin,shoot,sweep,tick,orderSkill,transact,wound,advanceRelays,advanceFlights,curve,growthCost,waveGroups,practice,archerResult,compareTrial,trialSteps};')();
+    ';return {FAMILIES,MAPS,FOES,STEP,plan,fresh,tower,stats,makeMob,begin,shoot,sweep,tick,orderSkill,transact,wound,advanceRelays,advanceFlights,curve,growthCost,waveGroups,practice,archerResult,compareTrial,trialSteps,counters,isBoss,duel,camp,retryWave,rush,rally};')();
 const {FAMILIES, MAPS, FOES, STEP, plan, fresh, tower, stats, makeMob, begin, shoot, sweep, tick,
-    orderSkill, transact, wound, advanceRelays, advanceFlights, curve, growthCost, waveGroups, practice, archerResult, compareTrial, trialSteps} = api;
+    orderSkill, transact, wound, advanceRelays, advanceFlights, curve, growthCost, waveGroups, practice, archerResult, compareTrial, trialSteps, counters, isBoss, duel, camp, retryWave, rush, rally} = api;
 let checks = 0;
 function eq(actual, expected, message) {
     assert.deepEqual(actual, expected, message);
@@ -29,7 +29,7 @@ for (const map of MAPS) {
         eq(queue.every((o, n) => FOES[o.key] && map.roads[o.lane] &&
             (!n || o.time >= queue[n - 1].time)), true);
     }
-    eq(plan(map, map.waves.length - 1).filter(o => o.key === 'k').length, 1);
+    eq(plan(map, map.waves.length - 1).filter(o => isBoss(o)).length, 1);
 }
 
 // 同一片五目标阵列，对照每个目标的首轮弹体全部落地与首步区域伤害快照。初始血量固定为 2000。
@@ -721,8 +721,152 @@ for (let w = 2; w <= 4; w++) for (let b = 1; b <= 3; b++) {
     eq(s.breaches.map(e => [e.wave, e.key, e.lane, e.loss, Math.round(e.time * 60)]),
         [1289,1326,1364,1401,1438,1475,1711,1791].map((step,i) => [1, i < 6 ? 'm' : 'b', i < 6 ? 1 : 0, i < 6 ? 1 : 2, step]));
 }
-function campaign(index, evolve, opening = 0, focus = 0) {
+// 逐波锁定出兵人数、末队出发时刻（百分之一秒）和基础赏金。增援与分裂在战场上生成。
+const schedules = [
+    [[8,368,64],[15,700,90],[18,546,128],[9,750,109],[13,1240,134],[19,1095,175],[12,1210,136],[19,1610,242]],
+    [[12,666,98],[21,1198,154],[12,850,140],[11,1286,140],[23,1225,197],[16,1534,178],[14,1003,180],[26,1540,237],[20,1537,285]],
+    [[12,482,120],[12,570,138],[21,1316,192],[14,830,178],[20,1548,210],[17,876,238],[18,1520,225],[16,1434,224],[31,1560,307],[20,1670,311]]
+];
+eq(Object.keys(FOES).length,13);
+eq(Object.keys(counters),Object.keys(FOES));
+for (const [i,map] of MAPS.entries()) {
+    eq(map.brief.length,map.waves.length);
+    for (const [n,row] of schedules[i].entries()) {
+        const orders = plan(map,n);
+        eq([orders.length,Math.round(orders.at(-1).time*100),orders.reduce((sum,z)=>sum+FOES[z.key][3],0)],row);
+        eq(orders.filter(a=>isBoss(a)).map(a=>a.key),n===map.waves.length-1 ? ['pqk'[i]] : []);
+    }
+}
+function enemyScene(key) {
+    const s = fresh(0);
+    s.number = 1;
+    s.pads = [];
+    s.phase = 'active';
+    const e = makeMob(s,key,0,120);
+    e.speed = 0;
+    return [s,e];
+}
+// 松盾逐片削减，贯穿完全绕开，电磁脉冲直接拆掉剩余盾。
+{
+    const [s,e] = enemyScene('s');
+    const t = tower(e,0);
+    t.branch = 3;
+    wound(s,e,20,t);
+    eq([e.hp,e.plates],[100,3]);
+    t.branch = 0;
+    wound(s,e,40,t,true);
+    eq([e.hp,e.plates],[91,2]);
+    wound(s,e,3,t,true);
+    eq([e.hp,e.plates],[88,1]);
+    e.vuln = .35;
+    wound(s,e,40,t,true);
+    eq([e.hp,e.plates],[34,0]);
+}
+// 掀伞持续三秒。支援箭塔会改变折射的实际扣血。
+{
+    const [s,e] = enemyScene('o'), lens = tower(e,8);
+    wound(s,e,40,lens);
+    eq(e.hp,124);
+    wound(s,e,20,tower(e,0),true);
+    for (let i=0;i<179;i++) tick(s);
+    wound(s,e,40,lens);
+    eq(e.hp,64);
+    tick(s);
+    wound(s,e,40,lens);
+    eq([e.closed,e.hp],[0,54]);
+}
+// 蜗牛的回复有中断窗口，按整点累计。
+{
+    const [s,e] = enemyScene('r');
+    wound(s,e,100,null);
+    for (let i=0;i<74;i++) tick(s);
+    eq([e.hp,e.bloom],[114,false]);
+    for (let i=0;i<61;i++) tick(s);
+    eq([e.hp,e.bloom],[135,true]);
+    wound(s,e,1,tower(e,4));
+    for (let i=0;i<73;i++) tick(s);
+    eq([e.hp,e.bloom],[134,false]);
+}
+// 举槌在 0.82 秒内可以打断，鼓点只覆盖 58 以内的同伴。
+for (const interrupt of ['none','stun','sheep','frozen']) {
+    const [s,e] = enemyScene('d');
+    const near=makeMob(s,'m',0,120), far=makeMob(s,'m',0,120);
+    e.x=100;near.x=158;far.x=158.01;
+    e.beat=STEP;
+    if (interrupt!=='none') e[interrupt]=1;
+    rally(s,e,STEP);
+    eq([near.haste||0,far.haste||0,e.haste||0,e.beat,s.fx[0].type],
+        [interrupt==='none'?2:0,0,0,3.6,interrupt==='none'?'rhythm':'hush']);
+}
+// 三位首领在血线停车 81 步，检查防护、队伍种类、第二次唤援和一次性触发。
+for (const key of 'pqk') {
+    const [s,e] = enemyScene(key);
+    e.hp = Math.floor(e.max*.48);e.plates=0;
+    for (let i=0;i<81;i++) tick(s);
+    eq([e.stage,e.plates,s.mobs.length,e.d],[1,0,1,120]);
+    tick(s);
+    eq([e.plates,s.mobs.map(a=>a.key).join(''),e.rage],
+        key==='p'?[5,'p',false]:key==='q'?[0,'qwwww',true]:[0,'kbb',false]);
+    e.hp=Math.floor(e.max*.30);
+    for (let i=0;i<100;i++) tick(s);
+    eq([e.stage,s.mobs.map(a=>a.key).join('')],key==='p'?[1,'p']:key==='q'?[1,'qwwww']:[2,'kbbooo']);
+}
+{
+    const [s,e] = enemyScene('k');
+    e.hp=1;tick(s);
+    wound(s,e,10,null);tick(s);
+    eq([s.phase,s.mobs.length,s.kills],['ready',0,1]);
+}
+// 催敌压缩当前空档，不动地图。回到购买前不能带回赏金、技能冷却或在途弹体。
+{
+    const s = fresh(0);
+    s.number=3;s.camp=camp(s);
+    transact(s,2,'build',0);
+    begin(s);
+    eq(rush(s),0);
+    for (let i=0;i<200;i++) tick(s);
+    const gold=s.gold;
+    eq([rush(s),s.gold-gold,rush(s)],[18,18,0]);
+    eq([Math.round((s.queue[0].time-s.waveTime)*60),s.schedule.at(-1).time,plan(s.map,3).at(-1).time],[30,s.queue[0].time,7.5]);
+    orderSkill(s,'meteor',s.mobs[0]);
+    const a=retryWave(s);
+    eq([a.number,a.phase,a.gold,a.hp,a.elapsed,a.kills,a.meteorCD,a.pads[2].t,a.flights,a.queue],
+        [3,'ready',190,12,0,0,0,null,[],[]]);
+    transact(a,0,'sell');
+    eq(s.previous.pads[0].t.f,0);
+    begin(a);
+    eq(a.queue.at(-1).time,7.5);
+}
+// 手册里的两种推荐，均对照结队试射的击杀、漏过、结束步数与实扣生命。
+const encounters = {
+    m:[[7,0,424,1295],[7,0,428,1295]],f:[[5,0,364,1020],[5,0,358,1020]],
+    b:[[3,0,805,1635],[3,0,487,1635]],h:[[4,0,469,1655],[4,0,700,1708]],
+    w:[[6,0,340,1644],[6,0,470,1644]],g:[[4,3,1098,2300],[7,0,468,2855]],
+    s:[[4,0,391,1403],[4,0,617,1403]],d:[[5,0,368,1212],[5,0,296,1212]],
+    r:[[2,1,848,1924],[2,1,1010,1915]],o:[[5,0,692,2265],[0,5,759,929]],
+    p:[[4,0,719,1785],[4,0,847,1785]],q:[[8,0,928,2527],[3,5,1220,1556]],
+    k:[[4,4,868,3046],[2,3,1302,1999]]
+};
+for (const key of Object.keys(FOES)) {
+    for (const [i,[f,b]] of counters[key].slice(0,2).entries()) {
+        const s=duel(key,f,b,true,false);
+        let steps=0;
+        while (s.phase==='active'&&steps<2400) {tick(s);steps++;}
+        eq([s.kills,s.breaches.length,steps,Math.round(s.trial.total)],encounters[key][i],key);
+    }
+}
+for (const [b,kills,damage] of [[1,2,1622],[2,3,1680],[3,5,2265]]) {
+    const s=duel('o',8,b,true,true);
+    for (let i=0;i<1000;i++) tick(s);
+    eq([s.trial.cost,s.kills,s.breaches.length,s.trial.total],[680,kills,5-kills,damage]);
+}
+
+function campaign(index, {
+    evolve = true, opening = 0, focus = 0, missile = 1, early = false,
+    builds = [[2,opening],[3,4],[4,3],[5,7],[6,0],[7,10]], finalGold
+} = {}) {
     const s = fresh(index);
+    const evolveTower = (p,id) => transact(s, id, 'evolve', id === 1 ? missile : 1);
     for (let i = 0; i < s.map.waves.length; i++) {
         if (focus && i === 0) {
             eq(transact(s, 0, 'upgrade'), true);
@@ -735,24 +879,35 @@ function campaign(index, evolve, opening = 0, focus = 0) {
             eq(transact(s, 0, 'evolve', focus), true);
             eq(s.gold, 63);
         }
-        for (const [pad, family] of [[2,opening],[3,4],[4,3],[5,7],[6,0],[7,10]]) {
+        for (const [pad, family] of builds) {
             transact(s, pad, 'build', family);
         }
+        if (early && evolve) s.pads.forEach(evolveTower);
         for (let rank = 0; rank < 2; rank++) {
             s.pads.forEach((p, id) => transact(s, id, 'upgrade'));
         }
-        if (evolve) s.pads.forEach((p, id) => transact(s, id, 'evolve', 1));
+        if (evolve) s.pads.forEach(evolveTower);
+        if (finalGold !== undefined && i === s.map.waves.length - 1) {
+            eq([s.hp, s.gold, s.pads[1].t.branch], [12, finalGold, missile]);
+        }
         begin(s);
         for (let j = 0; j < 5000 && s.phase === 'active'; j++) tick(s);
         if (s.phase !== 'ready') break;
     }
     return [s.phase, s.number, s.hp, s.gold];
 }
-for (const b of [1, 2, 3]) eq(campaign(0, true, 0, b), ['won', 8, 12, 526]);
-eq(campaign(0, false), ['won', 8, 12, 491]);
-eq(campaign(0, true), ['won', 8, 12, 491]);
-eq(campaign(1, true), ['won', 9, 12, 662]);
-eq(campaign(2, false), ['lost', 10, 0, 1375]);
-eq(campaign(2, true), ['won', 10, 12, 655]);
-eq(campaign(2, true, 2), ['won', 10, 12, 765]);
+for (const focus of [1, 2, 3]) eq(campaign(0, {focus}), ['won', 8, 12, 470]);
+eq(campaign(0, {evolve:false}), ['won', 8, 12, 435]);
+eq(campaign(0), ['won', 8, 12, 435]);
+eq(campaign(1), ['won', 9, 5, 452]);
+eq(campaign(2, {evolve:false}), ['lost', 10, 0, 1068]);
+eq(campaign(2, {opening:2}), ['lost', 10, 0, 343]);
+// 古木王末波同等预算，仅改变预置导弹塔分支。
+eq(campaign(2, {missile:1, finalGold:102}), ['lost', 10, 0, 407]);
+eq(campaign(2, {missile:2, finalGold:102}), ['won', 10, 12, 667]);
+eq(campaign(2, {missile:3, finalGold:102}), ['won', 10, 12, 667]);
+// 保留集束炸弹，优先进化或用七塔混编，都可以满城防通关。
+eq(campaign(1, {early:true}), ['won', 9, 12, 510]);
+eq(campaign(2, {early:true, finalGold:7}), ['won', 10, 12, 572]);
+eq(campaign(2, {builds:[[2,0],[3,4],[6,1],[5,9],[8,10]], finalGold:47}), ['won', 10, 12, 612]);
 console.log('蝴蝶谷逻辑回归通过，共 ' + checks + ' 项断言。');
