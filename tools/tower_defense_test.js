@@ -42,7 +42,7 @@ const firstVolley = {
     wind: '0/0/0/0/27 77/77/77/77/77 119/119/119/119/119 50/50/50/50/50',
     sheep: '0/0/0/0/43 0/0/0/0/144 144/144/144/144/144 95/95/95/95/95',
     missile: '92/92/0/0/0 240/360/360/360/240 887/887/887/887/887 958/0/0/0/0',
-    laser: '0/0/0/0/22 0/0/0/0/99 0/0/0/0/73 51/51/51/0/73',
+    laser: '0/0/0/0/22 0/0/0/0/259 0/0/0/0/73 0/51/51/51/73',
     magnet: '10/10/10/32/10 92/92/92/144/92 68/68/68/68/107 136/146/156/214/165',
     resonance: '28/28/28/47/47 94/226/226/226/226 94/158/158/158/158 94/158/158/158/158'
 };
@@ -77,7 +77,7 @@ for (const d of FAMILIES) {
             for (let frame = 0; frame < 80; frame++) advanceFlights(s, STEP);
             eq(s.flights.length, 0);
         }
-        // 固定靶先等本轮电弧、雷击和火种走完，再单独对照首步区域伤害。
+        // 固定靶先等本轮电弧、雷击、火种、羊毛弹和光束走完，再单独对照首步区域伤害。
         for (let i = 0; i < 80 && s.relays.length; i++) advanceRelays(s, STEP);
         eq(s.relays.length, 0);
         sweep(s, STEP);
@@ -192,6 +192,7 @@ for (const d of FAMILIES) {
     for (let b = 0; b < 4; b++) for (let form = 0; form < 3; form++) {
         const sample = practice(d.i, b, form);
         eq(sample.mobs.length, [1,2].includes(d.i) ? [1,4,1][form] :
+            d.i === 6 ? [1,3,6][form] : d.i === 8 ? [1,1,6][form] :
             [5,9].includes(d.i) ? [5,4,5][form] : [3,4].includes(d.i) ? [1,7,7][form] : d.i === 10 ? 5 : d.i === 7 ? [1, 5, 5][form] : [1, 3, 5][form]);
         for (let j = 0; j < 210; j++) tick(sample);
         eq([sample.hp, sample.breaches], [12, []]);
@@ -571,6 +572,114 @@ for (const [gap, mode, count, damage] of [[5,'same',0,0],[21,'same',1,54],[30,'s
         if (i === 29 && mode === 'split') b.flow.field = {...a.flow.field, pairs:new Set()};
     }
     eq([s.trial.pulls, s.trial.collisions, s.trial.impact], [mode === 'frozen' ? 1 : 2,count,damage]);
+}
+
+// 每行一个队形，各测早晚施法或等价换位。锁定实扣、不同变羊人数、主塔输出和卡片缓存。
+for (const [family, formation, paired, totals, detail] of [
+    [6, 0, false, [129,432,432,190], [1,1,1,1]],
+    [6, 0, true,  [129,432,432,190], [1,1,1,1]],
+    [6, 1, false, [129,1117,432,380], [1,1,1,1]],
+    [6, 1, true,  [129,980,432,380], [1,1,1,1]],
+    [6, 2, false, [129,1608,2160,855], [3,2,6,5]],
+    [6, 2, true,  [129,1608,2160,760], [3,2,6,4]],
+    [8, 0, false, [462,1256,950,1023], [242,1036,730,803]],
+    [8, 0, true,  [378,808,780,840], [198,628,600,660]],
+    [8, 1, false, [220,220,950,220], [0,0,730,0]],
+    [8, 1, true,  [180,180,180,180], [0,0,0,0]],
+    [8, 2, false, [462,1256,950,2553], [242,1036,730,2333]],
+    [8, 2, true,  [378,808,780,2100], [198,628,600,1920]]
+]) {
+    for (let b = 0; b < 4; b++) {
+        const s = practice(family, b, formation, true, paired);
+        const r = s.trial;
+        eq(trialSteps(family,b), 300);
+        for (let i = 0; i < 300; i++) tick(s);
+        eq(r.cost, family === 6 ? (b ? 510 : 115) : (b ? 735 : 270));
+        eq(r.total, totals[b]);
+        eq(compareTrial(family, b, formation, true, paired), totals[b]);
+        if (family === 6) {
+            eq(r.flock.size, detail[b]);
+            const late = paired || (b === 1 && formation === 2);
+            eq([r.stops, r.heals], late ? [0,1] : [1,0]);
+            if (b === 1 && formation === 2) eq([r.rams, r.ramDamage], [8,1176]);
+        } else {
+            eq([r.output,r.support], [detail[b],paired ? 180 : 220]);
+            eq(r.borrowed, b === 2 && formation && !paired ? 10 : 0);
+            eq(r.split, b === 3 && formation === 2 ? (paired ? 1260 : 1530) : 0);
+        }
+    }
+}
+// 读条即将完成才中断。第一次落地前一帧仍在治疗，变羊 90 步后恢复。
+{
+    const s = practice(6,0,0), e = s.mobs[0];
+    for (let i = 0; i < 39; i++) tick(s);
+    eq([s.relays[0].kind,e.sheep,e.hp,Math.round(e.heal*60)], ['wool',0,520,20]);
+    tick(s);
+    eq([e.sheep,e.heal,e.hp,s.trial.stops], [1.5,3,477,1]);
+    for (let i = 0; i < 90; i++) tick(s);
+    eq([e.sheep,e.unfold,Math.round(60*e.heal)], [0,.3,179]);
+}
+// 冲顶只在接触帧结算。铁甲兽的 950 上限给出 191 点撞伤，目标死亡或冻结会取消扑击。
+for (const mode of ['hit','lost','frozen']) {
+    const s = practice(6,1,2), e = s.mobs[3], peer = s.mobs[4];
+    for (let i = 0; i < 62; i++) tick(s);
+    eq([e.ram.id,e.hp,s.trial.rams], [peer.id,950-144+133,0]);
+    if (mode === 'lost') peer.hp = 0;
+    if (mode === 'frozen') e.frozen = .8;
+    tick(s);
+    if (mode === 'hit') {
+        eq([e.ram.id,s.trial.rams,s.trial.ramDamage], [0,1,191]);
+        for (let i = 0; i < 15; i++) tick(s);
+        eq([e.ram,s.trial.rams,e.lane,e.y], [null,1,1,91]);
+    } else eq([e.ram,s.trial.rams], [null,0]);
+}
+// 羊群从主靶落点再向外跳，44 恰好够到。折射从倒下的主靶继续，55 恰好够到。
+for (const f of [6,8]) {
+    const s = practice(f,f === 6 ? 2 : 3,0);
+    const t = s.pads[0].t, main = s.mobs[0], radius = f === 6 ? 44 : 55;
+    const peer = makeMob(s,'m',0,main.x-radius), outside = makeMob(s,'m',0,main.x-radius-1);
+    peer.hp = outside.hp = 500;
+    if (f === 8) main.hp = 1;
+    shoot(s,t);
+    const steps = f === 6 ? 11 : 10;
+    for (let i = 0; i < steps; i++) advanceRelays(s,STEP);
+    eq([main.hp,peer.hp,outside.hp,s.relays.length], [f === 6 ? 376 : 0,500,500,1]);
+    for (let i = 1; i < (f === 6 ? 7 : 4); i++) advanceRelays(s,STEP);
+    eq(peer.hp,500);
+    advanceRelays(s,STEP);
+    eq([peer.hp,outside.hp,peer.sheep], f === 6 ? [356,500,1.5] : [449,500,0]);
+}
+// 古木王受到直接伤害，免疫转化。聚能中丢失目标，发射当步重新选靶。
+{
+    const s = practice(6,3,1), king = s.mobs[1];
+    for (let i = 0; i < 46; i++) tick(s);
+    eq([king.hp,king.sheep,king.hex,s.fx.some(f=>f.type === 'ward')],[3905,0,0,true]);
+}
+{
+    const s = practice(8,1,2), t = s.pads[0].t;
+    shoot(s,t);
+    const target = s.relays[0].target;
+    for (let i = 0; i < 28; i++) advanceRelays(s,STEP);
+    eq([s.trial.total,Math.round(t.focus*29)], [0,28]);
+    target.hp = 0;
+    advanceRelays(s,STEP);
+    eq([t.focus,s.trial.total,s.fx.at(-1).u], [0,259,106]);
+}
+// 120 内只能借相邻一跳。充能中失去邻塔或卖掉主塔不得造成隔空伤害。
+for (const mode of ['limit','far','chain','sell','break']) {
+    const s = practice(8,2,1), t = s.pads[0].t, ally = s.pads[1].t;
+    ally.x = t.x + (mode === 'far' ? 121 : 120);
+    ally.y = t.y;
+    if (mode === 'chain') {
+        s.pads.push({t:tower({x:240,y:82},8)});
+        s.mobs[0].x = 245;
+    }
+    shoot(s,t);
+    eq(s.relays.length, mode === 'far' || mode === 'chain' ? 0 : 1);
+    if (mode === 'sell' || mode === 'break') eq(transact(s,mode === 'sell' ? 0 : 1,'sell'),true);
+    for (let i = 0; i < 13; i++) advanceRelays(s,STEP);
+    eq([s.trial.total,s.trial.borrowed],mode === 'limit' ? [73,1] : [0,0]);
+    if (mode === 'limit') eq(s.fx.map(f=>[f.type,f.x,f.u]),[['bridge',28,148],['laser_resonance',148,149]]);
 }
 
 // 同位置换成铁甲兽，验证穿透无视物理减伤，普通箭矢逐次取整。

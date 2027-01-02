@@ -492,18 +492,18 @@ const FAMILIES=[
   ['vortex','涡流之眼','卷起地面敌人，旋转后向后抛落'],
   ['gust','飓风过境','每 4 秒横扫全场，击退地面敌人'],
   ['aura','无常风域','全范围风场，交替强弱缓速与伤害']]],
- ['sheep','羊塔',115,43,87,1.6,'#ffdba2','变羊 1.5 秒，打断施法并大幅减速',[
-  ['turncoat','魅惑反戈','魅惑目标，攻击附近同伴 3 秒'],
-  ['contagion','羊群蔓延','传染附近四个敌人，集体变羊'],
-  ['aura','牧羊圣域','脉冲对范围内所有敌人施放变羊']]],
+ ['sheep','羊塔',115,43,87,1.6,'#ffdba2','优先打断苔巫读条，变羊 1.5 秒并卸甲减速',[
+  ['turncoat','魅惑反戈','优先魅惑成群的高血量敌人，3 秒内冲顶同伴'],
+  ['contagion','羊群蔓延','羊毛弹从主靶传给 44 内至多四只同伴'],
+  ['aura','牧羊圣域','圣环向外扩散，沿途变羊并造成 66% 伤害']]],
  ['missile','导弹塔',165,92,155,2.65,'#e28362','火箭升空追踪高血量敌人，命中时爆破并穿甲',[
   ['cluster','集束炸弹','升空分裂为五枚子弹头，分头追击'],
   ['nuke','战术核弹','每 5 秒发射，爆炸造成 2.7 倍伤害并辐射 4 秒'],
   ['precision','精准导弹','锁定血量最高的敌人，按最大生命追加伤害']]],
  ['laser','激光塔',135,18,85,.43,'#e77b7c','与 120 内同系塔连网，每座邻塔增伤 22%',[
-  ['core','聚能核心','每座直连塔的增伤提升至 65%'],
-  ['resonance','共鸣网络','可借用直连塔的射程攻击远处目标'],
-  ['refract','折射光网','光束折射，额外攻击附近三个目标']]],
+  ['core','聚能核心','蓄力 0.48 秒打出重束，每座直连塔增伤 65%'],
+  ['resonance','共鸣网络','借一座直连塔转射，优先拦截接近出口的敌人'],
+  ['refract','折射光网','从主靶分出三色光，55 内至多三只各受 70% 伤害']]],
  ['magnet','磁力塔',95,32,85,1.35,'#caaaee','聚拢地面敌人，相撞时追加伤害',[
   ['emp','电磁脉冲','脉冲破甲，受击者承伤增加 35%'],
   ['polarity','极性罗网','强拉大范围敌人，碰撞并减速'],
@@ -613,9 +613,10 @@ function stats(t){
  if(t.f===5&&t.branch===2){cd=4;range=550}
  if(t.f===7&&t.branch===2)cd=5;
  if(t.f===6&&t.branch===3)cd=2.85;
+ if(t.f===8&&t.branch===1)cd=1.12;
  if(t.f===4&&t.branch===2)cd=2.5;
  return {name:br?br.name:d.name,key:br?br.key:d.key,desc:br?br.desc:d.desc,
-  power:round(d.power*[1,1.65,2.5,3.35][step]),range,cd,price,color:d.color};
+  power:round(d.power*[1,1.65,2.5,3.35][step]*(t.f===8&&t.branch===1?2.6:1)),range,cd,price,color:d.color};
 }
 function fresh(index){
  const map=MAPS[index];
@@ -778,6 +779,12 @@ function wound(s,e,value,t,physical=false,source=''){
    r.excess+=force-damage;
    if(source==='radiation'||source==='sound')r.field+=damage;
    if(source==='echo')r.echo+=damage;
+   if(r.flock&&source==='ram'){r.rams++;r.ramDamage+=damage}
+   if(r.lens){
+    if(source==='spectrum')r.split+=damage;
+    if(t===s.pads[0].t)r.output+=damage;
+    else r.support+=damage
+   }
    if(r.control){
     if(source==='collision')r.impact+=damage;
     if(source==='surge')r.surge+=damage;
@@ -826,15 +833,141 @@ function jump(s,m,e){
   m.from=e;m.age=0;s.relays.push(m)
  }
 }
+// 抛出羊毛团时选定目标，落下时才变羊。羊群从第一只羊向外分散，不会重复传给自己。
+const chantTime=.7,ramReach=56;
+function sheepTarget(s,targets,b){
+ const free=targets.filter(a=>a.key!=='k'&&!a.sheep);
+ if(b===1){
+  const herd=free.filter(e=>nearby(s,e,ramReach).some(v=>v!==e));
+  if(herd.length)return herd.sort((a,b)=>b.max-a.max)[0]
+ }
+ const caster=free.find(a=>a.key==='h'&&a.heal<=chantTime);
+ return caster||free[0]||targets.find(a=>a.key!=='k')||targets[0]
+}
+function castFlock(s,t,e,targets,st){
+ const b=t.branch;
+ s.cues?.push(b===1?'charm':b===3?'pasture':'wool');
+ if(b===3)effect(s,st.key,t,st.color,.67,st.range);
+ for(const target of b===3?targets:[e]){
+  const steps=b===3?3+round(13*dist(t,target)/st.range):11;
+  s.relays.push({kind:'wool',key:st.key,t,b,target,power:st.power,age:0,duration:STEP*steps})
+ }
+}
+function landWool(s,m){
+ const {t,target:e,b,power}=m;
+ if(!alive(e))return;
+ if(b===2&&!m.from){
+  const pack=nearby(s,e,44).filter(v=>v!==e&&v.key!=='k').sort((a,b)=>dist(a,e)-dist(b,e));
+  pack.slice(0,4).forEach((target,i)=>s.relays.push({...m,from:{x:e.x,y:e.y},target,age:0,duration:(7+i*3)*STEP}))
+ }
+ if(e.key==='k'){
+  effect(s,'ward',e,'',.42,14,e,18)
+ }else{
+  const first=!e.sheep,charmed=b===1&&!e.hex;
+  if(first&&e.key==='h'&&e.heal<=chantTime){
+   e.heal=3;
+   effect(s,'silence',e,'',.56,1,e,20);
+   if(s.trial?.flock)s.trial.stops++
+  }
+  if(b===1){
+   if(charmed)e.hexCD=.09;
+   e.hex=3;e.owner=t
+  }
+  e.sheep=Math.max(e.sheep,b===1?3:1.5);
+  if(s.trial?.flock)s.trial.flock.add(e.id);
+  if(first||charmed){
+   e.morph=.38;
+   effect(s,'fleece',e,'',.42,e.hex?1:0,e,8);
+   s.cues?.push('baa')
+  }
+ }
+ wound(s,e,power*(b===3?.66:1),t)
+}
+// 低头、冲顶、落回原路。只在接触帧结算一次。变羊时的行路进度独立于扑击动作。
+const ramHit=.30,ramEnd=.54;
+function ramStep(s,e,dt){
+ if(!e.hex||e.stun||e.frozen||e.lift>0){e.ram=null;return}
+ e.hexCD-=dt;
+ if(!e.ram&&e.hexCD<=0&&e.hex>ramHit){
+  const a=nearby(s,e,ramReach).filter(v=>v!==e).sort((a,b)=>dist(e,a)-dist(e,b))[0];
+  if(a){
+   e.ram={id:a.id,x:a.x,y:a.y,age:0};e.hexCD=.82
+  }
+ }
+ const r=e.ram;
+ if(!r)return;
+ r.age+=dt;
+ if(r.id){
+  const a=s.mobs.find(v=>v.id===r.id&&alive(v));
+  if(!a||dist(e,a)>ramReach){e.ram=null;e.hexCD=.1;return}
+  r.x=a.x;r.y=a.y;
+  if(r.age+1e-8>=ramHit){
+   r.id=0;
+   effect(s,'butt',a,'',.32,1,a,8);
+   s.cues?.push('butt');
+   wound(s,a,e.max*.18+20,e.owner,false,'ram')
+  }
+ }
+ if(r.age>=ramEnd)e.ram=null
+}
+// 只借一跳射程。目标同时在几个塔的射程里时，优先自己，再选离敌人最近的邻塔。
+function beamRoute(t,e,network){
+ if(dist(t,e)<=stats(t).range)return t;
+ if(t.branch===2)return network.filter(a=>dist(a,e)<=stats(a).range).sort((a,b)=>dist(a,e)-dist(b,e))[0]
+}
+function chargeLens(s,t,target,st){
+ const b=t.branch;
+ s.relays.push({kind:'lens',key:st.key,t,b,target,age:0,duration:[8,29,13,10][b]*STEP});
+ if(b===1)s.cues?.push('focus');
+ t.flash=0
+}
+function releaseLens(s,m){
+ const {t,b}=m,network=links(s,t);
+ let e=m.target;
+ t.focus=0;
+ // 发射时重新核对借用的塔、目标与距离，避免打到已逃出射程的敌人。
+ if(!alive(e)||!beamRoute(t,e,network)){
+  e=s.mobs.filter(a=>alive(a)&&beamRoute(t,a,network)).sort((a,b)=>a.left-b.left)[0];
+  if(!e){t.cd=0;return}
+ }
+ const src=beamRoute(t,e,network);
+ const power=stats(t).power*(1+network.length*(b===1?.65:.22));
+ t.angle=Math.atan2(e.y-t.y,e.x-t.x);t.flash=.32;
+ const borrowed=src!==t;
+ if(borrowed)effect(s,'bridge',t,'',.24,src.branch,src);
+ effect(s,m.key,src,'',b===1?.33:.21,borrowed?src.branch:-1,e);
+ s.cues?.push(['light','lance','sync','prism'][b]);
+ if(s.trial?.lens&&t===s.pads[0].t){
+  s.trial.pulses++;
+  if(borrowed)s.trial.borrowed++
+ }
+ if(b===3){
+  // 分光取同一帧的三个不同目标。主靶倒下也能从命中位置继续分光。
+  const pack=nearby(s,e,55).filter(a=>a!==e).sort((a,b)=>dist(e,a)-dist(e,b)).slice(0,3);
+  if(pack.length)s.relays.push({kind:'prism',x:e.x,y:e.y,t,pack,power:power*.7,age:0,duration:4*STEP})
+ }
+ wound(s,e,power,t,false,borrowed?'borrowed':'beam')
+}
+function scatterLight(s,m){
+ m.pack.forEach((v,i)=>{
+  if(!alive(v))return;
+  effect(s,'spectrum',m,'',.24,i,v,8);
+  wound(s,v,m.power,m.t,false,'spectrum')
+ })
+}
 function advanceRelays(s,dt){
  if(!s.relays.length)return;
  // 此步生成的下一跳或新引信从下一战斗步开始。画面、声音只读取已发生的命中。
  const pending=s.relays;s.relays=[];
  for(const m of pending){
   m.age+=dt;
+  if(m.kind==='lens')m.t.focus=clamp(m.age/m.duration,0,1);
   if(m.age+1e-8<m.duration){s.relays.push(m);continue}
   const {t,power,kind}=m;
-  if(kind==='jump'){
+  if(kind==='wool')landWool(s,m);
+  else if(kind==='lens')releaseLens(s,m);
+  else if(kind==='prism')scatterLight(s,m);
+  else if(kind==='jump'){
    const next=nearby(s,m.from,56).filter(e=>!m.seen.includes(e.id))
     .sort((a,b)=>dist(m.from,a)-dist(m.from,b))[0];
    if(next)jump(s,m,next)
@@ -1014,7 +1147,7 @@ function shoot(s,t){
  targets.sort(f===7?(a,b)=>b.hp-a.hp:(a,b)=>a.left-b.left);
  if(!targets.length)return;
  // 吸附优先选范围内敌人最多的一组，同数时优先临近出口的目标。
- let e=targets[0];
+ let e=f===6?sheepTarget(s,targets,b):targets[0];
  if(f===9||f===5&&b===1){
   const reach=f===5?44:b===2?51:31;
   let best=0;
@@ -1028,7 +1161,7 @@ function shoot(s,t){
  t.cd=st.cd;
  // 各种施法使用本塔分支作为动画名称。连锁攻击从上一个受击点出发。
  function beam(a,z=e,size=1){
-  effect(s,st.key,a,color,f===6?.55:f===5||a===z?.52:.32,size,z,a.id?8:18)
+  effect(s,st.key,a,color,f===5||a===z?.52:.32,size,z,a.id?8:18)
  }
  function hit(z,p=d,physical=false){wound(s,z,p,t,physical)}
  function refract(){
@@ -1108,24 +1241,8 @@ function shoot(s,t){
    }
    break;
   }
-  case 6:{
-   if(b===3)beam(t,t,st.range);else beam(t);
-   for(const a of b===3?targets:b===2?[e,...nearby(s,e,44).filter(v=>v!==e).slice(0,4)]:[e]){
-    if(b===2&&a!==e)beam(e,a);
-    if(a.key!=='k'){
-     a.sheep=b===1?3:1.5;
-     if(b===1){a.hex=3;a.hexCD=0;a.owner=t}
-    }
-    hit(a,b===3?d*.66:d);
-   }
-   break;
-  }
-  case 8:{
-   const p=d*(1+network.length*(b===1?.65:.22));
-   beam(t,e,2);hit(e,p);
-   if(b===3)for(const a of nearby(s,e,55).filter(a=>a!==e).slice(0,3)){beam(e,a);hit(a,p*.7)}
-   break;
-  }
+  case 6:castFlock(s,t,e,targets,st);break;
+  case 8:chargeLens(s,t,e,st);break;
   case 9:{
    const r=b===2?51:31,pack=nearby(s,e,r);
    const field={...fieldCenter(pack),mode:'pull',t,b,r,power:d,pairs:new Set()};
@@ -1187,19 +1304,25 @@ function tick(s,dt=STEP){
  s.guards=s.guards.filter(g=>g.hp>0&&g.time>0);
  for(const e of s.mobs){
   if(!alive(e))continue;
-  for(const k of ['slowTime','sheep','stun','flash','vulnTime','hex','steady'])if(e[k]>0)e[k]=Math.max(0,e[k]-dt);
+  const wasSheep=e.sheep;
+  for(const k of ['slowTime','sheep','stun','flash','vulnTime','hex','steady','morph','unfold'])if(e[k]>0)e[k]=Math.max(0,e[k]-dt);
+  if(e.sheep<1e-8)e.sheep=0;
+  if(e.hex<1e-8)e.hex=0;
+  if(!e.hex&&e.owner)e.owner=null;
+  if(wasSheep&&!e.sheep){
+   e.unfold=.3;
+   effect(s,'fleece',e,'',.32,-1,e,8);
+  }
   if(e.frozen){
    e.frozen-=dt;
    if(e.frozen<1e-8)breakIce(s,e)
   }
   if(!e.vulnTime)e.vuln=0;
   if(!e.slowTime)e.slow=0;
-  if(e.hex>0&&(e.hexCD-=dt)<=0){
-   const a=nearby(s,e,56).find(a=>a!==e);
-   if(a){e.hexCD=.51;effect(s,'hex',e,'#fccbff',.28,1,a);wound(s,a,e.max*.18+20,e.owner)}
-  }
+  if(e.hex||e.ram)ramStep(s,e,dt);
   if(e.key==='h'&&!e.sheep&&!e.stun&&!e.frozen&&(e.heal-=dt)<=0){
    e.heal=3;
+   if(s.trial?.flock)s.trial.heals++;
    for(const a of nearby(s,e,42))a.hp=Math.min(a.max,a.hp+a.max*.14);
    effect(s,'ring',e,'#b3ff9f',.55,42);
   }
@@ -1251,6 +1374,7 @@ function transact(s,slot,op,arg=0){
  }
  if(!t)return false;
  if(op==='sell'){
+  if(t.f===8)s.relays=s.relays.filter(m=>m.kind!=='lens'||m.t!==t);
   s.gold+=refund(s,t);s.zones=s.zones.filter(z=>z.t!==t&&z.to!==t);p.t=null;return true;
  }
  const cost=stats(t).price;
@@ -1258,6 +1382,7 @@ function transact(s,slot,op,arg=0){
  if(op==='upgrade'&&t.lv<3)t.lv++;
  else if(op==='evolve'&&t.lv===3&&[1,2,3].includes(arg))t.branch=arg;
  else return false;
+ if(t.f===8)s.relays=s.relays.filter(m=>m.kind!=='lens'||m.t!==t);
  t.cost+=cost;s.gold-=cost;t.cd=0;t.focus=0;t.shots=0;return true;
 }
 function refund(s,t){return floor(t.cost*(s.number===0?1:.75))}
@@ -1275,6 +1400,8 @@ const batteryTrial={names:['疾行','纵队','重甲'],steps:300};
 const elementTrial={names:['独行','断阵','接力'],steps:300};
 const controlTrial={names:['纵队','混编','双路'],steps:300};
 const specialTrials={
+ 6:{names:['独巫','王驾','护送'],steps:300},
+ 8:{names:['单靶','越界','密阵'],steps:300},
  5:controlTrial,9:controlTrial,
  3:elementTrial,4:elementTrial,
  1:batteryTrial,2:batteryTrial,
@@ -1384,32 +1511,57 @@ function controlRange(f,b,formation,paired){
   impact:0,surge:0,fire:0,whirl:0,slow:0,excess:0};
  return s
 }
+// 羊塔改变首发时机，激光塔只移动邻塔。双方开销不变，治疗和邻塔输出均按实战结算。
+function magicRange(f,b,formation,paired){
+ const s=fresh(0),t=tower({x:28,y:82},f),lens=f===8;
+ s.phase='active';s.number=1;
+ if(b){t.cost+=growthCost(t);t.branch=b;t.lv=3}
+ t.cd=!lens&&paired?1.12:.48;t.angle=-.2;
+ s.pads=[{x:t.x,y:t.y,t}];
+ if(lens){
+  const ally=tower({x:paired?165:103,y:38},8);
+  ally.cd=.75;ally.angle=1.3;
+  s.pads.push({x:ally.x,y:ally.y,t:ally})
+ }
+ const rows=formation===2?[63,91]:[79];
+ s.map={...s.map,roads:rows.map(y=>Array.from({length:300},(_,x)=>({x,y})))};
+ const pack=lens?[
+  [[89]],[[149]],[[72],[94],[116],[81,1],[106,1],[131,1]]
+ ]:[
+  [[91,0,'h']],[[78,0,'h'],[102,0,'k'],[141,0,'b']],
+  [[74],[98,0,'h'],[121],[84,1,'b'],[109,1],[134,1]]
+ ];
+ for(const [x,lane=0,key='m'] of pack[formation]){
+  const e=makeMob(s,key,lane,x);
+  e.hp=e.max=lens?3000:key==='k'?4000:key==='b'?950:key==='h'?650:520;
+  e.speed=lens?4:6;
+  if(key==='h'){e.heal=.98;e.hp-=130}
+ }
+ s.trial={id:s.mobs[0].id,total:0,primary:0,hits:0,special:true,magic:true,rows,
+  cost:t.cost+(lens?s.pads[1].t.cost:0),excess:0,slow:0,
+  flock:lens?null:new Set(),heals:0,stops:0,rams:0,ramDamage:0,
+  lens,pulses:0,borrowed:0,split:0,output:0,support:0};
+ return s
+}
 function practice(f,b,formation=2,across=true,paired=false){
+ if(f===6||f===8)return magicRange(f,b,formation,paired);
  if(f===5||f===9)return controlRange(f,b,formation,paired);
  if(f===3||f===4)return elementRange(f,b,formation,paired);
  if(f===1||f===2)return batteryRange(f,b,formation,paired);
  if(specialTrials[f])return movingTrial(f,b,formation,across);
- const s=fresh(0),arrow=f===0,linked=f===8;
- const x=64,y=arrow||formation===1?63:78;
- const t=tower({x,y},f);
- t.branch=b;t.lv=b?3:1;t.cd=arrow?0:.48;t.angle=0;
+ const s=fresh(0),x=64,y=63,t=tower({x,y},f);
+ t.branch=b;t.lv=b?3:1;t.angle=0;
  s.phase='active';s.number=1;
  s.pads=[{x,y,t}];
- if(linked){
-  const relay=tower({x:95,y:formation===1?34:44},f);
-  relay.cd=1e6;s.pads.push({x:relay.x,y:relay.y,t:relay})
- }
  const offsets=formation===0?[[65,0]]:
   formation===1?[[65,0],[53,-37],[52,38]]:
-  arrow?[[26,0],[42,0],[58,0],[74,0],[90,0]]:
-  Array.from({length:5},(_,i)=>[43+i*15,1]);
+  [[26,0],[42,0],[58,0],[74,0],[90,0]];
  // 每条短路的起点就是靶心，所有目标距离出口一样远，先加入的目标优先。
  const roads=offsets.map(([dx,dy])=>[{x:x+dx,y:y+dy},{x:x+dx+1,y:y+dy},{x:x+dx+2,y:y+dy}]);
  s.map={...s.map,roads};
  for(let j=0;j<roads.length;j++){
-  const armored=!arrow&&formation===2&&j===2;
-  const e=makeMob(s,armored?'b':'m',j);
-  e.hp=e.max=armored?2600:2000;e.speed=0;
+  const e=makeMob(s,'m',j);
+  e.hp=e.max=2000;e.speed=0;
  }
  const primary=s.mobs[0];
  s.trial={id:primary.id,total:0,primary:0,hits:0};
@@ -2052,15 +2204,15 @@ function snowCap(x,y,w){
 // 与地形一样，只在实战复用固定的矢量构件。按当前像素密度绘制，转屏后重建。
 // 缓存只接收静止的局部造型，旋转、后坐、灯光及装填在外层逐帧处理。
 const fixtures=new Map();
-function fixture(name,paint){
+function fixture(name,paint,originY=42){
  if(c!==g){paint();return}
  let plate=fixtures.get(name);
  if(!plate){
   plate=layer(48,48,Math.ceil(board.width/viewW*1.2));
-  onCanvas(plate,()=>at(24,42,paint));
+  onCanvas(plate,()=>at(24,originY,paint));
   fixtures.set(name,plate)
  }
- c.drawImage(plate,-24,-42,48,48)
+ c.drawImage(plate,-24,-originY,48,48)
 }
 function frostArt(b,k,time,t){
  const ice='#68c0dd',deep='#477ca5',mint='#bcffff';
@@ -2417,19 +2569,26 @@ function flockArt(b,k,time){
    at(12,-23,()=>shape('M-6 0H3L1 12 4 19 -4 17 -1 11Z',vert(0,19,'#703554','#d78583','#813967')),1,k*.21);
    rope(12,-11,5,2)
   });
-  plank(0,-4,26,6);plank(0,-7,31,2.7,0,true);
-  shape('M-17 -22Q-6 -26 0 -35Q5 -26 17 -22L15 -19Q0 -17 -15 -19Z',side(-16,32,'#763750','#ca7a81','#6f365b'));
-  for(let i=-2;i<3;i++)at(i*6,-21,()=>shape('M-3 -1H3V1Q0 6 -3 1Z',i%2?'#f7cd8b':'#aa475a'));
+  fixture('canopy',()=>{
+   plank(0,-4,26,6);plank(0,-7,31,2.7,0,true);
+   shape('M-17 -22Q-6 -26 0 -35Q5 -26 17 -22L15 -19Q0 -17 -15 -19Z',side(-16,32,'#763750','#ca7a81','#6f365b'));
+   for(let i=-2;i<3;i++)at(i*6,-21,()=>shape('M-3 -1H3V1Q0 6 -3 1Z',i%2?'#f7cd8b':'#aa475a'));
+   pair(()=>path('M7 -28Q14 -36 16 -30C19 -23 10 -23 12 -29Q13 -26 15 -29Q14 -33 9 -26Z','#d7994d',umber,1.4));
+  });
   heart(0,-32,.78+.14*k);
   wool(0,-13-k*3,'#e5bccd',.87);heart(0,-4,.56)
  }else if(b===2){
   // 高低两层的牧车。后排先跳，前排两只依次跟上。
-  block(-13,-17,26,14,'#a56535');plank(0,-15,28,4);
-  pair(()=>{plank(14,-12,19,3.5,1.48);rope(14,-19,4.5,2)});
+  fixture('cart',()=>{
+   block(-13,-17,26,14,'#a56535');plank(0,-15,28,4);
+   pair(()=>{plank(14,-12,19,3.5,1.48);rope(14,-19,4.5,2)});
+  });
   wool(0,-24-2*k,'#ffebaa',.99);
   for(const i of [-1,1])wool(i*8,-13-3*k*(.75+.25*i),white,.85);
-  plank(0,-6,32,5,.02,true);plank(0,-3,26,3);
-  pair(()=>wheel(12,-3,5.4));rope(0,-6,7,2)
+  fixture('cartWheels',()=>{
+   plank(0,-6,32,5,.02,true);plank(0,-3,26,3);
+   pair(()=>wheel(12,-3,5.4));rope(0,-6,7,2)
+  });
  }else{
   fixture('abbey',()=>{
    drum(0,0,12,14,limestone);arch(0,1,1,true);
@@ -2551,9 +2710,14 @@ function missileArt(b,k,t,time){
   wheel(-12,-3,4.5)
  }
 }
-function lightArt(b,k,a,time){
+function lightArt(b,k,a,time,t){
+ const focus=t.focus;
  const gem=(x,y,r)=>{
-  rim(x,y,r,r,vert(y-r,r*2,'#efe0b4','#b17944','#553729'));rim(x,y,r*.79,r*.78,'#7f2937');el(x,y,r*.66,r*.65,vert(y-r,r*2,'#ffc586','#df4944','#912d31'));el(x-r*.2,y-r*.18,.24*r,.24*r,white)
+  rim(x,y,r,r,vert(y-r,r*2,'#efe0b4','#b17944','#553729'));
+  rim(x,y,r*.79,r*.78,b===2?'#1e494c':'#7f2937');
+  const glass=b===2?['#c2fff3','#529e9d','#235664']:['#ffc586','#df4944','#912d31'];
+  el(x,y,r*.66,r*.65,vert(y-r,r*2,...glass));
+  el(x-r*.2,y-r*.18,.24*r,.24*r,white)
  };
  if(!b){
   fixture('lantern',()=>{
@@ -2577,32 +2741,35 @@ function lightArt(b,k,a,time){
    rim(0,-21,14.6,14.6,side(-14,28,'#69411e','#efb860','#914c25'),1.8);
    rim(0,-21,12.4,12.4,iron);
   });
-  at(0,-21,()=>{
+  at(0,-21,()=>fixture('blades',()=>{
    for(let j=0;j<8;j++)at(0,0,()=>{
     shape('M-3 -12L5 -11 1 -5 -5 -7Z',vert(-12,7,'#ffd989','#ad6430'));
     pin(0,-13,.8,iron)
    },1,j*pi/4);
-  },1,time*.15+k*.38);
-  gem(0,-21,8.9-k*2);el(1.7*cos(a),-21+1.7*sin(a),2.6,5.1,sun);
+  },24),1,time*.15+k*.38+focus*1.07);
+  gem(0,-21,8.9-k*2-focus*3.1);el(1.7*cos(a),-21+1.7*sin(a),2.6,5.1,sun);
   for(const i of [-1,1]){block(i*14-2,-24,5,10,iron);pin(i*14,-19,1.8)}
-  wheel(9,-6,4.6)
+  at(9,-6,()=>fixture('pinion',()=>wheel(0,0,4.6),24),1,focus*2+k*.54)
  }else if(b===2){
   // 光桥的两座镜塔共用一排拱券，顶部通过悬索相接。
-  path('M-11 -30Q0 -17 11 -30M-11 -28Q0 -15 11 -28',null,umber,1.13);
-  block(-11,-12,22,12,'#ba8750');arch(0,0,1.28);
-  for(const i of [-1,1]){
-   const x=i*10;
-   drum(x,0,6.6,16);arch(x,-3,.68,true);
-   plank(x,-13,15,3.2);
-   at(x,-21,()=>{
-    block(-6,-9,12,16,iron);
-    shape('M-9 -6L-5 -10 0 -15 5 -10 9 -6Z',side(-9,18,'#803630','#d5753b','#7b3423'));
-    pin(0,-14,1.4);
-    gem(0,0,7.36);el(cos(a)*2,sin(a)*2,1.3,1.6,sun)
-   })
-  }
-  plank(0,-12,17,2);
-  shard(0,-19-k*3,5.75,'#df8092',0,1.27)
+  fixture('twins',()=>{
+   path('M-11 -30Q0 -17 11 -30M-11 -28Q0 -15 11 -28',null,umber,1.13);
+   block(-11,-12,22,12,'#ba8750');arch(0,0,1.28);
+   for(const i of [-1,1]){
+    const x=i*10;
+    drum(x,0,6.6,16);arch(x,-3,.68,true);
+    plank(x,-13,15,3.2);
+    at(x,-21,()=>{
+     block(-6,-9,12,16,iron);
+     shape('M-9 -6L-5 -10 0 -15 5 -10 9 -6Z',side(-9,18,'#803630','#d5753b','#7b3423'));
+     pin(0,-14,1.4);
+     gem(0,0,7.36)
+    })
+   }
+   plank(0,-12,17,2);
+  });
+  for(const i of [-1,1])el(i*10+cos(a)*2,-21+sin(a)*2,1.3,1.6,sun);
+  shard(0,-19-k*3-focus*2,5.75,'#7bbec9',0,1.27)
  }else{
   // 黄铜三脚仪，三棱镜随聚焦抬升。
   fixture('tripod',()=>{
@@ -2614,7 +2781,7 @@ function lightArt(b,k,a,time){
    housing(0,0,7,9);wheel(0,-5,4.8);
    plank(0,-10,32,4);block(-12,-14,24,4,honey);
   });
-  at(0,-21-k*2,()=>{
+  at(0,-21-k*2-focus*2,()=>fixture('prism',()=>{
    el(0,-1,13.8,13.8,null,ink,3.45);
    el(0,-1,13.8,13.8,null,'#d79843',2.24);
    for(let i=0;i<12;i++)at(0,-1,()=>stroke(0,-13,0,-15,umber,.69),1,i*pi/6);
@@ -2622,7 +2789,7 @@ function lightArt(b,k,a,time){
    path('M0 -12L-1 1 -12 7Z','#94b6ed');path('M0 -12L12 7 -1 1Z','#ffe796');
    path('M-11 7L-1 1 11 7Z','#dd6073');path('M-11 7L-1 1 11 7 M-1 1L0 -12M-4 -5L-7 1',null,white,1.1);
    pin(0,-14,1.72,steel)
-  });
+  },24));
   for(const i of [-1,1]){block(i*14-2,-23,4,14,iron);pin(i*14,-20,1.47)}
  }
 }
@@ -2798,8 +2965,6 @@ function artScale(f,b,ally=false){
 const emitters={
  ice:[2,0,24],ice_splash:[2,1,20],ice_freeze:[2,2,21],
  wind:[5,0,21],wind_vortex:[5,1,23],
- sheep:[6,0,14],sheep_turncoat:[6,1,13],sheep_contagion:[6,2,21],
- laser:[8,0,19],laser_core:[8,1,21],laser_resonance:[8,2,21],laser_refract:[8,3,21],
  magnet_storm:[9,3,19]
 };
 function emitterHeight(f,s){
@@ -3019,6 +3184,77 @@ function mobHeight(e,p,t){
  const height=e.key==='k'?16:e.key==='w'&&!e.sheep?18:8;
  return p.y-height-Math.min(e.lift,Math.max(0,p.y-height-13))+(e.stun||e.frozen||e.flow?0:sin(t*(e.dash?22:9))*1.1)
 }
+// 羊蹄和影子随扑击移动，路上的小尘圈标记返回点。伤害与位移共用接触时刻。
+function walkingSheep(e,p,y,time){
+ const r=e.ram,age=r?.age||0,charmed=e.hex>0;
+ const wind=clamp(age/.13,0,1),out=clamp((age-.13)/(ramHit-.13),0,1);
+ const back=clamp((age-ramHit)/(ramEnd-ramHit),0,1);
+ const leap=out*(1-back),duck=sin(pi*wind);
+ const pop=reduceMotion.matches?0:(e.morph||0)/.38;
+ const dest=r?project(r):p,dx=dest.x-p.x,dy=dest.y-p.y;
+ const dir=dx<0?-1:1,reach=1-Math.min(.75,16/(Math.hypot(dx,dy)||1));
+ const x=p.x+dx*leap*reach-dir*duck*2,base=p.y+dy*leap*reach;
+ const run=reduceMotion.matches||e.frozen||e.stun?0:sin(time*15);
+ const lift=reduceMotion.matches?0:sin(pi*leap)*(back?4:8)+sin(pi*pop)*5;
+ if(r&&leap){
+  el(p.x,p.y,8,2.4,null,'#ffecb772',1);
+  el(x,base,8,2.4,'#57323556');
+  if(!back)for(const i of [-1,1])stroke(p.x,p.y-4+i*3,x-dir*5,base-5-lift+i*3,'#fff2cdbd',1.2)
+ }
+ const v=base+y-p.y-lift+duck*2-Math.abs(run)*1.3;
+ const size=1-.58*pop+.24*sin(pop*pi);
+ at(x,v,()=>{
+  for(const i of [-1,1])for(const j of [0,1]){
+   const h=i*4+j*2-2;
+   stroke(h,3,h+run*i*(j?1:-1)*1.9,7-j-leap*1.6,'#482b21',2.2)
+  }
+  rim(-8,-2,3,2.8,cream);
+  path('M-8 1Q-11 -3 -7 -5Q-6 -9 -2 -7Q1 -10 4 -7Q9 -8 8 -3Q11 2 6 4Q4 7 0 5Q-4 7 -5 4Q-9 5 -8 1Z',
+   vert(-8,14,white,charmed?'#ffdabb':'#fff7dd','#bc8b64'),umber,1.8);
+  path('M-7 -3Q-6 -6 -3 -5C-6 -1 0 0 -1 -4M-2 2Q1 4 2 1',null,'#d7ad81',.8);
+  at(6,duck*2-leap*.7,()=>{
+   if(charmed){
+    path('M-3 -1L-4 6 -9 4 -4 1Z','#bb3448',umber,1.2);
+    rim(-2,5,1.7,1.8,sun)
+   }
+   rim(1,0,4.6,4.4,'#54342a');rim(4,2,2.85,2.25,'#613c2c');
+   el(2,-.7,1.36,1.59,white);el(2.5,-.6,.68,1,ink);
+   el(5.4,1.8,.58,.48,ink);
+   if(charmed){
+    rim(-3,-2,4,4.3,'#da9e49');
+    path('M-3 0C-8 -3 -1 -7 -1 -3Q-1 -1 -3 -2',null,'#85502b',1.16);
+    heart(0,-8,.57)
+   }else{
+    el(-3,-1,3.3,1.55,umber,null,0,-.45);
+    rim(1,-4,3.3,2.1,white)
+   }
+  },1,duck*.27)
+ },dir*size*(1+.11*duck),dir*(duck*.21-.17*sin(leap*pi)),size*(1-.23*duck));
+ return {x,y:v}
+}
+function herbChant(x,y,u){
+ el(x,y,10,3,'#84bc514f','#497438',1.2);
+ c.beginPath();c.ellipse(x,y,10,3,0,-pi/2,-pi/2+2*pi*u);finish(null,'#ecffba',1.5);
+ at(x,y-31,()=>{
+  glow(0,0,10,'#bde673ce');
+  for(const i of [-1,1])el(i*2.7,-2,2.1,4.3,'#87c65a','#375238',1.65,-i*.78);
+  stroke(0,2,0,-5,white,1.3);stroke(-3,-1,3,-1,white,1.3)
+ },.58+.52*u)
+}
+function yarn(m,u){
+ if(m.b===3)return;
+ const p=project(m.from||m.t),q=project(m.target),rose=m.b===1;
+ const y=p.y-(m.from?8:artScale(6,m.b)*[14,13,24][m.b]-5);
+ const pos=v=>[p.x+(q.x-p.x)*v,y+(q.y-8-y)*v-(m.from?12:19)*sin(pi*v)];
+ c.beginPath();
+ for(let i=0;i<8;i++)c.lineTo(...pos(Math.max(0,u-(7-i)*.062)));
+ finish(null,rose?'#ac4966':'#b37b44',2.2);finish(null,rose?'#ffced2':white,1.24);
+ at(...pos(u),()=>{
+  rim(0,0,4.1,4.1,rose?'#d3556c':'#ffe6ad');
+  path('M-4 0Q0 -5 4 0M-4 2Q0 -3 4 2M0 4L3 1',null,white,1.1)
+ },m.from?.78:1,5*u);
+ if(rose)heart(...pos(Math.max(0,u-.24)),.68)
+}
 function drawMob(e){
  const p=project(e),t=(inTrial?rangeTest.state.elapsed:sky)+e.id;
  const shadow=1-e.lift/85;
@@ -3034,7 +3270,13 @@ function drawMob(e){
   },crystalSize(e));
   prison(e,p.x,y,false)
  }
- if(e.sheep)wool(p.x,y,e.hex?'#f7baff':white,1);
+ let sheep;
+ if(!e.sheep&&e.key==='h'&&e.heal<=chantTime&&!e.frozen&&!e.stun)herbChant(p.x,p.y,1-e.heal/chantTime);
+ if(e.sheep)sheep=walkingSheep(e,p,y,t);
+ else if(e.unfold&&!reduceMotion.matches){
+  const k=e.unfold/.3;
+  creature(e.key,p.x,y-3*sin(k*pi),bodyScale[e.key]*(1-.42*k+.18*sin(pi*k)),t,e.flash)
+ }
  else if(e.flow){
   const twist=e.flow.field.mode==='twister';
   const scale=bodyScale[e.key]*(1-Math.min(.17,e.lift*.004));
@@ -3055,7 +3297,7 @@ function drawMob(e){
   el(p.x,p.y,11,4,null,violet,1.3);
   bolt(p.x+8,y-5,.52,'#eaabff')
  }else if(e.vuln)el(p.x,y,11,11,null,'#e39374',1.2);
- paintHealth(e,p,y)
+ paintHealth(e,sheep||p,sheep?.y??y)
 }
 function paintHealth(e,p,y){
  if(e.hp<e.max||e.key==='k'){
@@ -3696,10 +3938,90 @@ function emberBlast(p,u){
  star(x,y,16*(1-u)**2,sun,u+.72);
  c.restore()
 }
+// 连线、聚能和实际命中共用镜片坐标，竖屏时只旋转地面，不转动塔身。
+const lensHeights=[19,21,21,21];
+function lensPort(t,s){
+ const p=project(t),ally=inTrial&&s.trial?.lens&&s.pads[0].t!==t;
+ return {x:p.x,y:p.y+5-artScale(8,t.branch,ally)*lensHeights[t.branch]}
+}
+function lensLink(s,t,k){
+ const a=lensPort(t,s),b=lensPort(k,s);
+ c.save();c.setLineDash([3,3]);
+ stroke(a.x,a.y,b.x,b.y,'#693b39a8',1.8);
+ stroke(a.x,a.y,b.x,b.y,'#ffe9a7ce',.8);
+ c.restore()
+}
+const prismColors=['#258fa6','#e29a2b','#bf4a76'];
+function lensCharge(s,m,u){
+ const a=lensPort(m.t,s),network=links(s,m.t),heavy=m.b===1;
+ const src=m.b===2&&beamRoute(m.t,m.target,network);
+ const tint=heavy?'#ffbf57':'#ef7353';
+ for(const k of network){
+  const z=lensPort(k,s),out=k===src;
+  const from=out?a:z,to=out?z:a;
+  const move=v=>[from.x+(to.x-from.x)*v,from.y+(to.y-from.y)*v];
+  const v=heavy?u*2%1:u;
+  const color=out?'#7ce4e1':tint;
+  stroke(...move(0),...move(1),color+'74',1.6);
+  stroke(...move(Math.max(0,v-.18)),...move(v),color,2.4);
+  stroke(...move(Math.max(0,v-.09)),...move(v),white,1.4);
+  star(...move(v),3.7,white,v*3)
+ }
+ const r=heavy?7:4;
+ glow(a.x,a.y,9+10*u,tint+'c4');
+ if(heavy){
+  for(let i=0;i<9;i++){
+   const j=i*2.4+u*1.6,d=4+(1-u)*(16+i%4*3);
+   stroke(a.x+cos(j)*d,a.y+sin(j)*d,a.x+cos(j)*(d+4),a.y+sin(j)*(d+4),i%2?white:sun,1.3)
+  }
+  el(a.x,a.y,20-15*u,20-15*u,null,'#fff6b8bf',1.4)
+ }
+ el(a.x,a.y,1+r*u,1+r*u,white);
+ star(a.x,a.y,4+u*r*1.7,'#fffede',.35)
+}
+function lensShot(s,f,p,q,u){
+ const mode=f.type,bridge=mode==='bridge',split=mode==='spectrum';
+ const twin=mode==='laser_resonance',heavy=mode==='laser_core',glass=mode==='laser_refract';
+ const b=bridge?2:twin?(f.size<0?2:f.size):heavy?1:glass?3:0;
+ const ally=inTrial&&s.trial.lens&&(p.x!==s.pads[0].x||p.y!==s.pads[0].y);
+ const x=p.x,y=split?p.y-7:p.y+5-artScale(8,b,ally)*lensHeights[b];
+ const X=q.x,Y=bridge?q.y+5-artScale(8,f.size,true)*lensHeights[f.size]:q.y-7;
+ const tint=split?prismColors[f.size]:heavy?'#ed752b':twin||bridge?'#399da3':glass?'#7863ac':'#c53c39';
+ const w=(heavy?8.3:split?3.2:4.2)*(1-.66*u);
+ const beam=(ax,ay,v)=>{
+  stroke(ax,ay,X,Y,tint+'55',v*2);
+  stroke(ax,ay,X,Y,tint,v);
+  stroke(ax,ay,X,Y,heavy?'#fff4a8':white,v*.46)
+ };
+ if(bridge||twin&&f.size<0){
+  for(const i of [-1,1])beam(x+i*10*artScale(8,2),y,w*.69)
+ }else beam(x,y,w);
+ if(heavy){
+  for(const v of [.25,.52,.79]){
+   const h=Math.min(1,v+u*.36);
+   el(x+(X-x)*h,y+(Y-y)*h,2.2,9*(1-u),null,'#ffe48a',1.26,Math.atan2(Y-y,X-x))
+  }
+  for(let i=0;i<8;i++){
+   const a=i*2.4,d=(i%2?21:15)*u;
+   stroke(X+d*cos(a),Y+d*sin(a),X+(d+5)*cos(a),Y+(d+5)*sin(a),i%2?sun:white,1.5)
+  }
+ }
+ if(glass){
+  at(X,Y,()=>{
+   path('M0 -7L6 4H-6Z','#e1faff',ink,1.4);
+   path('M0 -6L0 2 -5 3Z',azure);path('M0 -6L5 3 0 2Z',sun)
+  },1,u*2)
+ }else{
+  glow(X,Y,heavy?17:8,tint+'b0');
+  star(X,Y,(heavy?13:split?5:7)*(1-u),white,.36+u*2)
+ }
+}
 function drawRelays(s){
  for(const m of s.relays){
   const u=m.age/m.duration;
-  if(m.kind==='strike')callStorm(project(m),u,true);
+  if(m.kind==='wool')yarn(m,u);
+  else if(m.kind==='lens')lensCharge(s,m,u);
+  else if(m.kind==='strike')callStorm(project(m),u,true);
   else if(m.kind==='seed')flySeed(m,u,s.trial?.control);
   else if(m.kind==='fuse'){
    const p=project(m);
@@ -3985,29 +4307,45 @@ function drawEffects(s){
      windLeaf(x+i*12*u,p.y-9*sin(pi*u),.85,u*i*6,'#73935d')
     }
     break;
-   case 'sheep':case 'sheep_contagion':
-    at(...point(u,14),()=>{if(mode==='sheep')wool(0,0,white,.58);else heart(0,0,.79)});
-    for(let i=0;i<4;i++)star(...point(i*.25,14),2.6,cream,u*2);break;
-   case 'sheep_turncoat':case 'hex':
-    ray('#ec95b8');heart(tx,ty-7*sin(pi*u),1.2);heart(X,Y-16*u,.72);break;
-   case 'sheep_aura':
-    wave(sun,r*u,2);wreath(8,r*u,()=>el(0,0,6,2.8,null,cream,1.7));break;
-   case 'laser':ray('#df4b5e',3);star(X,Y,5,white);break;
-   case 'laser_core':
-    ray('#c63e4a',7*(1-u)+2);stroke(x,y,X,Y,'#e6c46f',2.6);star(X,Y,10,sun,u*3);break;
-   case 'laser_resonance':
+   case 'fleece':{
+    const rose=r===1,d=(r<0?12:15)*Math.sqrt(u);
+    for(let i=0;i<6;i++){
+     const a=i*pi/3+.37*u,sz=(i%2?3.5:2.6)*(1-u*.86);
+     const xx=x+d*cos(a),yy=y+d*.65*sin(a)-6*u;
+     if(rose&&i%3===0)heart(xx,yy,sz*.25);
+     else{
+      el(xx,yy,sz*1.13,sz,cream,'#865637',.85);
+      el(xx+sz*.4,yy-sz*.58,sz*.82,sz*.82,white)
+     }
+    }
+    break
+   }
+   case 'butt':
+    wave('#fff1b1',5+14*u,1.7,.35);
+    for(let i=0;i<6;i++){
+     const a=i*1.05+.28,d=4+13*u;
+     stroke(x+d*cos(a),y+d*sin(a),x+(d+6)*cos(a),y+(d+6)*sin(a),i%2?'#a8402c':white,1.8)
+    }
+    star(x,y,9*(1-u),sun,u);break;
+   case 'ward':
+    at(x,y-8*u,()=>{
+     shape('M-7 -4L0 -7 7 -4Q7 5 0 8Q-7 5 -7 -4Z','#507074');
+     path('M-3 0L-1 3 4 -3',null,cream,1.55)
+    });break;
+   case 'silence':
     for(const i of [-1,1]){
-     const dx=10*i*artScale(8,2);
-     c.beginPath();c.moveTo(x+dx,y);c.quadraticCurveTo(tx+dx,ty,X,Y);finish(null,i>0?'#e3627b':'#ffe5ee',2)
+     windLeaf(x+i*(4+10*u),y-13+9*u,1.4,u*i*4,'#79ab52');
+     stroke(x-4,y-8+i*4,x+4,y-8-i*4,'#a43d27',2.4)
     }
     break;
-   case 'laser_refract':{
-    const a=Math.atan2(Y-y,X-x);
-    for(const i of [-1,0,1]){
-     const dx=sin(a)*i*2,dy=-cos(a)*i*2;stroke(x+dx,y+dy,X+dx,Y+dy,[azure,sun,'#e779ab'][i+1],1.6)
-    }
-    star(X,Y,7,white,u*2);break
+   case 'sheep_aura':{
+    const d=r*clamp((u*.67-3*STEP)/(13*STEP),0,1);
+    wave('#f6d79085',d,5);wave('#fff6c1',d,1.2);
+    wreath(12,d,()=>path('M-6 0Q0 -6 6 0Q0 6 -6 0Z',cream,amber,1));
+    break
    }
+   case 'laser':case 'laser_core':case 'laser_resonance':case 'laser_refract':
+   case 'bridge':case 'spectrum':lensShot(s,f,p,q,u);break;
    case 'attract':
     if(u<.61)for(const i of [-1,1]){
      const d=(1-u)*i,scale=artScale(9,f.sourceHeight);
@@ -4087,7 +4425,14 @@ function draw(s){
   const t=selected.t||tower(selected,choice);
   const a=project(selected),range=stats(t).range;
   el(a.x,a.y,range,range,'#fff4c229','#fff1b1',1.1);
-  for(const k of links(s,t)){const b=project(k);stroke(a.x,a.y,b.x,b.y,stats(t).color,1.3)}
+  for(const k of links(s,t)){
+   const b=project(k);
+   if(t.f===8&&(t.branch===2||!t.branch&&preview===2&&selected.t)){
+    const reach=stats(k).range;
+    el(b.x,b.y,reach,reach,'#7eeada1c','#b9f1e7',1)
+   }
+   if(t.f!==8||!selected.t)stroke(a.x,a.y,b.x,b.y,stats(t).color,1.3)
+  }
  }
  for(const p of s.pads){
   if(!p.t){
@@ -4103,10 +4448,7 @@ function draw(s){
    for(const t of links(s,p.t)){
     if(t.x<p.t.x||t.x===p.t.x&&t.y<p.t.y)continue;
     if(t.f===10)bellLink(p.t,t);
-    else{
-     const a=project(p),b=project(t);
-     stroke(a.x,a.y-18,b.x,b.y-18,stats(t).color+'aa',1.4)
-    }
+    else lensLink(s,p.t,t)
    }
   }
  }
@@ -4354,6 +4696,37 @@ function controlSounds(cues,now){
   }
  }
 }
+let lastWool=-500,lastRam=-500,lastLens=-500,lastFocus=-500;
+function magicSounds(cues,now){
+ if(now-lastWool>125){
+  if(cues.has('baa')){
+   lastWool=now;
+   noise(326,470,.08,.04,'triangle');noise(474,285,.21,.036,'triangle',.064);
+   noise(905,580,.17,.016,'sine',.082)
+  }else if(cues.has('wool')||cues.has('charm')||cues.has('pasture')){
+   lastWool=now;
+   noise(460,834,.16,.036);
+   if(cues.has('charm'))noise(995,1185,.26,.024,'sine',.06);
+   if(cues.has('pasture'))noise(665,660,.57,.033,'triangle',.036)
+  }
+ }
+ if(cues.has('butt')&&now-lastRam>110){
+  lastRam=now;noise(241,63,.18,.07,'triangle');gust(1700,123,.14,.08)
+ }
+ if(cues.has('focus')&&now-lastFocus>240){
+  lastFocus=now;noise(195,890,.47,.031);noise(422,1150,.31,.024,'sine',.14)
+ }
+ if(now-lastLens<95)return;
+ if(cues.has('lance')){
+  noise(1210,132,.25,.056,'triangle');noise(187,68,.34,.058);gust(3600,240,.25,.074)
+ }else if(cues.has('prism')){
+  for(let i=0;i<3;i++)noise(660*1.25**i,648*1.25**i,.22,.027,'sine',.037*i)
+ }else if(cues.has('sync')){
+  noise(590,310,.15,.035);noise(881,460,.15,.031,'sine',.038)
+ }else if(cues.has('light'))noise(928,390,.128,.03,'triangle');
+ else return;
+ lastLens=now
+}
 function playCues(s){
  if(!sound||!s.cues?.length)return;
  const cues=new Set(s.cues),now=performance.now();
@@ -4370,6 +4743,7 @@ function playCues(s){
  batterySounds(cues,now);
  elementSounds(cues,now);
  controlSounds(cues,now);
+ magicSounds(cues,now);
  const bell=[...cues].find(key=>chimes[key]);
  if(bell&&now-lastChime>112){
   lastChime=now;
@@ -4578,7 +4952,7 @@ function rebuildSlots(){
 let rangeTest=null;
 function movingRange(s){
  const t=s.pads[0].t,missile=t.f===7;
- const rows=s.trial.control?s.trial.rows:s.trial.element?[rangeTest.formation?72.5:80]:missile?(rangeTest.formation===1?[38,83]:[83]):[70];
+ const rows=s.trial.control||s.trial.magic?s.trial.rows:s.trial.element?[rangeTest.formation?72.5:80]:missile?(rangeTest.formation===1?[38,83]:[83]):[70];
  // 远山与针叶林留出弹道的天空，近景的行军路与战斗坐标一致。
  c.fillStyle=vert(0,112,'#95b6b4','#e9d9ba','#bac5a0');c.fillRect(0,0,228,112);
  el(174,24,14,14,'#fff5b480');
@@ -4592,7 +4966,7 @@ function movingRange(s){
   if(i%3===0)path('M'+x+' '+y+'l-3 -3 3 2 2 -4 -1 5Z','#6276358f')
  }
  for(const y of rows){
-  const start=s.trial.control?56:s.trial.element?57:missile?41:-20;
+  const start=s.trial.control||s.trial.magic?56:s.trial.element?57:missile?41:-20;
   const extra=s.trial.element&&rangeTest.formation?15:0;
   for(const [w,col] of [[27,'#936d35'],[25,'#c59053'],[22,'#e8bc7c']])stroke(start,y,248,y,col,w+extra);
   for(let i=0;i<35;i++)el(start+(i*47)%(248-start),y+sin(i*4.2)*8,1.35,.61,i%2?'#edd7b4':'#bf9f76');
@@ -4615,12 +4989,13 @@ function paintRange(s){
  else drawStillRange(t,s);
  // 蝴蝶谷试射场的主靶用金圈标记。
  const main=s.mobs.find(e=>e.id===s.trial.id);
- if(main&&t.f!==10&&!s.trial.control){
+ if(main&&t.f!==10&&!s.trial.control&&!s.trial.magic){
   el(main.x,main.y,11,4,'#e8b93780','#865325',2.2);
   el(main.x,main.y,11,4,null,sun,1.2)
  }
  drawZones(s);
- if((s.trial.control||s.trial.element)&&s.pads[1]){
+ if(s.trial.lens&&links(s,t).length)lensLink(s,t,s.pads[1].t);
+ if((s.trial.control||s.trial.element||s.trial.lens)&&s.pads[1]){
   const a=s.pads[1].t;
   towerArt(a,a.x,a.y+5,artScale(a.f,a.branch,true),a.angle,s.elapsed)
  }else if(s.trial.battery&&s.pads[1]){
@@ -4629,13 +5004,9 @@ function paintRange(s){
  }else if(t.f===10){
   for(const a of s.pads)for(const q of links(s,a.t))if(q.x>a.x)bellLink(a.t,q);
   for(const p of s.pads.slice(1))towerArt(p.t,p.x,p.y+3,.92,0,s.elapsed);
- }else if(s.pads.length>1){
-  const link=s.pads[1].t;
-  stroke(t.x,t.y-17,link.x,link.y-10,stats(t).color,1.4);
-  towerArt(link,link.x,link.y,.72,-2.36,s.elapsed)
  }
  towerArt(t,t.x,t.y+5,artScale(t.f,t.branch),t.angle,s.elapsed);
- const actors=s.trial.control?s.mobs.slice().sort((a,b)=>a.y-b.y):s.mobs;
+ const actors=s.trial.control||s.trial.magic?s.mobs.slice().sort((a,b)=>a.y-b.y):s.mobs;
  for(const e of actors)drawMob(e);
  blastShade(s,228,112);drawEffects(s);cloudHealth(s);c.restore()
 }
@@ -4660,7 +5031,15 @@ function drawStillRange(t,s){
 function trialReadout(s,d){
  const r=s.trial;
  txt('damage',r.total);
- if(r.control){
+ if(r.flock){
+  txt('targets',r.flock.size);txt('stops',r.stops);
+  txt('specialHit',d.b===1?r.rams:r.heals);
+  txt('summary',r.cost+' 金 · 首发 '+(d.paired?'1.12':'0.48')+'s · '+(d.b===1?'冲顶伤害 '+r.ramDamage+' · 治疗 '+r.heals:d.formation===1?'古木王免变羊':'苔巫首次治疗 0.98s'))
+ }else if(r.lens){
+  txt('output',r.output);txt('support',r.support);
+  txt('specialHit',d.b===2?r.borrowed:d.b===3?r.split:r.pulses);
+  txt('summary',r.cost+' 金 · '+(links(s,s.pads[0].t).length?'已连线 · 主塔增伤 '+(d.b===1?65:22)+'%':'断开 · 各自攻击')+(d.b===3?' · 主塔含折射':''))
+ }else if(r.control){
   const wind=d.f===5;
   txt('heldCount',wind?(d.b===1?r.lifts:s.pads[0].t.shots):r.pulls);
   txt('motion',wind?(d.b===3?r.slow.toFixed(1)+'s':round(r.retreat)):r.collisions);
@@ -4709,22 +5088,15 @@ function drawTrial(dt){
  const d=rangeTest;
  if(!d||!dialog.open||d.ended)return;
  if(!d.canvas.isConnected){rangeTest=null;return}
- const {f,b,canvas,formation}=d;
+ const {f,b,canvas}=d;
  d.acc+=dt;
  if(specialTrials[f])d.state.cues=[];
- // 有对照数据的场景在结算后停留，其余塔系循环演示。
+ const limit=f?trialSteps(f,b):ARCHER_STEPS;
  while(d.acc>=STEP){
   d.acc-=STEP;
   tick(d.state);d.steps++;
-  if(specialTrials[f]){
-   if(d.state.phase!=='active')decay(d.state,STEP);
-   if(d.steps>=trialSteps(f,b)){d.ended=true;break}
-   continue
-  }
-  if(!f&&d.steps===ARCHER_STEPS){d.ended=true;break}
-  if(d.state.phase!=='active'||d.state.elapsed>Math.max(4.5,stats(d.state.pads[0].t).cd+1.9)){
-   d.state=practice(f,b,formation);d.steps=0
-  }
+  if(f&&d.state.phase!=='active')decay(d.state,STEP);
+  if(d.steps>=limit){d.ended=true;break}
  }
  const s=d.state;
  playCues(s);
@@ -4753,6 +5125,12 @@ function showTrial(f,b,scroll=dialog.scrollTop,formation=f===1?1:2,across=true,p
   const change=button(name,'',()=>showTrial(f,b,scroll,i,across,paired));
   change.setAttribute('aria-pressed',String(i===formation));controls.append(change)
  });
+ if(f===6||f===8){
+  const label=f===6?(paired?'改早发':'改晚发'):(paired?'连线':'断开');
+  const swap=button(label+' ⇄','swap',()=>showTrial(f,b,scroll,formation,across,!paired));
+  swap.title=f===6?'切换首发时机':'保持投入不变，只移动一级邻塔';
+  controls.append(swap)
+ }
  if(special===batteryTrial||special===elementTrial||special===controlTrial){
   const ally=special===controlTrial?'火塔':special===elementTrial?'箭塔':f===1?'冰塔':'炮塔';
   const swap=button((paired?'− ':'＋ ')+ally,'swap',()=>showTrial(f,b,scroll,formation,across,!paired));
@@ -4775,6 +5153,8 @@ function showTrial(f,b,scroll=dialog.scrollTop,formation=f===1?1:2,across=true,p
    f===4?[['触达','targets'],[b===1?'主靶':'地火','output'],[b===3?'引爆':'击杀','specialHit']]:
    f===5?[[b===1?'卷起':'出手','heldCount'],[b===3?'缓速':'退距','motion'],[b===1?'风眼':paired?'火塔':'首靶','follow']]:
    f===9?[['吸附','heldCount'],['碰撞','motion'],['撞伤','follow']]:
+   f===6?[['变羊','targets'],['打断','stops'],[b===1?'冲顶':'治疗','specialHit']]:
+   f===8?[['主塔','output'],['邻塔','support'],[b===2?'转射':b===3?'折射':'发射','specialHit']]:
    f===7?[['飞行','flightTime'],['直击','direct'],['辐射','fieldHit']]:
    [['投入','budget'],['回响','echoHit'],['驻波','fieldHit']];
   metrics.push(['合计','damage']);
@@ -4792,7 +5172,7 @@ function showTrial(f,b,scroll=dialog.scrollTop,formation=f===1?1:2,across=true,p
   item.setAttribute('aria-pressed',String(i===b));tabs.append(item)
  }
  const state=practice(f,b,formation,across,paired),t=state.pads[0].t;
- canvas.setAttribute('aria-label',stats(t).name+(f===10?'连线演示':'攻击演示，金圈为主靶'));
+ canvas.setAttribute('aria-label',stats(t).name+(f===10||f===8?'连线演示':f===6?'变羊和治疗演示':'攻击演示，金圈为主靶'));
  const foot=boxEl('div','details');
  foot.append(boxEl('p','','<b>'+stats(t).name+'</b>　'+stats(t).desc+'<br><small id="summary">'+(special?'':f?towerText(t):'金圈标记主靶 · 卡片显示六轮总伤害')+'</small>'),
   fromTower?button('返回塔位','',()=>dialog.close()):button('回图鉴','',()=>{book();dialog.scrollTop=scroll}));
