@@ -477,6 +477,43 @@ title: "飞机大战小游戏"
             .uc-icon .gun-icon { height: 28px; }
             .range-option .gun-icon { height: 32px; }
         }
+        /* 双炮联动共用试射层，切换组合不会重发当前手牌。 */
+        .upgrade-title, #bookLinks, #pairName, #pairResult, #pairProgress {
+            display: flex; align-items: center; justify-content: space-between; gap: 8px;
+        }
+        #bookLinks, #draftLinks { font-size: 13px; padding: 6px 10px; min-height: 34px; color: var(--sky); }
+        #bookLinks { margin-bottom: 14px; width: 100%; }
+        #bookLinks span { color: var(--muted); }
+        #pairCanvas { display: block; width: 100%; height: auto; box-shadow: 0 0 0 1px var(--line); }
+        #pairResult, #pairProgress { font: 13px/1.5 var(--mono); color: var(--muted); }
+        #pairResult { margin-top: 10px; }
+        #pairResult b, .link-hint, #pairProgress { color: var(--signal); }
+        #pairProgress { padding-top: 10px; border-top: 1px solid var(--line); }
+        #pairName { font-size: 22px; color: var(--white); justify-content: center; gap: 18px; letter-spacing: 3px; }
+        #pairName .gun-icon:last-child { transform: scaleX(-1); }
+        #pairName .gun-icon { width: 68px; height: 45px; }
+        #pairEffect { color: var(--white); font-size: 15px; }
+        #pairEffect b { color: var(--sky); margin-right: 8px; }
+        .pair-picker { flex-wrap: nowrap; font-size: 14px; }
+        .pair-picker select { flex: 1; min-width: 0; min-height: 38px; padding: 5px 3px; }
+        .pair-picker select:last-child { flex-grow: 1.24; }
+        #pairLab .trial-actions { margin-top: auto; padding-top: 6px; background: var(--panel); position: sticky; bottom: -8px; padding-bottom: 8px; margin-bottom: -8px; }
+        #trialPanel #setPair { flex: 1; min-height: 42px; background: var(--sky); color: var(--inverse); font-size: 15px; font-weight: 600; }
+        #trialPanel #setPair:disabled { opacity: .65; cursor: default; }
+        @media (max-width: 610px), (max-height: 520px) {
+            #pairLab .lab-info { gap: 7px; }
+            #pairName { font-size: 18px; }
+            #pairName .gun-icon { height: 32px; }
+            #pairEffect { font-size: 14px; }
+            #pairProgress { padding-top: 5px; }
+            #pairResult { margin-top: 6px; font-size: 12px; }
+            #draftLinks { font-size: 12px; padding-inline: 5px; }
+        }
+        @media (max-width: 359px) {
+            .upgrade-title { font-size: 15px; }
+            #pairResult { gap: 4px; }
+        }
+
     </style>
 </head>
 <body>
@@ -530,7 +567,7 @@ title: "飞机大战小游戏"
             <footer class="help">
                 <span class="keyboard"><kbd>WASD</kbd> / <kbd>↑↓←→</kbd> 移动</span>
                 <span class="keyboard"><kbd>空格</kbd> 暂停</span>
-                <span class="keyboard"><kbd>G</kbd> 图鉴</span>
+                <span class="keyboard"><kbd>G</kbd> 图鉴 · <kbd>C</kbd> 联动</span>
                 <span class="touch">在战场上拖动移动 · 自动开火</span>
             </footer>
         </main>
@@ -574,7 +611,40 @@ title: "飞机大战小游戏"
     <div id="upgradePanel" class="overlay hidden" role="dialog" aria-modal="true" aria-label="升级选择"></div>
     <div id="codexPanel" class="overlay hidden" role="dialog" aria-modal="true" aria-label="图鉴"></div>
     <div id="trialPanel" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="rangeTitle">
-        <section class="lab">
+        <section id="pairLab" class="lab" hidden>
+            <div class="range-top">
+                <h2 id="pairTitle">联动试射</h2>
+                <button id="leavePair">返回游戏</button>
+            </div>
+            <div class="range-grid">
+                <div class="trial-view">
+                    <div class="trial-tabs">
+                        <button data-path="hold">定点</button>
+                        <button data-path="sweep">横扫</button>
+                        <button data-path="push">突进</button>
+                        <button id="replayPair">重播</button>
+                    </div>
+                    <canvas id="pairCanvas" width="800" height="636" aria-label="双炮联动演示"></canvas>
+                    <div id="pairResult" aria-live="polite" title="无改装，沿用本局被动，靶机不会被击毁。两组仅联动开关不同。"></div>
+                </div>
+                <div class="lab-info">
+                    <div class="pair-picker range-option">
+                        <select id="firstGun" aria-label="第一门终型"></select> ×
+                        <select id="nextGun" aria-label="搭档与联动"></select>
+                    </div>
+                    <div id="pairName"></div>
+                    <div class="range-copy" id="pairEffect"></div>
+                    <div id="pairProgress"></div>
+                    <div class="range-copy" id="pairTip"></div>
+                    <div class="trial-actions">
+                        <button id="clearPair">取消目标</button>
+                        <button id="setPair">设为本局目标</button>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section id="gunLab" class="lab">
             <div class="range-top">
                 <h2 id="rangeTitle">重炮试射</h2>
                 <select id="rangeWeapon" aria-label="切换试射武器" hidden>
@@ -1003,8 +1073,268 @@ title: "飞机大战小游戏"
         }
 
         // 脉冲武器按独立冷却开火。刻印、卫星和蓄力每步更新，各自管理再次生效的间隔。
+        // 一局可以规划两门终型，同时只接通一组。目录顺序独立于玩家的获得顺序。
+        const LINK_GUNS={
+            laser:['main',0], mark:['main',1], scatter:['spread',0], swarm:['spread',1],
+            blade:['side',0], ring:['side',1], well:['heavy',0], siege:['heavy',1]
+        };
+        function combo(name,route,desc,wait) { return {name,route,desc,wait}; }
+        const LINKS={
+            laser_scatter:combo('熔点','hold','激光持续聚焦后，在目标高度引爆霰弹，横扫同一排。',48),
+            laser_swarm:combo('指引','hold','跟住一架敌机至聚焦，蜂群从两翼增援，集中追击它。',54),
+            laser_blade:combo('折光','sweep','回刃向主光束外的敌机折射激光。让机头对准重装机，回刃负责侧翼。',48),
+            laser_ring:combo('棱镜阵','hold','停稳展开星环，三颗卫星向前分出平行光束。',36),
+            laser_well:combo('引力透镜','hold','将光束对准引力井，在井的前方展开宽幅光柱。',24),
+            laser_siege:combo('热启动','push','保持激光聚焦，裂舰炮额外蓄力。移动跟线也能继续充能。',30),
+            mark_scatter:combo('裂纹','sweep','划过引爆时，从刻印位置向四周打出短程破片。',24),
+            mark_swarm:combo('接力','sweep','划过引爆时，放出两枚微型导弹，追击附近敌人。',30),
+            mark_blade:combo('回锋','sweep','横扫引爆留下 1.6 秒残印。拉动回刃，敌机进入斩线时一刀穿过残印。',30),
+            mark_ring:combo('回充','sweep','划过引爆为护盾充能，缩短 1.5 秒恢复时间。已有盾时释放护身脉冲。',36),
+            mark_well:combo('潮汐','sweep','划过引爆在原地留下短时漩涡，把邻敌拉到下一次扫线的位置。',42),
+            mark_siege:combo('动能储备','sweep','划过引爆存入 0.3 秒蓄力。移动不清空这笔储备，短暂停稳即可狙击。',24),
+            scatter_blade:combo('碎刃','push','在近距双倍区命中，从撞击点向两翼抛出一对回旋刃。',48),
+            scatter_ring:combo('冲角','push','迎着敌群前压，趁星环收拢时用近距双倍霰弹命中，震荡周围敌机。',36),
+            scatter_well:combo('井喷','hold','引力井尚在场时，霰弹齐射会在井心额外打出一圈破片。',36),
+            scatter_siege:combo('破舱','hold','停稳狙击后，弹头在目标处爆开，对附近敌机造成范围伤害。',40),
+            swarm_blade:combo('归巢','sweep','回收飞刃时补给两枚追踪弹，边撤边反击。',36),
+            swarm_ring:combo('蜂巢','hold','停稳展开星环，卫星轮流发射追踪弹拦截漏网之敌。',24),
+            swarm_well:combo('引力弹弓','hold','把导弹送入引力井，提前获得远距增伤，并向两侧分出副弹。',32),
+            swarm_siege:combo('校射','hold','远距导弹命中后，缩短裂舰炮的装填时间。装填完成时改为增加蓄力。',40),
+            blade_well:combo('星弦','sweep','把回刃拉过敌群，回刃与引力井之间的连线切伤敌机。',26),
+            blade_siege:combo('归鞘','sweep','收回飞刃后获得 0.8 秒稳定期，移动也能给裂舰炮蓄力。',60),
+            ring_well:combo('双星','hold','展开星环，两颗外侧卫星与井心相连，切割中间的敌机。',42),
+            ring_siege:combo('堡垒','hold','裂舰炮开火时恢复护盾。若护盾已就绪，卫星向外齐射。',48)
+        };
+        let linkPlan=null, jointUsed=false;
+        const linkNames=key=>key.split('_').map(k=>finalForm(...LINK_GUNS[k]).name);
+        const linkTitle=key=>linkNames(key).join(' × ');
+        const linkIds=key=>key.split('_').map(k=>LINK_GUNS[k][0]);
+        function linkStatus(key) {
+            const slots=key.split('_').map(k=>LINK_GUNS[k]);
+            if (slots.some(([id,i])=>ownedWeapons[id]===5 && (weaponForms[id]||0)!==i)) return 'conflict';
+            return slots.every(([id])=>ownedWeapons[id]===5) ? 'ready' : 'building';
+        }
+        function linkForm(key,id) {
+            return key?.split('_').map(k=>LINK_GUNS[k]).find(([w])=>w===id)?.[1];
+        }
+        const goalForm=id=>linkForm(linkPlan,id);
+        function partnerLinks(id) {
+            const other=Object.keys(ownedWeapons).find(w=>ownedWeapons[w]===5 && w!==id);
+            if (!other) return [];
+            return Object.keys(LINKS).filter(k=>linkStatus(k)!=='conflict' && linkIds(k).includes(other) && linkIds(k).includes(id));
+        }
+        function linkTarget() {
+            if (!linkPlan) return null;
+            const ids=linkIds(linkPlan).filter(id=>ownedWeapons[id]!==5);
+            if (ids.includes(priorityWeapon)) return priorityWeapon;
+            return ids.sort((a,b)=>(ownedWeapons[a]||0)-(ownedWeapons[b]||0))[0]||null;
+        }
+        function connectLink(key,tick) {
+            return {key,next:tick,events:0,lines:[],last:-Infinity};
+        }
+        function updateLink() {
+            if (linkPlan && linkStatus(linkPlan)==='conflict') linkPlan=null;
+            const prev=battleRig.link;
+            // 首个完成的搭配固定为自动档。第三门进化和规划未完成的组合都不抢占它。
+            battleRig.autoLink ??= Object.keys(LINKS).find(k=>linkStatus(k)==='ready');
+            const key=linkPlan && linkStatus(linkPlan)==='ready' ? linkPlan : battleRig.autoLink;
+            if (key===prev?.key) return;
+            if (prev) battleRig.linkReady=Math.max(prev.next,battleRig.linkReady||0);
+            battleRig.link=key ? connectLink(key,Math.max(battleTick,battleRig.linkReady||0)) : null;
+            needsRedraw=true;
+        }
+
+        // 联动弹独立标记，不再产生二次联动。直伤均通过场景 hit 结算护盾和核心倍率。
+        function linkRound(a,x,y,angle,type='chip',target=null) {
+            const blade=type==='blade', seeker=type==='seeker';
+            const size=blade?14:6, speed=blade?5:6;
+            const b={x:x-size/2,y:y-size/2,width:size,height:size,vx:Math.cos(angle)*speed,vy:Math.sin(angle)*speed,
+                type:blade?'side':'spread',damage:blade?2:1,linked:true};
+            if (blade) Object.assign(b,{boom:true,age:0,maxLife:3,turned:false,spin:0,reap:2,relay:0});
+            else if (seeker) Object.assign(b,{damage:2,seeker:true,target,guideIn:3,distance:0,boost:135,life:2});
+            else b.life=.38;
+            a.bullets.push(b);
+        }
+        function linkBurst(a,p,n=10) {
+            for(let i=0;i<n;i++) linkRound(a,p.x,p.y,i*Math.PI*2/n);
+        }
+        function linkBeam(a,p,q,width,damage) {
+            const dx=q.x-p.x,dy=q.y-p.y,len2=dx*dx+dy*dy||1;
+            let hits=0;
+            for(const e of a.enemies) {
+                if(!targetable(e)) continue;
+                const x=e.x+e.width/2-p.x,y=e.y+e.height/2-p.y;
+                const t=Math.max(0,Math.min(1,(x*dx+y*dy)/len2));
+                if(Math.abs(x-dx*t)<e.width/2+width/2 && Math.abs(y-dy*t)<e.height/2+width/2) {
+                    hits++;
+                    a.hit(e,{damage,noImpulse:true});
+                }
+            }
+            if (hits || a.rig.link.key!=='mark_blade') a.rig.link.lines.push({x:p.x,y:p.y,tx:q.x,ty:q.y,width,tick:a.tick});
+            return hits;
+        }
+        function linkPulse(a,p,r,damage) {
+            a.burst(p.x,p.y,r*1.8,'main');
+            for(const e of a.enemies) {
+                if(targetable(e) && Math.hypot(e.x+e.width/2-p.x,e.y+e.height/2-p.y)<r)
+                    a.hit(e,{damage,noImpulse:true});
+            }
+        }
+
+        // 在本步所有原生弹道命中后只结算一次。只消费本步事件，回锋的残印单独保留。
+        const returningBlade=bullets=>bullets.find(b=>b.boom && !b.linked && b.turned);
+        function stepLink(a) {
+            const {ship,rig,tick,bullets}=a, s=rig.link;
+            if (!s) return;
+            if (s.lines.length) s.lines=s.lines.filter(l=>tick-l.tick<14);
+            if (tick<s.next) return;
+            const center={x:ship.x+ship.width/2,y:ship.y+ship.height/2};
+            const {ring,siege}=rig;
+            const shot=siege?.shot?.tick===tick ? siege.shot : null;
+            const cut=s.cut?.tick===tick ? s.cut : null;
+            const wide=ring && ring.radius>=90;
+            const hole=s.key.endsWith('_well') && bullets.find(b=>b.blackhole);
+            const well=hole && {x:hole.x+15,y:hole.y+15};
+            const beam=(p,q,w=10,d=4)=>linkBeam(a,p,q,w,d);
+            const across=(y,d)=>beam({x:0,y},{x:WORLD_WIDTH,y},10,d);
+            const drones=(p,e)=>{for(const sign of [-1,1]) linkRound(a,p.x+12*sign,p.y,-Math.PI/2+sign*.8,'seeker',e);};
+            switch(s.key) {
+                case 'laser_scatter':
+                    if (s.focus?.tick!==tick) return;
+                    across(s.focus.y,4);
+                    break;
+                case 'laser_swarm':
+                    if (s.focus?.tick!==tick) return;
+                    drones(center,s.focus.target);
+                    break;
+                case 'laser_blade': {
+                    const b=returningBlade(bullets);
+                    if (!b) return;
+                    const origin={x:b.x+b.width/2,y:b.y+b.height/2};
+                    const half=laserHalf(a.mods?.main||{});
+                    const flank=a.enemies.filter(e=>targetable(e) && Math.abs(e.x+e.width/2-center.x)>e.width/2+half);
+                    const e=findNearestEnemy(flank,origin.x,origin.y);
+                    if (!e) return;
+                    beam(origin,{x:e.x+e.width/2,y:e.y+e.height/2},10,3);
+                    break;
+                }
+                case 'laser_ring':
+                    if (!wide) return;
+                    for(const p of ring.points.slice(0,3)) beam(p,{x:p.x,y:0},6,2);
+                    break;
+                case 'laser_well':
+                    if (!well || Math.abs(center.x-well.x)>36) return;
+                    beam(well,{x:well.x,y:0},92,3);
+                    break;
+                case 'laser_siege':
+                    if (!siege || s.focus?.tick!==tick || tick<siege.ready) return;
+                    siege.power=Math.min(siege.limit,siege.power+18);
+                    s.steady=tick+24;
+                    break;
+                case 'mark_scatter':
+                    if (!cut) return;
+                    linkBurst(a,cut);
+                    break;
+                case 'mark_swarm':
+                    if (!cut) return;
+                    drones(cut);
+                    break;
+                case 'mark_blade': {
+                    const b=returningBlade(bullets);
+                    if (!s.cut || tick-s.cut.tick>96 || !b) return;
+                    // 原目标可能已被刻星击落。等有敌机进入斩线才消耗残印，刀锋继续穿出 160。
+                    const p={x:b.x+b.width/2,y:b.y+b.height/2};
+                    const dx=s.cut.x-p.x,dy=s.cut.y-p.y,k=160/Math.max(1,Math.hypot(dx,dy));
+                    if (!beam(p,{x:s.cut.x+dx*k,y:s.cut.y+dy*k},18,7)) return;
+                    s.cut=null;
+                    break;
+                }
+                case 'mark_ring':
+                    if (!ring || !cut) return;
+                    if (ring.ready>tick) ring.ready=Math.max(tick,ring.ready-90);
+                    else linkPulse(a,center,120,4);
+                    break;
+                case 'mark_well':
+                    if (!cut) return;
+                    spawnVortex(a.vortices,cut.x,cut.y,2);
+                    linkPulse(a,cut,78,2);
+                    break;
+                case 'mark_siege':
+                    if (!cut || !siege || (s.stored||0)>=siege.limit) return;
+                    s.stored=Math.min(siege.limit,(s.stored||0)+18);
+                    break;
+                case 'scatter_blade':
+                    if (s.close?.tick!==tick) return;
+                    for (const sign of [-1,1]) linkRound(a,s.close.x,s.close.y,sign>0 ? 0 : Math.PI,'blade');
+                    break;
+                case 'scatter_ring':
+                    if (s.close?.tick!==tick || !ring || ring.radius>64) return;
+                    linkPulse(a,center,130,5);
+                    break;
+                case 'scatter_well':
+                    if (s.volley!==tick || !well) return;
+                    linkBurst(a,well,12);
+                    break;
+                case 'scatter_siege':
+                    if (!shot) return;
+                    linkPulse(a,shot,106,5);
+                    break;
+                case 'swarm_blade':
+                    if (s.caught!==tick) return;
+                    drones(center);
+                    break;
+                case 'swarm_ring': {
+                    if (!wide) return;
+                    const p=ring.points[s.events%ring.points.length];
+                    linkRound(a,p.x,p.y,-Math.PI/2,'seeker');
+                    break;
+                }
+                case 'swarm_well': {
+                    if (!well) return;
+                    const b=bullets.find(b=>b.seeker && !b.linked && !b.slung &&
+                        Math.hypot(b.x+b.width/2-well.x,b.y+b.height/2-well.y)<hole.pullRadius);
+                    if (!b) return;
+                    b.boost=0;b.slung=true;
+                    drones(well);
+                    break;
+                }
+                case 'swarm_siege':
+                    if (s.long!==tick || !siege) return;
+                    if (siege.ready>tick) siege.ready=Math.max(tick,siege.ready-42);
+                    else {
+                        siege.power=Math.min(siege.limit,siege.power+18);
+                        s.steady=tick+24;
+                    }
+                    break;
+                case 'blade_well': {
+                    const b=returningBlade(bullets);
+                    if (!b || !well) return;
+                    beam({x:b.x+b.width/2,y:b.y+b.height/2},well,14,3);
+                    break;
+                }
+                case 'blade_siege':
+                    if (s.caught!==tick) return;
+                    s.steady=tick+48;
+                    break;
+                case 'ring_well':
+                    if (!wide || !well) return;
+                    for (const p of ring.points.slice(0,2)) beam(p,well,9,2);
+                    break;
+                case 'ring_siege':
+                    if (!ring || !shot) return;
+                    if (ring.ready>tick) ring.ready=tick;
+                    else for (const p of ring.points) for (const offset of [-.35,0,.35]) linkRound(a,p.x,p.y,p.a+offset);
+                    break;
+                default: return;
+            }
+            s.last=tick;
+            s.events++;
+            s.next=tick+LINKS[s.key].wait;
+        }
+
         function fireSalvo(arena, id, lv, mods = {}, form) {
             if (lv<5) return WEAPONS[id].fire(lv,arena.ship,b=>arena.bullets.push(injectMods(b,mods)));
+            if (id==='spread' && !form && arena.rig?.link) arena.rig.link.volley=arena.tick;
             finalForm(id,form).fire(arena,mods,b=>arena.bullets.push(injectMods(b,{})));
         }
         function cooldown(id, lv, form) {
@@ -1073,7 +1403,10 @@ title: "飞机大战小游戏"
             }
             if (b.turned) {
                 let dx=ship.x+ship.width/2-x, dy=ship.y+ship.height/2-y;
-                if (Math.hypot(dx,dy)<8) return false;
+                if (Math.hypot(dx,dy)<8) {
+                    if (arena.rig?.link && !b.linked) arena.rig.link.caught=arena.tick;
+                    return false;
+                }
                 if (b.target?.dead || b.hits.has(b.target)) b.target=null;
                 if (!b.target && b.relay>0) {
                     const e=findNearestEnemy(arena.enemies,x,y,b.hits);
@@ -1108,10 +1441,11 @@ title: "飞机大战小游戏"
                 e.lit=tick;
                 const f=Math.min(1,e.heat/focusTicks(mods));
                 rig.focus=Math.max(rig.focus,f);
+                if (rig.link && f===1) rig.link.focus={target:e,y:e.y+e.height/2,tick};
                 hit(e,{damage:f===1 ? 2 : 1,noImpulse:true});
             }
         }
-        function scanTargets({ship,enemies,hit,burst,tick},mods) {
+        function scanTargets({ship,enemies,hit,burst,tick,rig},mods) {
             const x=ship.x+ship.width/2;
             for (const e of enemies) {
                 if (!targetable(e)) { e.marked=null; continue; }
@@ -1124,6 +1458,7 @@ title: "飞机大战小游戏"
                 e.marked=null;
                 e.rearm=tick+Math.ceil((42-6*(mods.reset||0)-(bulletSpeed-UPGRADE_BASE.bulletSpeed))*fireRateMul);
                 const cx=e.x+e.width/2, cy=e.y+e.height/2;
+                if (!inside && rig.link) rig.link.cut={x:cx,y:cy,tick};
                 hit(e,{damage:(inside ? 4 : 9+2*(mods.charge||0))+damageBonus,noImpulse:true});
                 burst(cx,cy,inside ? 24 : 52,'main');
                 if (mods.arcLink) {
@@ -1176,15 +1511,17 @@ title: "飞机大战小游戏"
                 if (!targetable(e)) continue;
                 if (!gun.target || (e.level||1)>(gun.target.level||1)) gun.target=e;
             }
-            if (moving) {
-                gun.power=Math.min(gun.power,9*(mods.buffer||0));
+            const stored=rig.link?.stored||0;
+            if (moving && tick>(rig.link?.steady||0)) {
+                gun.power=Math.max(stored,Math.min(gun.power,9*(mods.buffer||0)));
                 return;
             }
-            gun.power=Math.min(gun.limit,gun.power+1);
+            gun.power=Math.min(gun.limit,Math.max(stored,gun.power)+1);
             if (!gun.target || gun.power<gun.limit) return;
             const e=gun.target;
             gun.shot={x:e.x+e.width/2,y:e.y+e.height/2,tick};
             gun.power=0;
+            if (rig.link) rig.link.stored=0;
             gun.ready=tick+Math.ceil(72*fireRateMul);
             gun.target=null;
             hit(e,{damage:siegeDamage(mods),noImpulse:true});
@@ -1531,19 +1868,71 @@ title: "飞机大战小游戏"
             return weightedPick(group,1)[0];
         }
 
+        function planLink(key) {
+            if (key && (!LINKS[key] || linkStatus(key)==='conflict')) return;
+            if (key!==linkPlan) {
+                linkPlan=key;
+                setPriority(null);
+                missedOffers=0;
+                updateLink();
+            }
+        }
+        function jointOffer() {
+            if (!linkPlan || !rerolls || jointUsed) return null;
+            const ids=linkIds(linkPlan);
+            if (!ids.every(id=>ownedWeapons[id]>=1 && ownedWeapons[id]<=3)) return null;
+            // 牌面绑定原来的两门炮。更换目标不允许把同一张牌转给别的武器。
+            return {
+                id:'joint',type:'joint',icon:mark('fire_rate'),
+                name:ids.map(id=>ARSENAL[id].name+' '+(ownedWeapons[id]+1)).join(' + '),
+                desc:'各升一级，消耗 1 次换牌',
+                typeLabel:'联合升级 · 每局一次',
+                apply() {
+                    for (const id of ids) {
+                        const w=findRegistryWeapon(id);
+                        w.level++;
+                        w.apply(w.level);
+                    }
+                    jointUsed=true;
+                    rerolls--;
+                }
+            };
+        }
         function drawOffers() {
-            const pool = buildOffers();
-            rerolled = false;
+            const pool=buildOffers();
+            rerolled=false;
             if (firstDraft()) return ['spread','side','heavy'].map(id=>pool.find(o=>o.id===id));
-            const focus=priorityWeapon && pool.find(o=>o.id===priorityWeapon);
+            const target=linkTarget() || priorityWeapon;
+            const focus=target && pool.find(o=>o.id===target);
             if (!focus) setPriority(null);
-            const guaranteed=focus && (focus.advanced || missedOffers>=1);
+            const guaranteed=focus && (focus.advanced || missedOffers>=1 || !ownedWeapons[target]);
             const giveFocus=guaranteed || (focus && draftRandom()<.5);
             const weapon=giveFocus ? focus : pickCategory(pool,'weapon');
             if (guaranteed) weapon.guaranteed=true;
             missedOffers=focus && weapon!==focus ? 1 : 0;
-            const cards=[weapon,pickCategory(pool,'modifier'),pickCategory(pool,'passive')].filter(Boolean);
+            const cards=[weapon,jointOffer()||pickCategory(pool,'modifier'),pickCategory(pool,'passive')].filter(Boolean);
             return cards.concat(weightedPick(pool.filter(o=>!cards.includes(o)),3-cards.length));
+        }
+        function linkLabel() {
+            const key=linkPlan||battleRig.link?.key;
+            if (!key) return '联动搭配';
+            return (battleRig.link?.key===key ? '已联动 · ' : '目标 · ')+LINKS[key].name;
+        }
+
+        function offerTag(o) {
+            if (o.type==='weapon' && goalForm(o.id)!=null) {
+                const f=finalForm(o.id,goalForm(o.id));
+                return o.advanced ? '目标进化 · '+f.name : '联动目标 · '+f.name;
+            }
+            if (!linkPlan && o.type==='weapon') {
+                const pair=partnerLinks(o.id);
+                if (pair.length===2) {
+                    const partner=linkIds(pair[0]).find(id=>id!==o.id);
+                    return '配'+finalForm(partner).name+' · '+pair.map(k=>LINKS[k].name).join(' / ');
+                }
+            }
+            if (o.advanced) return ARSENAL[o.id].name+' · 进化二选一';
+            return o.guaranteed ? '优先升阶' : o.typeLabel;
         }
 
         function redrawPool() {
@@ -1559,7 +1948,7 @@ title: "飞机大战小游戏"
             // 保留第一格与本轮保底进度。先按原类别换，池底只有一张时只替换一格。
             const remaining=[];
             for (let i=1;i<currentChoices.length;i++) {
-                const next=pickCategory(pool,currentChoices[i].type);
+                const next=pickCategory(pool,currentChoices[i].type==='joint'?'modifier':currentChoices[i].type);
                 if (next) {
                     currentChoices[i]=next;
                     pool.splice(pool.indexOf(next),1);
@@ -1591,7 +1980,7 @@ title: "飞机大战小游戏"
                     btn.textContent = weaponName(findRegistryWeapon(id)) + ' ' + ownedWeapons[id];
                     btn.dataset.priority = id;
                     btn.setAttribute('aria-pressed', id === priorityWeapon);
-                    btn.disabled = ownedWeapons[id] >= 5;
+                    btn.disabled = ownedWeapons[id] >= 5 || (linkTarget() && !linkIds(linkPlan).includes(id));
                     btn.onclick = () => { setPriority(id===priorityWeapon ? null : id); refresh(); };
                     row.append(btn);
                 }
@@ -1599,6 +1988,11 @@ title: "飞机大战小游戏"
                 const next=missedOffers || ownedWeapons[priorityWeapon]===4;
                 note.textContent = priorityWeapon ? '优先'+ARSENAL[priorityWeapon].name+' · '+(next ? '下轮必出' : '两轮内必出')+' · 再点取消'
                     : '指定优先武器，两轮内必出，四级下轮必出';
+                if (linkTarget()) {
+                    const id=linkTarget();
+                    const due=!ownedWeapons[id] || ownedWeapons[id]===4 || missedOffers;
+                    note.textContent=linkTitle(linkPlan)+' · '+ARSENAL[id].name+(due?'下轮必出':'两轮内必出');
+                }
                 box.append(row, note);
             };
             refresh();
@@ -1696,13 +2090,18 @@ title: "飞机大战小游戏"
             const title = document.createElement('div');
             title.className = 'upgrade-title';
             title.textContent = first ? '选择第一门副炮' : '选择升级' + (pendingLevelUps > 1 ? ' · 剩 ' + pendingLevelUps + ' 次' : '');
+            const links=document.createElement('button');
+            links.id='draftLinks';
+            links.textContent=linkLabel();
+            links.onclick=()=>openLinks();
+            title.append(links);
             const cards = document.createElement('div');
             cards.className = 'upgrade-cards';
             currentChoices.forEach((o, idx) => {
                 const card = document.createElement('button');
-                card.className = 'upgrade-card' + (o.advanced ? ' evolve-card' : '');
+                card.className = 'upgrade-card' + (o.advanced || o.type==='joint' ? ' evolve-card' : '');
                 card.dataset.offer = offerKey(o);
-                const tag = o.advanced ? ARSENAL[o.id].name+' · 进化二选一' : o.guaranteed ? '优先升阶' : o.typeLabel;
+                const tag = offerTag(o);
                 card.innerHTML =
                     '<div class="uc-icon">' + (first && o.id && ['spread','side','heavy'].includes(o.id) ? trajectory(o.id) : o.icon) + '</div>' +
                     '<div class="uc-name">' + o.name + '</div>' +
@@ -1759,8 +2158,9 @@ title: "飞机大战小游戏"
             o.apply(selected,form);
             // 不提前发射。连选结束后的第一个战斗步由 fireWeapons 发出首发。
             if (o.advanced || (WEAPONS[o.id] && !before[o.id])) delete weaponLastFire[o.id];
+            if (o.advanced) updateLink();
             if (o.evolve && !form) firstStarUntil = battleTick + STEP_HZ;
-            if (Object.keys(before).length === 1 && o.id && o.id !== 'main' && WEAPONS[o.id]) setPriority(o.id);
+            if (!linkPlan && Object.keys(before).length === 1 && o.id && o.id !== 'main' && WEAPONS[o.id]) setPriority(o.id);
             if (priorityWeapon && ownedWeapons[priorityWeapon] >= 5) setPriority(null);
             pendingLevelUps--;
             updateXPDisplay();
@@ -1774,6 +2174,9 @@ title: "飞机大战小游戏"
             firstStarUntil = 0;
             weaponForms = {};
             battleRig = {};
+            linkPlan=null;
+            jointUsed=false;
+            missedOffers=0;
             draftSeed = Math.floor(Math.random()*4294967296);
             rerolls = 2;
             rerolled = false;
@@ -1813,6 +2216,8 @@ title: "飞机大战小游戏"
                 + '<button class="codex-close" id="codexCloseBtn">关闭<span class="keyboard"> (G)</span></button>'
                 + '</div><div class="codex-body">';
 
+            const linked=linkPlan||battleRig.link?.key;
+            html += '<button id="bookLinks"><b>'+linkLabel()+'</b><span>'+ (linked ? linkTitle(linked) : '24 种组合 · 试射与选卡')+' ›</span></button>';
             html += '<div class="book-lead"><b>武器试射</b><small>随时返回本局</small></div><div class="book-rack">';
             for (const [id,w] of Object.entries(ARSENAL)) {
                 html += '<button data-weapon="'+id+'" '+(id==='heavy' ? 'id="bookTrial"' : '')+
@@ -1823,6 +2228,7 @@ title: "飞机大战小游戏"
             html += '<div class="flight-guide"><b>升级与换牌</b>' +
                 '<p>首轮选副炮，随后优先各出一张武器、改装、被动。剩一格生命时，优先提供生命或回血。缺牌时从其余候选补齐。</p>' +
                 '<p>指定武器后，最多两轮出现一次，四级下轮必出。进化时先试射，确认一个终型，本局锁定。图鉴试射不改变装备。</p>' +
+                '<p>选联动目标后优先补齐和升阶。两门都在 1–3 级时，联合升级占用改装位，消耗一次换牌各升一级，每局一次。双炮进化后同时启用一组联动，可在联动试射中切换。</p>' +
                 '<p>每局两次换牌，保留首张，每轮限换一次。击沉母舰补一次，上限三次。</p>' +
                 '<p>每门炮两槽。进化时每个旧件保留等级，自选一个本终型的专属件。三选二，不重复。空槽留待以后抽卡。</p></div>';
             html += '<div class="flight-guide"><b>穿越星带 · 双翼母舰</b>' +
@@ -1895,6 +2301,7 @@ title: "飞机大战小游戏"
 
             html += '</div>';
             panel.innerHTML = html;
+            panel.querySelector('#bookLinks').onclick=()=>openLinks();
             panel.querySelector('.book-rack').onclick = e => {
                 const btn = e.target.closest('[data-weapon]');
                 if (btn) openTrial(-1,btn.dataset.weapon);
@@ -2465,6 +2872,10 @@ title: "飞机大战小游戏"
 
                         const bonus=bullet.boom && bullet.turned && bullet.outwardHits?.has(enemy) ? bullet.reap : 0;
                         const double=(bullet.scatter && bullet.distance<=bullet.close) || (bullet.seeker && bullet.distance>=bullet.boost);
+                        if (double && !bullet.linked && arena.rig?.link && targetable(enemy)) {
+                            if (bullet.scatter) arena.rig.link.close={x:enemy.x+enemy.width/2,y:enemy.y+enemy.height/2,tick:arena.tick};
+                            else arena.rig.link.long=arena.tick;
+                        }
                         hit(enemy,bonus || double ? {...bullet,damage:bullet.damage*(double ? 2 : 1)+bonus} : bullet);
                         if (bullet.split > 0) spawnSplitFragments(bullets, bullet);
                         if (bullet.blast > 0) { applyBlast(bullet, enemy, arena); bullet.blast = 0; } // 每颗子弹只爆一次
@@ -2507,11 +2918,13 @@ title: "飞机大战小游戏"
         }
 
         function liveShots() {
-            return { ship:player, tick:battleTick, rig:battleRig, bullets, enemies, vortices, hit: handleEnemyDamage, burst: createExplosion };
+            return { ship:player, tick:battleTick, rig:battleRig, mods:weaponMods, bullets, enemies, vortices, hit: handleEnemyDamage, burst: createExplosion };
         }
 
         function checkCollisions() {
-            resolveShots(liveShots());
+            const arena=liveShots();
+            resolveShots(arena);
+            stepLink(arena);
 
             // 玩家碰到绿色方块（生命奖励）
             healthPowerUps.forEach((powerUp, index) => {
@@ -2680,6 +3093,9 @@ title: "飞机大战小游戏"
             const onBreak = (gamePaused || gameOver) && !trial && !codexOpen && !awaitingUpgrade;
             document.getElementById('console').inert = !isPlaying();
             lab.classList.toggle('hidden', !trial);
+            labEl('gunLab').hidden=!!trial?.pair;
+            labEl('pairLab').hidden=!trial?.pair;
+            lab.setAttribute('aria-labelledby',trial?.pair?'pairTitle':'rangeTitle');
             document.getElementById('codexPanel').inert = !!trial;
             document.getElementById('upgradePanel').inert = !!trial || codexOpen;
             document.getElementById('gameInfo').style.visibility = awaitingUpgrade ? 'hidden' : '';
@@ -2726,13 +3142,16 @@ title: "飞机大战小游戏"
             if (e.altKey || e.ctrlKey || e.metaKey || e.isComposing || document.hidden) return;
             const code = e.code;
             if (trial) {
-                if (code === 'Escape') leaveTrial();
+                if (code==='Escape') { leaveTrial(); return; }
                 if (code === 'Space') {
                     e.preventDefault();
-                    if (!e.repeat) startShot(trial.shot.kind);
+                    if (!e.repeat) {
+                        if (trial.pair) replayLink(); else startShot(trial.shot.kind);
+                    }
                 }
                 return;
             }
+            if (code==='KeyC' && !e.repeat) {openLinks();return;}
             if (code === 'KeyG' || (codexOpen && code === 'Escape')) {
                 if (!e.repeat) toggleCodex();
                 return;
@@ -3361,6 +3780,7 @@ title: "飞机大战小游戏"
                 }
             }
             ctx.globalAlpha=1;
+            if (battleRig.link) drawLink(ctx,liveShots());
             if (bossAlive()) drawCarrierCue(ctx,bossRef);
             if (player.invincible && Math.floor(battleTick/5)%2) ctx.globalAlpha=.72;
             fighter(ctx,player,ownedWeapons,weaponLastFire,battleTick,player.invincible);
@@ -3411,6 +3831,163 @@ title: "飞机大战小游戏"
             if (cd) return '间隔 '+Number((Math.ceil(cd*fireRateMul*STEP_HZ/1000)/STEP_HZ).toFixed(3))+' 秒';
             return {main:'移出准星触发',side:'持续环绕',heavy:'停稳后开火'}[id];
         }
+        const pairScope=labEl('pairCanvas').getContext('2d');
+        const pairPaths={hold:'定点',sweep:'横扫',push:'突进'};
+        function openLinks(key) {
+            if (trial) return;
+            const gun=currentChoices.find(o=>o.type==='weapon')?.id;
+            const candidates=Object.keys(LINKS).filter(k=>linkStatus(k)!=='conflict');
+            const equipped=k=>linkIds(k).some(id=>ownedWeapons[id]===5);
+            key=key || linkPlan || battleRig.link?.key || candidates.find(k=>equipped(k) && linkIds(k).includes(gun))
+                || candidates.find(equipped) || 'mark_blade';
+            trial={pair:true,key,first:key.split('_')[0],origin:document.activeElement};
+            labEl('leavePair').textContent=codexOpen?'返回图鉴':awaitingUpgrade?'返回选卡':'返回游戏';
+            syncPanels();
+            configureLinks();
+            lab.scrollTop=0;
+            labEl('leavePair').focus({preventScroll:true});
+        }
+        function configureLinks() {
+            const {key,first}=trial, def=LINKS[key];
+            const formName=k=>finalForm(...LINK_GUNS[k]).name;
+            const options=[];
+            for(const [k,[id]] of Object.entries(LINK_GUNS)) {
+                options.push(new Option(ARSENAL[id].name+' · '+formName(k),k,false,k===first));
+            }
+            labEl('firstGun').replaceChildren(...options);
+            const others=[];
+            for (const [k,d] of Object.entries(LINKS)) {
+                const guns=k.split('_');
+                if (!guns.includes(first)) continue;
+                others.push(new Option(formName(guns.find(g=>g!==first))+' · '+d.name,k,false,k===key));
+            }
+            labEl('nextGun').replaceChildren(...others);
+            const icon=k=>{const [id,i]=LINK_GUNS[k];return cannonIcon(id,5,i);};
+            labEl('pairName').innerHTML=icon(first)+def.name+icon(key.split('_').find(k=>k!==first));
+            labEl('pairEffect').innerHTML='<b>推荐'+pairPaths[def.route]+'</b>'+def.desc;
+            const state=linkStatus(key), active=battleRig.link?.key===key;
+            labEl('pairProgress').innerHTML=[first,key.split('_').find(k=>k!==first)].map(k=>{
+                const [id,i]=LINK_GUNS[k], lv=ownedWeapons[id];
+                const note=!lv?'未获得':lv<5?'Lv.'+lv:(weaponForms[id]||0)===i?'就绪':'已锁其他终型';
+                return '<span>'+(lv===5?formName(k):ARSENAL[id].name)+' · '+note+'</span>';
+            }).join('');
+            const current=battleRig.link;
+            const info=current ? '生效中 · '+LINKS[current.key].name+'。' : '两门都进化后自动联动，同时一组。';
+            const plan=linkPlan && linkPlan!==key ? '当前目标 · '+LINKS[linkPlan].name+'。' : '';
+            const offer=jointUsed?'本局已用联合升级。':'两门都在 1–3 级时，可花 1 次换牌各升一级，每局一次。';
+            const tip=state==='conflict' ? '已锁定的终型本局无法更换，仍可试射。'
+                :state==='ready' ? '同时只能启用一组。切换保留冷却，不消耗换牌。'
+                :'从下轮起优先补齐目标，再升低阶炮。'+offer;
+            labEl('pairTip').textContent=gameOver ? '本局已结束，可继续试射其他组合。' : info+plan+tip;
+            const set=labEl('setPair');
+            set.disabled=gameOver || state==='conflict' || key===linkPlan;
+            set.textContent=gameOver || state==='conflict'?'仅可试射':key===linkPlan ? (active?'已启用':'已设为目标')
+                :state==='ready'?(active?'锁定当前联动':'启用联动'):'设为本局目标';
+            labEl('clearPair').hidden=gameOver || !linkPlan;
+            labEl('clearPair').textContent=linkPlan && linkStatus(linkPlan)==='ready' ? '恢复自动' : '取消目标';
+            measureLink(def.route);
+        }
+        function choosePair(key) {
+            planLink(key);
+            leaveTrial();
+            if (awaitingUpgrade) renderUpgradePanel();
+            if (codexOpen) renderCodex();
+            if (codexOpen || awaitingUpgrade) labEl(codexOpen?'bookLinks':'draftLinks').focus({preventScroll:true});
+        }
+        labEl('firstGun').onchange=e=>{
+            const t=trial, k=e.target.value;
+            const prev=t.key.split('_').find(g=>g!==t.first);
+            const available=Object.keys(LINKS).filter(p=>p.split('_').includes(k));
+            t.first=k;
+            t.key=available.find(p=>p.split('_').includes(prev) && prev!==k)
+                || available.find(p=>linkStatus(p)!=='conflict') || available[0];
+            configureLinks();
+        };
+        labEl('nextGun').onchange=e=>{trial.key=e.target.value;configureLinks();};
+        labEl('leavePair').onclick=()=>leaveTrial();
+        labEl('setPair').onclick=()=>choosePair(trial.key);
+        labEl('clearPair').onclick=()=>choosePair(null);
+        labEl('replayPair').onclick=()=>replayLink();
+        for(const b of lab.querySelectorAll('[data-path]')) b.onclick=()=>measureLink(b.dataset.path);
+
+        // 两组相同的双炮、目标与航迹，唯一变量为是否启用联动。共用实战的发射和碰撞。
+        function createLinkShot(key,route,enabled) {
+            const s={
+                pair:true,route,tick:0,limit:300,elapsed:0,last:null,finished:false,damage:0,
+                ship:{x:180,y:252,width:40,height:40},rig:enabled?{link:connectLink(key,0)}:{},
+                guns:{},forms:{},fired:{},bullets:[],vortices:[],pulses:[],
+                enemies:[[200,42],[200,112],[200,185],[84,44],[316,44],[90,194],[310,194],[144,110],[256,110]]
+                    .map(([cx,cy],i)=>({x:cx-12,y:cy-12,width:24,height:24,cx,cy,damage:0,level:i===1?10:1})),
+                hit(e,b) { s.damage+=b.damage; e.damage+=b.damage; e.flash=s.tick; },
+                burst(x,y,size,tone) { s.pulses.push({x,y,size,tone,start:s.tick}); }
+            };
+            for(const k of key.split('_')) {
+                const [id,i]=LINK_GUNS[k];
+                s.guns[id]=5;
+                s.forms[id]=i;
+            }
+            return s;
+        }
+        function stepLinkShot(s) {
+            const n=s.tick++;
+            if (s.route==='sweep') s.ship.x=180+116*Math.sin(Math.min(n%96,72)*Math.PI/72)*(n%192<96?1:-1);
+            if (s.route==='push') s.ship.y=252-82*Math.pow(Math.sin(n*Math.PI/96),2);
+            for (const id in s.guns) s.fired[id]=tickWeapon(s,id,5,{},s.forms[id],s.fired[id]);
+            s.bullets=moveShots(1/STEP_HZ,s);
+            s.vortices=moveVortices(1/STEP_HZ,s.vortices,s.enemies);
+            resolveShots(s);
+            stepLink(s);
+            s.finished=s.tick>=s.limit;
+        }
+        function measureLink(route) {
+            trial.route=route;
+            for(const b of lab.querySelectorAll('[data-path]')) b.setAttribute('aria-pressed',route===b.dataset.path);
+            const [off,on]=[false,true].map(enabled=>{
+                const s=createLinkShot(trial.key,route,enabled);
+                while (!s.finished) stepLinkShot(s);
+                return s;
+            });
+            labEl('pairResult').innerHTML='<span>5 秒靶伤</span><span>双炮 '+off.damage+'</span><b>联动 '+on.damage+'</b><span>触发 '+on.rig.link.events+' 次</span>';
+            replayLink();
+        }
+        function replayLink() {
+            trial.shot=createLinkShot(trial.key,trial.route,true);
+            stepLinkShot(trial.shot);
+            drawTrial();
+        }
+
+        function drawLink(g,{rig,tick,bullets}) {
+            const s=rig.link;
+            if (!s) return;
+            const c=inks[displayMode];
+            g.save();
+            if (s.key==='mark_blade' && s.cut && tick-s.cut.tick<=96) {
+                const {x,y}=s.cut;
+                const b=returningBlade(bullets);
+                if (b) {
+                    g.save();g.setLineDash([4,6]);g.strokeStyle=c.main+'a0';
+                    g.beginPath();g.moveTo(b.x+b.width/2,b.y+b.height/2);g.lineTo(x,y);g.stroke();g.restore();
+                }
+                g.save();g.translate(x,y);g.rotate(Math.PI/4);
+                g.setLineDash([5,4]);g.strokeStyle=c.text;g.lineWidth=1.5;
+                g.strokeRect(-12,-12,24,24);g.restore();
+            }
+            for(const l of s.lines) {
+                const f=1-(tick-l.tick)/14;
+                g.beginPath();g.moveTo(l.x,l.y);g.lineTo(l.tx,l.ty);
+                g.globalAlpha=f*.3;g.strokeStyle=c.main;g.lineWidth=l.width;g.stroke();
+                g.globalAlpha=f;g.strokeStyle=c.text;g.lineWidth=2;g.stroke();
+            }
+            const flash=tick-s.last<24;
+            g.globalAlpha=flash?1:.76;
+            g.font='bold 13px "Microsoft YaHei",sans-serif';g.textAlign='left';
+            g.fillStyle=c.bg;g.fillRect(6,6,104,23);
+            g.fillStyle=flash?c.text:c.main;
+            g.fillText(LINKS[s.key].name+'  × '+s.events,12,22);
+            g.fillRect(6,28,104*Math.max(0,Math.min(1,1-(s.next-tick)/LINKS[s.key].wait)),1.5);
+            g.restore();
+        }
+
         function openTrial(index=-1,id='heavy',switchWeapon=false) {
             if (trial && !(switchWeapon && trial.free)) return;
             const offer=awaitingUpgrade ? currentChoices[index] : null;
@@ -3440,7 +4017,7 @@ title: "飞机大战小游戏"
         }
         function resetLab() {
             const t=trial, src=t.source;
-            t.form=weaponForms[t.id]||0;
+            t.form=goalForm(t.id) ?? weaponForms[t.id] ?? 0;
             t.gunLevel=src.gunLevel;
             t.route='hold';
             t.ranks=Object.values(src.mods);
@@ -3524,7 +4101,14 @@ title: "飞机大战小游戏"
             const title=t.offer?.advanced ? f.name+' · 等阶换装' : t.offer?.name || '改装试射';
             const tip=t.offer?.advanced ? '旧件等级保留，确认后锁定终型。'
                 : t.free ? w.ranks[t.gunLevel-1] : t.offer.desc;
-            labEl('rangeCopy').innerHTML='<strong>'+title+'</strong>'+tip;
+            const target=goalForm(t.id);
+            let hint='';
+            if (t.offer?.advanced) {
+                const key=partnerLinks(t.id).find(k=>linkForm(k,t.id)===t.form);
+                if (target!=null) hint=target===t.form ? '联动目标 · '+linkTitle(linkPlan)+' · '+LINKS[linkPlan].name : '确认此终型会取消当前联动目标';
+                else if (key) hint=linkTitle(key)+' · '+LINKS[key].name+'。'+LINKS[key].desc;
+            }
+            labEl('rangeCopy').innerHTML='<strong>'+title+'</strong>'+tip+(hint?'<div class="link-hint">'+hint+'</div>':'');
             if (t.free) {
                 const row=document.createElement('div');
                 row.className='range-option';
@@ -3638,14 +4222,14 @@ title: "飞机大战小游戏"
             s.last = now;
             while (s.elapsed >= 1000 && !s.finished) {
                 s.elapsed -= 1000;
-                stepShot(s);
+                if (s.pair) stepLinkShot(s); else stepShot(s);
             }
             drawTrial();
         }
 
         function drawTrial() {
             const s = trial.shot;
-            const g = scope;
+            const g = s.pair ? pairScope : scope;
             g.setTransform(2,0,0,2,0,0);
             g.fillStyle = inks[displayMode].bg;
             g.fillRect(0,0,400,318);
@@ -3664,7 +4248,8 @@ title: "飞机大战小游戏"
                 drawHole(g,b);
                 ring(b.x+15,b.y+15,b.pullRadius,gunColor('main'),true);
             }
-            drawRig(g,s,{[s.weapon]:s.level},{[s.weapon]:s.form},{[s.weapon]:s.mods});
+            if (s.pair) drawRig(g,s,s.guns,s.forms,{});
+            else drawRig(g,s,{[s.weapon]:s.level},{[s.weapon]:s.form},{[s.weapon]:s.mods});
             for (const b of s.bullets) if (!b.blackhole) projectile(g,b,s.tick);
             for (const v of s.vortices) ring(v.x,v.y,v.radius,gunColor('main'),true);
             for (const p of s.pulses) {
@@ -3715,10 +4300,15 @@ title: "飞机大战小游戏"
                 g.fillStyle = inks[displayMode].text;
                 g.fillText('−'+p.damage,Math.min(357,p.x+16),p.y+5);
             }
-            fighter(g,s.ship,{[s.weapon]:s.level},{[s.weapon]:0},s.tick);
-            g.fillStyle = gunColor(s.weapon);
-            const w=ARSENAL[s.weapon];
-            g.fillText(star && !s.form ? (hole ? '牵引' : '坍缩') : s.level===5 ? finalForm(s.weapon,s.form).mode : w.mode,14,25);
+            if (s.pair) {
+                drawLink(g,s);
+                fighter(g,s.ship,s.guns,s.fired,s.tick);
+            } else {
+                fighter(g,s.ship,{[s.weapon]:s.level},{[s.weapon]:0},s.tick);
+                g.fillStyle = gunColor(s.weapon);
+                const w=ARSENAL[s.weapon];
+                g.fillText(star && !s.form ? (hole ? '牵引' : '坍缩') : s.level===5 ? finalForm(s.weapon,s.form).mode : w.mode,14,25);
+            }
             g.fillStyle=inks[displayMode].grid;g.fillRect(0,315,400,3);
             g.fillStyle=gunColor(s.weapon);g.fillRect(0,315,400*s.tick/s.limit,3);
         }
@@ -3877,6 +4467,7 @@ title: "飞机大战小游戏"
         restartGame();
         const preview = /^#trial=(main|spread|side|heavy)$/.exec(location.hash || '');
         if (preview) openTrial(-1,preview[1]);
+        if (location.hash==='#links') openLinks();
         resizeCanvas();
         new ResizeObserver(resizeCanvas).observe(canvas);
         window.addEventListener('resize', resizeCanvas);
